@@ -35,7 +35,6 @@ in
     ./python
     ./rust
     ./tailcat
-    ./tmux
     ./zellij
     ./zsh
   ];

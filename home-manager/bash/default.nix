@@ -14,7 +14,6 @@
       kn = "kubens";
       venv = "python -m venv .venv";
       z = "zellij attach -c";
-      tm = "tmux new-session -ADs main";
     };
     initExtra = ''
       [[ -f /usr/local/bin/brew ]] && eval $(/usr/local/bin/brew shellenv)
