@@ -6,19 +6,46 @@ let
   # Allowed `gh` subcommands (read-only). Everything else is denied, so an
   # unknown or mutating command fails closed and help of denied commands is
   # not shown. Matching is `argv.prefix`: the subcommand path must come
-  # first, so flags go after it (`gh repo list -R owner/repo`); leading
-  # flags (`gh -R owner/repo repo list`) are denied. `contains` is not used
+  # first, so flags go after it (`gh pr list -R owner/repo`); leading
+  # flags (`gh -R owner/repo pr list`) are denied. `contains` is not used
   # because another command's arguments could satisfy it
-  # (`gh api -f repo list`).
+  # (`gh api -f repo list`). `gh api` stays denied: it takes any HTTP method
+  # and `--method GET` cannot be told apart from a later `-X POST`, and
+  # `auth token`, `browse`, `copilot` and `extension exec` stay denied
+  # because they hand out credentials, open a browser, or run arbitrary
+  # binaries.
   ghAllowRules = [
     [ "status" ]
     [ "--version" ]
     [ "--help" ]
     [ "-h" ]
+    [ "help" ]
+    [ "completion" ]
+    [ "licenses" ]
 
     [
       "auth"
       "status"
+    ]
+    [
+      "alias"
+      "list"
+    ]
+    [
+      "config"
+      "get"
+    ]
+    [
+      "config"
+      "list"
+    ]
+    [
+      "agent-task"
+      "list"
+    ]
+    [
+      "agent-task"
+      "view"
     ]
 
     [
@@ -52,6 +79,17 @@ let
     ]
     [
       "issue"
+      "view"
+    ]
+
+    [
+      "issue"
+      "artifact"
+      "list"
+    ]
+    [
+      "issue"
+      "artifact"
       "view"
     ]
 
@@ -148,6 +186,39 @@ let
     ]
 
     [
+      "codespace"
+      "list"
+    ]
+    [
+      "codespace"
+      "view"
+    ]
+    [
+      "codespace"
+      "logs"
+    ]
+
+    [
+      "event"
+      "subscription"
+      "list"
+    ]
+    [
+      "event"
+      "subscription"
+      "view"
+    ]
+
+    [
+      "extension"
+      "list"
+    ]
+    [
+      "extension"
+      "search"
+    ]
+
+    [
       "gist"
       "list"
     ]
@@ -185,6 +256,28 @@ let
     [
       "label"
       "list"
+    ]
+
+    [
+      "gpg-key"
+      "list"
+    ]
+    [
+      "ssh-key"
+      "list"
+    ]
+
+    [
+      "skill"
+      "list"
+    ]
+    [
+      "skill"
+      "preview"
+    ]
+    [
+      "skill"
+      "search"
     ]
 
     [
@@ -271,8 +364,20 @@ let
     fs_write = [ "." ];
     network.allow_all = true;
   };
+  # `deny` runs before `allow`, so these rules grant nothing: they only replace
+  # the message a front-placed global flag gets with the form that works. Most
+  # allowed subcommands take no `-R`, so the message names both forms.
+  flagHintReason = "flags go after the subcommand: gh pr list -R owner/repo; a command without -R takes the repo as an argument: gh repo view owner/repo";
+  ghFlagHints = map (flag: {
+    argv.prefix = [ flag ];
+    reason = flagHintReason;
+  }) [
+    "-R"
+    "--repo"
+  ];
   ghInvocationPolicy = {
     default = "deny";
+    deny = ghFlagHints;
     allow = map argvPrefix ghAllowRules;
   };
 in
