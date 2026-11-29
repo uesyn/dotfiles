@@ -62,6 +62,13 @@ let
     fs_read = [
       "."
       "@git:toplevel"
+      # `git worktree` reaches checkout roots outside the current one: a
+      # sibling from `git worktree add ../<name>`, and every linked worktree
+      # from a checkout under the main worktree root. `remove` and `move`
+      # validate the target's `.git` file first, so a missing read fails with
+      # `error code 3` before anything is deleted.
+      "@git:toplevel-parent"
+      "@git:worktree"
       # In a worktree `.git` is a file pointing at the main repository, so the
       # git directory sits outside the checkout.
       "@git:common-dir"
@@ -74,9 +81,15 @@ let
     # Allowed local write commands (commits, rebases, `git stash push`)
     # update the worktree, and from a worktree they write the objects, refs
     # and logs of the main repository's git directory. The main worktree
-    # itself stays out of the child sandbox below.
+    # itself stays out of the child sandbox below. The two grants above let a
+    # sandboxed `git` create, move and delete a worktree beside its checkout
+    # (`@git:toplevel-parent`) and anywhere below the main worktree root
+    # (`@git:worktree`, empty in a regular repo), so the sandbox can write
+    # every sibling path of the checkout, not just the checkout.
     fs_write = [
       "@git:toplevel"
+      "@git:toplevel-parent"
+      "@git:worktree"
       "@git:common-dir"
     ];
   }
