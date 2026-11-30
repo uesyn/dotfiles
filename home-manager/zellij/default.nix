@@ -1,4 +1,5 @@
 {
+  config,
   pkgs,
   ...
 }:
@@ -6,6 +7,12 @@
   home.packages = with pkgs; [
     zellij
   ];
+
+  # zellij defaults to `/tmp/zellij-$UID`, and `/tmp` is tmpfs here, so a
+  # reboot or a `/tmp` clean removes the sockets of a running server and its
+  # detached session disappears from `zellij list-sessions`.
+  home.sessionVariables.ZELLIJ_SOCKET_DIR =
+    "${config.home.homeDirectory}/.local/state/zellij/sockets";
 
   home.file = {
     ".config/zellij/config.kdl".text = ''
