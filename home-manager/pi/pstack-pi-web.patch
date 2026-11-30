@@ -1,0 +1,17 @@
+--- a/plugins/pstack/pi/config.ts
++++ b/plugins/pstack/pi/config.ts
+@@ -33,9 +33,12 @@
+ }
+ 
+ // Pi re-runs itself for children when it can: the same runtime and CLI script,
+-// so a child never picks up a different pi from PATH.
++// so a child never picks up a different pi from PATH. A host that embeds the
++// SDK, such as Pi Web, also has an argv[1], but it is the host's own CLI, so
++// only the Pi CLI (which marks itself) may donate its script; any other host
++// gets `pi` from PATH, as the fallback below already does.
+ function piInvocation(): Settings["pi"] {
+-  const script = process.argv[1];
++  const script = process.env.PI_CODING_AGENT === "true" ? process.argv[1] : undefined;
+   if (script && !script.startsWith("/$bunfs/") && existsSync(script)) {
+     return { command: process.execPath, args: [script] };
+   }

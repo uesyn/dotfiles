@@ -16,6 +16,15 @@ let
   ];
   extensionsDir = "${config.home.homeDirectory}/.local/share/pi/extensions";
   pstackDir = "${config.home.homeDirectory}/.local/share/pi/pstack";
+  # pstack re-runs Pi for a subagent through `process.argv[1]`, which under Pi
+  # Web is the Next.js CLI, so the child died on `--extension`. The patch lets
+  # only the Pi CLI donate that script, the guard pi-web proposes in
+  # agegr/pi-web#279; drop it once pstack ships the same check.
+  pstackSrc = pkgs.applyPatches {
+    name = "pstack-claude";
+    src = inputs.pstack-claude;
+    patches = [ ./pstack-pi-web.patch ];
+  };
   piWeb = pkgs.callPackage ./pi-web-package.nix { src = inputs.pi-web; };
 in
 {
@@ -163,7 +172,7 @@ in
       # terminal; multiplexer attaches and IDE daemons leave no SSH markers.
       home.sessionVariables.PI_CLIPBOARD_OSC52 = "1";
       home.file.".local/share/pi/extensions".source = "${extensionsTree}";
-      home.file.".local/share/pi/pstack".source = inputs.pstack-claude;
+      home.file.".local/share/pi/pstack".source = pstackSrc;
       # Built-in MCP support (no pi-mcp-adapter package): servers in
       # ~/.pi/agent/mcp.json are connected directly. Tool names are
       # mcp__<server>__<tool>; `exposure = "direct"` declares them to the model.
