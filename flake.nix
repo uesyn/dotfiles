@@ -38,6 +38,26 @@
           "aarch64-darwin"
         ];
       };
+
+      # The workstation configuration. The standalone `home-manager` CLI only
+      # looks up the top-level `homeConfigurations.<user>`, and the user name
+      # (like `dotfiles.username`) comes from the environment, so both the CLI
+      # and the switch need `--impure`.
+      homeConfiguration =
+        system:
+        home-manager.lib.homeManagerConfiguration {
+          pkgs = nixpkgs.legacyPackages.${system};
+          modules = [
+            self.homeManagerModules.default
+            {
+              dotfiles.pi = {
+                extensions.confluence-readonly.enable = false;
+                pi-web.enable = true;
+                pi-web-tailcat.enable = true;
+              };
+            }
+          ];
+        };
     in
     {
       inherit lib;
@@ -46,26 +66,21 @@
         default = import ./home-manager self;
       };
 
+      homeConfigurations = lib.forAllSystems (system: {
+        ${builtins.getEnv "USER"} = homeConfiguration system;
+      });
+
       formatter = lib.forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
 
       packages = lib.forAllSystems (system: {
+        # `nix run .#home-manager` uses the CLI revision this flake pins, so the
+        # command and the module library cannot drift apart.
+        home-manager = home-manager.packages.${system}.home-manager;
         pi-web = nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi/pi-web-package.nix {
           src = inputs.pi-web;
         };
         homeConfigurations = {
-          ${builtins.getEnv "USER"} = home-manager.lib.homeManagerConfiguration {
-            pkgs = nixpkgs.legacyPackages.${system};
-            modules = [
-              self.homeManagerModules.default
-              {
-                dotfiles.pi = {
-                  extensions.confluence-readonly.enable = false;
-                  pi-web.enable = true;
-                  pi-web-tailcat.enable = true;
-                };
-              }
-            ];
-          };
+          ${builtins.getEnv "USER"} = homeConfiguration system;
         };
       });
 
