@@ -12,7 +12,7 @@ PI_TEST_PACKAGE_DIR=<installed pi package> node --test --import ./tests/register
 
 # Evaluate a flake attribute, or plan the build of one.
 nix --extra-experimental-features 'nix-command flakes' eval .#formatter.x86_64-linux
-nix --extra-experimental-features 'nix-command flakes' build .#pi-web --dry-run
+nix --extra-experimental-features 'nix-command flakes' build .#home-manager --dry-run
 ```
 
 `nix` needs the flag inside the sandbox. `tests/register.mjs` is the only
@@ -61,8 +61,8 @@ nix run nixpkgs#stylua -- home-manager/neovim/nvim               # Lua
 - Delegate with the pstack `agent` tool. Run `git`, `gh` and `ast-grep` through
   the sandboxed `bash` tool.
 - `mutableSettings = true` merges the declared settings into a writable
-  `settings.json` on `home-manager switch`, not at launch, so stop Pi and
-  pi-web before you switch. A declared value wins and nested objects merge, but
+  `settings.json` on `home-manager switch`, not at launch, so stop Pi before
+  you switch. A declared value wins and nested objects merge, but
   a declared array replaces the saved array, except `packages`, which merges by
   package identity. Removing a declaration leaves its saved value. Pi saves the
   model and thinking preferences there too.
@@ -76,14 +76,6 @@ nix run nixpkgs#stylua -- home-manager/neovim/nvim               # Lua
   `Static<typeof StringEnum(...)>` is a literal union.
 - A theme is one file in `home-manager/pi/themes/`, and its file name must
   equal the theme `name` because Pi hot-reloads by that path. See its README.
-- `pi-web` is built with `nix build .#pi-web` and pinned in `flake.lock`. Update
-  it in Nix, never with `pi-web update`. Each server keeps a private Next.js
-  directory under `~/.local/state/pi-web/runtime/` and aborts startup when it
-  cannot rotate the preview secrets there. A normal shutdown removes it, so
-  delete a leftover directory after a forced stop only once no server uses it.
-- `pi-web-tailcat` tunnels pi-web on Linux, with `start` and `stop` only. Run it
-  outside nono, because pi-web writes `~/.pi/agent`. The script header and
-  `pi-web-tailcat --help` carry the design and the client steps.
 
 ## nono
 

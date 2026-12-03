@@ -12,10 +12,6 @@
       url = "github:michael-denyer/pstack-claude";
       flake = false;
     };
-    pi-web = {
-      url = "github:agegr/pi-web/v0.18.0";
-      flake = false;
-    };
     kubebuilder = {
       url = "github:kubernetes-sigs/kubebuilder/v4.16.0";
       flake = false;
@@ -50,11 +46,7 @@
           modules = [
             self.homeManagerModules.default
             {
-              dotfiles.pi = {
-                extensions.confluence-readonly.enable = false;
-                pi-web.enable = true;
-                pi-web-tailcat.enable = true;
-              };
+              dotfiles.pi.extensions.confluence-readonly.enable = false;
             }
           ];
         };
@@ -76,9 +68,6 @@
         # `nix run .#home-manager` uses the CLI revision this flake pins, so the
         # command and the module library cannot drift apart.
         home-manager = home-manager.packages.${system}.home-manager;
-        pi-web = nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi/pi-web-package.nix {
-          src = inputs.pi-web;
-        };
         homeConfigurations = {
           ${builtins.getEnv "USER"} = homeConfiguration system;
         };
