@@ -63,18 +63,39 @@ RUN nix-collect-garbage -d
 FROM ubuntu:24.04
 
 # Nix uses `/etc/ssl/certs/ca-certificates.crt` for TLS; everything else the
-# configuration needs is in its own store closure.
+# configuration needs is in its own store closure. `systemd-sysv` provides
+# `/sbin/init`, and `--root=/` lets the mask run before any system is booted.
+# These units act on the host rather than on the container, so mask them
+# instead of letting the boot report them as failed: remounting `/`, loading
+# kernel modules, applying sysctl, writing utmp, and a console getty.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
- && rm -rf /var/lib/apt/lists/*
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates \
+      dbus \
+      dbus-user-session \
+      systemd \
+      systemd-sysv \
+ && rm -rf /var/lib/apt/lists/* \
+ && systemctl --root=/ mask \
+      getty.target \
+      systemd-modules-load.service \
+      systemd-remount-fs.service \
+      systemd-sysctl.service \
+      systemd-update-utmp-runlevel.service \
+      systemd-update-utmp.service
 
+# systemd recognizes the container from `container=docker`. The user manager
+# creates `/run/user/1000` at boot because of the linger file below, and
+# `systemctl --user` finds it only through `XDG_RUNTIME_DIR`.
 ENV USER=ubuntu \
+    container=docker \
     HOME=/home/ubuntu \
     SHELL=/home/ubuntu/.nix-profile/bin/zsh \
     XDG_CONFIG_HOME=/home/ubuntu/.config \
     XDG_DATA_HOME=/home/ubuntu/.local/share \
     XDG_CACHE_HOME=/home/ubuntu/.cache \
     XDG_STATE_HOME=/home/ubuntu/.local/state \
+    XDG_RUNTIME_DIR=/run/user/1000 \
     PATH=/home/ubuntu/.nix-profile/bin:/nix/var/nix/profiles/default/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 WORKDIR /home/ubuntu
@@ -86,8 +107,17 @@ COPY --from=build --chown=1000:1000 /home/ubuntu /home/ubuntu
 COPY --chown=root:root . /dotfiles
 
 # `programs.zsh` installed the shell in the new profile.
+# The linger file starts the user manager at boot, so `home-manager switch`
+# inside the container reaches a running `systemctl --user` as on a desktop.
 RUN printf '%s\n' /home/ubuntu/.nix-profile/bin/zsh >> /etc/shells \
- && usermod --shell /home/ubuntu/.nix-profile/bin/zsh ubuntu
+ && usermod --shell /home/ubuntu/.nix-profile/bin/zsh ubuntu \
+ && mkdir -p /var/lib/systemd/linger \
+ && touch /var/lib/systemd/linger/ubuntu
 
-USER ubuntu
-CMD ["zsh", "-l"]
+# systemd is PID 1 and needs root, so root stays the default user. Reach the
+# configured account with `docker exec --user ubuntu`.
+# systemd also needs an existing `/run` and a writable cgroup tree, so start
+# the container with one of the two commands in the README.
+# SIGRTMIN+3 is the signal systemd shuts down on, so `docker stop` is clean.
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
