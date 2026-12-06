@@ -77,7 +77,8 @@ clean Ubuntu image.
 non-privileged run above, the daemon runs privileged, and the two share a
 named volume at `~/src`, the daemon's socket, and the daemon's network
 namespace. `docker` in the workspace therefore reaches that daemon, not a
-host one.
+host one, because the workspace's startup puts the account in the socket's
+`docker` group and the daemon accepts that group without root.
 
 A kind cluster created in the workspace runs inside the daemon, and kind
 writes a kubeconfig that dials its API server at `localhost`. That address

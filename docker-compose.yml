@@ -35,6 +35,22 @@ services:
       - |
         install -d -o ubuntu -g ubuntu /home/ubuntu/src
         ln -sfn /run/docker/docker.sock /var/run/docker.sock
+        # dockerd creates the socket as root:docker with mode 0660, so the
+        # account needs that group. Read the gid off the socket rather than
+        # naming one, because the daemon's image owns it: a constant drifts
+        # when that image changes, and an image pulled before this change has
+        # no such group. `getent` reuses a group that already has the gid, and
+        # `usermod --append` leaves a second start unchanged. Each step stops
+        # the container on failure, since a boot without the group only hides
+        # the socket. Compose interpolates a lone `$`, so each one here is
+        # doubled.
+        gid=$$(stat -c %g /run/docker/docker.sock) || exit 1
+        group=$$(getent group "$$gid" | cut -d: -f1)
+        if [ -z "$$group" ]; then
+          group=docker
+          groupadd --gid "$$gid" "$$group" || exit 1
+        fi
+        usermod --append --groups "$$group" ubuntu || exit 1
         exec /sbin/init
     depends_on:
       docker:
