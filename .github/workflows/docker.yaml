@@ -1,0 +1,152 @@
+name: docker
+
+# Publishes `ghcr.io/<owner>/workspace`, the image that
+# `docker build -t dotfiles .` builds from this repository. The build applies
+# the whole Home Manager configuration, so it takes several minutes and
+# produces a multi-gigabyte image. That is too much for every push, so only a
+# change to an input of the image triggers it.
+#
+# Nothing here runs for a pull request: no `pull_request` or
+# `pull_request_target` trigger, so a fork's code never reaches a run that
+# holds `packages: write`. A merged commit is the only way in.
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - flake.lock
+      - flake.nix
+      - home-manager/**
+      - .github/workflows/docker.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Push to `ghcr.io/<owner>/workspace` with this run's own token.
+  packages: write
+
+# A manual run can select any branch, and only `main` may move `latest`.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  # One native runner per architecture. Emulating arm64 on the amd64 runner
+  # would run the whole Nix build in QEMU, so each job pushes a single-platform
+  # image by digest instead of a tag.
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      # A failing architecture should not cancel the other one's build.
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: linux/amd64
+            scope: amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            scope: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      # Every action is pinned to a commit, not to a tag that its publisher can
+      # move under us. Dependabot bumps the pins.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The token is only needed to read this repository. A build step that
+          # runs `git` should not find a credential to use.
+          persist-credentials: false
+
+      # The finished image is 7.5 GB on amd64, and the build stage keeps Nix's
+      # build inputs on disk until its `nix-collect-garbage` run. A runner is
+      # only promised at least 14 GB of free space, which does not cover the
+      # peak, so drop the preinstalled toolchains this build never reaches. The
+      # Android SDK is the largest by far. A path the arm64 image does not have
+      # is skipped. The two `df` lines keep the headroom the build actually got
+      # in the job log, which is the only place it is measured.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf \
+            /opt/hostedtoolcache \
+            /usr/lib/jvm \
+            /usr/local/.ghcup \
+            /usr/local/lib/android \
+            /usr/local/share/boost \
+            /usr/share/dotnet \
+            /usr/share/swift
+          docker image prune --all --force
+          df -h /
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          # `push: true` would conflict with `--output`, so the output carries
+          # the push and the tag comes from the merge job.
+          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/workspace,push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.scope }}
+          cache-to: type=gha,mode=min,scope=${{ matrix.scope }}
+
+      # The digest is the only thing the merge job needs from this matrix
+      # entry, and `sha256:` is already in the name the merge job rebuilds.
+      - name: Collect the digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.scope }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+
+  # Turns the two single-platform digests into one manifest list carrying the
+  # published tags, so a pull selects the host's architecture.
+  merge:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digests-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # `latest` always names the newest build. The calendar tag is CalVer's
+      # `YYYY.MM.DD.MICRO`, with the run number standing in for MICRO so that
+      # two builds on one day get two tags.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/workspace
+          tags: |
+            type=raw,value=latest
+            type=raw,value={{date 'YYYY.MM.DD'}}.${{ github.run_number }}
+
+      - name: Tag the manifest list
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf 'ghcr.io/${{ github.repository_owner }}/workspace@sha256:%s ' *)

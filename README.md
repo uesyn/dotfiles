@@ -69,3 +69,27 @@ The user manager starts at boot, so `systemctl --user` works in that shell.
 The image installs single-user Nix for the `ubuntu` user, runs the pinned
 standalone `home-manager`, and copies only the resulting store closure into a
 clean Ubuntu image.
+
+### Published image
+
+The `docker` workflow builds this Dockerfile on every push to `main` that
+changes an image input, and on a manual dispatch of `main`, and pushes the
+result to `ghcr.io/uesyn/workspace`. Pull it instead of building locally.
+
+```sh
+$ docker pull ghcr.io/uesyn/workspace:latest
+```
+
+Each build pushes two tags. `latest` always names the newest build, and
+`<YYYY.MM.DD>.<run number>`, for example `2026.03.08.17`, is the calendar
+version of that build. Pin the dated tag when you need the image a past run
+produced, and take the run number from that run's page.
+
+The workflow builds `linux/amd64` and `linux/arm64` on one runner each and
+publishes them as a single manifest list, so a pull selects the host's
+architecture.
+
+The workflow authenticates with the run's `GITHUB_TOKEN`, so the repository
+needs no secret. The first push creates the package as private, so set its
+visibility to public once in the package settings if a pull should not need a
+token. Use either image reference with the `docker run` forms above.
