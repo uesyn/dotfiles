@@ -106,6 +106,12 @@ COPY --from=build --chown=1000:1000 /nix /nix
 COPY --from=build --chown=1000:1000 /home/ubuntu /home/ubuntu
 COPY --chown=root:root . /dotfiles
 
+# `docker-compose.yml` mounts a named volume at ~/src. Creating the mount
+# point with the account's ownership lets a fresh volume inherit it, so a
+# locally built workspace can write the checkout without a startup chown.
+# The compose file creates it too, for images built before this layer.
+RUN install -d -o ubuntu -g ubuntu /home/ubuntu/src
+
 # `programs.zsh` installed the shell in the new profile.
 # The linger file starts the user manager at boot, so `home-manager switch`
 # inside the container reaches a running `systemctl --user` as on a desktop.

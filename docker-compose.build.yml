@@ -1,0 +1,14 @@
+# Build the workspace from this repository's Dockerfile instead of pulling the
+# published image. Use it on top of the base file, from the repository root:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# The base file holds the daemon and the shared volumes; its `image:` tag is
+# reused. Relative paths in a merged file resolve against the first file, so
+# the context is the repository root. `pull_policy: build` makes `up` build
+# instead of pulling.
+services:
+  workspace:
+    build:
+      context: .
+    pull_policy: build

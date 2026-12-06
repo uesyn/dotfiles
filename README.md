@@ -70,6 +70,36 @@ The image installs single-user Nix for the `ubuntu` user, runs the pinned
 standalone `home-manager`, and copies only the resulting store closure into a
 clean Ubuntu image.
 
+### Docker Compose
+
+`docker-compose.yml` starts `ghcr.io/uesyn/workspace:latest` with a
+`docker:dind` daemon in a second container. The workspace keeps the
+non-privileged run above, the daemon runs privileged, and the two share a
+named volume at `~/src` plus the daemon's socket. `docker` in the workspace
+therefore reaches that daemon, not a host one.
+
+```sh
+$ docker compose up -d
+$ docker compose exec --user ubuntu workspace zsh -l
+```
+
+The workspace pulls the published image, and `docker compose pull` updates it.
+To build the workspace from this repository's Dockerfile instead, merge the
+build file, which adds a `build:` section to the same service.
+
+```sh
+$ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+The first file is the base, so relative paths such as the build context
+resolve against the repository root. The build reuses the base's `image:` tag,
+so it replaces the pulled image locally until the next `docker compose pull`.
+
+`~/src` starts empty. It and the daemon's images survive `docker compose
+down`; `docker compose down -v` deletes both. The two containers see `~/src`
+at the same absolute path, so a bind mount a container started inside the
+daemon uses resolves to the same files in both.
+
 ### Published image
 
 The `docker` workflow builds this Dockerfile on every push to `main` that

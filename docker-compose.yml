@@ -1,0 +1,64 @@
+# A development environment for this repository: the published workspace
+# image, plus a Docker daemon in a second container. The workspace keeps the
+# non-privileged flags the README documents, the daemon needs --privileged,
+# and the two share only the ~/src volume and the daemon's socket.
+name: dotfiles
+
+services:
+  workspace:
+    image: ghcr.io/uesyn/workspace:latest
+    # systemd is PID 1. Without --privileged it needs the host cgroup
+    # namespace, an existing /run, and the cgroup tree read-write.
+    cgroup: host
+    tmpfs:
+      - /run
+      - /run/lock
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - src:/home/ubuntu/src
+      - docker-socket:/run/docker
+    # Create the shared mount point and the default socket path before
+    # systemd starts. The link keeps the nono profile's existing
+    # `/var/run/docker.sock` grant working; `install` is idempotent, so a
+    # locally built image that already has the directory is fine.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        install -d -o ubuntu -g ubuntu /home/ubuntu/src
+        ln -sfn /run/docker/docker.sock /var/run/docker.sock
+        exec /sbin/init
+    depends_on:
+      docker:
+        condition: service_healthy
+
+  docker:
+    image: docker:dind
+    privileged: true
+    environment:
+      # The entrypoint reads DOCKER_HOST for its own --host, and the image's
+      # CLI connects to the same socket. TLS is off because no port is
+      # published; only the compose network can reach the TCP listener.
+      DOCKER_HOST: unix:///run/docker/docker.sock
+      DOCKER_TLS_CERTDIR: ""
+    volumes:
+      # dockerd creates the socket at runtime, so it lives in a volume rather
+      # than a bind mount from the host.
+      - docker-socket:/run/docker
+      # The same path as in the workspace, so a bind mount a container gets
+      # from `docker run` resolves to the same files in both.
+      - src:/home/ubuntu/src
+      # Images and containers outlive `docker compose down`. The workspace
+      # never mounts this volume.
+      - docker-storage:/var/lib/docker
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+volumes:
+  src:
+  docker-socket:
+  docker-storage:

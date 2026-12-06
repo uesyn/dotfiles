@@ -1,3 +1,4 @@
 .git
 .direnv
 result
+docker-compose*.yml
