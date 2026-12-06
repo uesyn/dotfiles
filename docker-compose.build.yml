@@ -3,10 +3,11 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 #
-# The base file holds the daemon and the shared volumes; its `image:` tag is
-# reused. Relative paths in a merged file resolve against the first file, so
-# the context is the repository root. `pull_policy: build` makes `up` build
-# instead of pulling.
+# The base file holds the daemon, the shared volumes and the `network_mode`
+# that puts the workspace in the daemon's namespace; its `image:` tag is
+# reused, and the merge adds only the two keys below. Relative paths in a
+# merged file resolve against the first file, so the context is the repository
+# root. `pull_policy: build` makes `up` build instead of pulling.
 services:
   workspace:
     build:

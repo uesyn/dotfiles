@@ -1,12 +1,20 @@
 # A development environment for this repository: the published workspace
 # image, plus a Docker daemon in a second container. The workspace keeps the
 # non-privileged flags the README documents, the daemon needs --privileged,
-# and the two share only the ~/src volume and the daemon's socket.
+# and the two share the ~/src volume, the daemon's socket, and its network
+# namespace.
 name: dotfiles
 
 services:
   workspace:
     image: ghcr.io/uesyn/workspace:latest
+    # kind writes a kubeconfig that dials the cluster's API server at
+    # localhost, and the daemon's own loopback answers that address only
+    # inside the daemon's network namespace. Sharing the namespace puts the
+    # cluster on localhost from here. The consequence is that this container
+    # has no network identity of its own: `ports:` goes on `docker`, because
+    # compose rejects a port mapping here as conflicting.
+    network_mode: "service:docker"
     # systemd is PID 1. Without --privileged it needs the host cgroup
     # namespace, an existing /run, and the cgroup tree read-write.
     cgroup: host

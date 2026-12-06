@@ -75,8 +75,19 @@ clean Ubuntu image.
 `docker-compose.yml` starts `ghcr.io/uesyn/workspace:latest` with a
 `docker:dind` daemon in a second container. The workspace keeps the
 non-privileged run above, the daemon runs privileged, and the two share a
-named volume at `~/src` plus the daemon's socket. `docker` in the workspace
-therefore reaches that daemon, not a host one.
+named volume at `~/src`, the daemon's socket, and the daemon's network
+namespace. `docker` in the workspace therefore reaches that daemon, not a
+host one.
+
+A kind cluster created in the workspace runs inside the daemon, and kind
+writes a kubeconfig that dials its API server at `localhost`. That address
+only answers inside the daemon's network namespace, so the workspace shares
+it and `kubectl` reaches the cluster with no port mapping.
+
+Sharing the namespace leaves the workspace without a network identity of its
+own, so a `ports:` entry belongs on `docker`, never on the workspace. A
+recreate that forces only the daemon leaves the workspace on the stale
+namespace, so recreate both, or run `docker compose down` before `up -d`.
 
 ```sh
 $ docker compose up -d
