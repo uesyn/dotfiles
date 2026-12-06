@@ -82,6 +82,7 @@ in
           models = [
             {
               id = "preview/DeepSeek-V4.1-Flash-1017";
+              contextWindow = 100000;
               input = [
                 "text"
                 "image"
