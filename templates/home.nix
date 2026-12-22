@@ -98,6 +98,40 @@
   # dotfiles.pi.extensions.btw.enable = false;
   # dotfiles.pi.extensions.confluence-readonly.enable = false;
 
+  # Shared Gondolin micro-VM sandbox. Disabled by default so the nono
+  # bash-sandbox keeps working. To use it, enable this and disable
+  # bash-sandbox; both override the same Pi tools. The config is written to
+  # ~/.config/pi/gondolin-sandbox.json. See
+  # home-manager/pi/gondolin-sandbox/README.md for every setting. Paths in
+  # mounts expand ~ at runtime and are mounted at the same absolute path in
+  # the guest.
+  # dotfiles.pi.gondolinSandbox.enable = true;
+  # dotfiles.pi.extensions.bash-sandbox.enable = false;
+  # dotfiles.pi.gondolinSandbox.qemu.enable = true; # default true on Linux arm64
+  # dotfiles.pi.gondolinSandbox.config = {
+  #   mounts = [ "~/src" ];
+  #   network.enabled = true;
+  #   network.http.allowedHosts = [ "api.github.com" "*.npmjs.org" ];
+  # };
+  #
+  # Network, secrets, SSH and remote machine examples for the Gondolin sandbox:
+  # dotfiles.pi.gondolinSandbox.config = {
+  #   network.enabled = true;
+  #   network.http.allowedHosts = [ "api.github.com" "github.com" ];
+  #   network.secrets.GITHUB_TOKEN = {
+  #     fromEnv = "GITHUB_TOKEN";
+  #     hosts = [ "api.github.com" ];
+  #   };
+  #   ssh.access.enabled = true;
+  #   ssh.egress = {
+  #     enabled = true;
+  #     allowedHosts = [ "github.com" ];
+  #     credentials."github.com".privateKeyFile = "~/.ssh/id_ed25519";
+  #   };
+  #   # remote.enabled = true;
+  #   # remote.command = [ "ssh" "<ssh-target>" "gondolind" ];
+  # };
+
   # Add custom Pi model providers. These are merged with the built-in providers.
   # dotfiles.pi.providers = {
   #   openrouter = {
