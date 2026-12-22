@@ -47,6 +47,27 @@
             self.homeManagerModules.default
             {
               dotfiles.pi.extensions.confluence-readonly.enable = false;
+              dotfiles.pi.extensions.bash-sandbox.enable = false;
+              dotfiles.pi.gondolinSandbox = {
+                enable = true;
+                config = {
+                  mounts = [
+                    {
+                      path = "~/src";
+                      readonly = false;
+                    }
+                  ];
+                  network = {
+                    enabled = true;
+                    http = {
+                      allowedHosts = [ "*" ];
+                      allowedInternalHosts = [ "*" ];
+                      blockInternalRanges = false;
+                      allowWebSockets = true;
+                    };
+                  };
+                };
+              };
             }
           ];
         };
