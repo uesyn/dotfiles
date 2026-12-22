@@ -335,7 +335,6 @@ Remote daemons need the `gondolin` binary and QEMU (the remote default backend) 
 ```nix
 dotfiles.pi.gondolinSandbox = {
   enable = true;
-  qemu.enable = false;
   config = {
     mounts = [ "~/src" ];
     network.enabled = true;
@@ -348,7 +347,7 @@ dotfiles.pi.gondolinSandbox = {
 };
 ```
 
-When enabled, the module builds the package with `pkgs.importNpmLock.buildNodeModules`, adds it to `programs.pi-coding-agent.settings.packages`, and writes `~/.config/pi/gondolin-sandbox.json`. `qemu.enable` defaults to true on Linux arm64 and adds `pkgs.qemu` to Pi's PATH.
+When enabled, the module builds the package with `pkgs.importNpmLock.buildNodeModules`, adds it to `programs.pi-coding-agent.settings.packages`, and writes `~/.config/pi/gondolin-sandbox.json`. On Linux, `pkgs.qemu` is installed through `home.packages` by `home-manager/qemu/default.nix` so the QEMU fallback is managed by Home Manager instead of the system package manager.
 
 `dotfiles.pi.gondolinSandbox.enable` and `dotfiles.pi.extensions.bash-sandbox.enable` are mutually exclusive. Both override the same Pi tools. Disable `bash-sandbox` when enabling the Gondolin sandbox.
 

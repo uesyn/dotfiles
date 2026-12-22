@@ -107,7 +107,6 @@
   # the guest.
   # dotfiles.pi.gondolinSandbox.enable = true;
   # dotfiles.pi.extensions.bash-sandbox.enable = false;
-  # dotfiles.pi.gondolinSandbox.qemu.enable = true; # default true on Linux arm64
   # dotfiles.pi.gondolinSandbox.config = {
   #   mounts = [ "~/src" ];
   #   network.enabled = true;

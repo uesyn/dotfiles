@@ -33,6 +33,7 @@ in
     ./pi
     ./pkg-config
     ./python
+    ./qemu
     ./rust
     ./tailcat
     ./zellij

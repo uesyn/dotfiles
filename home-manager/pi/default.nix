@@ -55,14 +55,6 @@ in
           see home-manager/pi/gondolin-sandbox/README.md. Paths can use ~.
         '';
       };
-      qemu.enable = lib.mkOption {
-        type = lib.types.bool;
-        default = pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.isAarch64;
-        description = ''
-          Add pkgs.qemu to Pi's PATH. Needed when the krun backend cannot run,
-          for example on Linux arm64 or on hosts without /dev/kvm.
-        '';
-      };
     };
 
     confluence.cloudId = lib.mkOption {
@@ -256,7 +248,7 @@ in
           pkgs.nodejs
           pkgs.bun
           pkgs.git
-        ] ++ lib.optional (pi.gondolinSandbox.enable && pi.gondolinSandbox.qemu.enable) pkgs.qemu;
+        ];
         # User context file → ~/.pi/agent/AGENTS.md, loaded in every working
         # directory (unlike the project AGENTS.md, which only applies inside
         # this repo). `mkDefault` so a module can still set `context` itself.
