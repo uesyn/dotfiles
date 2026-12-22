@@ -40,6 +40,31 @@ in
       '';
     };
 
+    # Shared Gondolin micro-VM sandbox. Enable this instead of bash-sandbox;
+    # both extensions override the same Pi tools.
+    gondolinSandbox = {
+      enable = lib.mkEnableOption "the shared Gondolin VM sandbox package" // {
+        default = false;
+      };
+      config = lib.mkOption {
+        type = lib.types.json;
+        default = { };
+        description = ''
+          JSON-serializable configuration written to
+          ~/.config/pi/gondolin-sandbox.json. The package validates the schema;
+          see home-manager/pi/gondolin-sandbox/README.md. Paths can use ~.
+        '';
+      };
+      qemu.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.isAarch64;
+        description = ''
+          Add pkgs.qemu to Pi's PATH. Needed when the krun backend cannot run,
+          for example on Linux arm64 or on hosts without /dev/kvm.
+        '';
+      };
+    };
+
     confluence.cloudId = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -149,6 +174,27 @@ in
         substituteInPlace $out/bash-sandbox/endpoint.ts \
           --replace-fail '@sandboxShell@' '${bashSandbox}'
       '';
+      # Gondolin dependencies come from package-lock.json through nixpkgs'
+      # importNpmLock, so no separate npmDepsHash is needed. Platform binaries
+      # are optional dependencies in the lockfile and are selected by npm.
+      gondolinSandboxDeps = pkgs.importNpmLock.buildNodeModules {
+        npmRoot = ./gondolin-sandbox;
+        nodejs = pkgs.nodejs_24;
+        derivationArgs = {
+          npmFlags = [ "--legacy-peer-deps" ];
+          npmInstallFlags = [ "--legacy-peer-deps" ];
+          npmRebuildFlags = [ "--ignore-scripts" ];
+        };
+      };
+      gondolinSandboxPackage = pkgs.runCommand "pi-gondolin-sandbox" { } ''
+        mkdir -p $out
+        cp -r ${./gondolin-sandbox}/src $out/src
+        cp ${./gondolin-sandbox}/package.json $out/package.json
+        cp ${./gondolin-sandbox}/package-lock.json $out/package-lock.json
+        cp ${./gondolin-sandbox}/README.md $out/README.md
+        cp ${./gondolin-sandbox}/DESIGN.md $out/DESIGN.md
+        ln -s ${gondolinSandboxDeps}/node_modules $out/node_modules
+      '';
     in
     {
       # Pi runs outside nono, so this module contributes no nono grants; the
@@ -192,7 +238,16 @@ in
         "pi/skills/kubebuilder/references" = {
           source = "${kubebuilder}/docs";
         };
+      } // lib.optionalAttrs pi.gondolinSandbox.enable {
+        "pi/gondolin-sandbox.json".text = builtins.toJSON pi.gondolinSandbox.config;
       };
+
+      assertions = [
+        {
+          assertion = !(pi.gondolinSandbox.enable && pi.extensions.bash-sandbox.enable);
+          message = "Do not enable both dotfiles.pi.gondolinSandbox and dotfiles.pi.extensions.bash-sandbox; they override the same Pi tools.";
+        }
+      ];
 
       programs.pi-coding-agent = {
         enable = true;
@@ -201,7 +256,7 @@ in
           pkgs.nodejs
           pkgs.bun
           pkgs.git
-        ];
+        ] ++ lib.optional (pi.gondolinSandbox.enable && pi.gondolinSandbox.qemu.enable) pkgs.qemu;
         # User context file → ~/.pi/agent/AGENTS.md, loaded in every working
         # directory (unlike the project AGENTS.md, which only applies inside
         # this repo). `mkDefault` so a module can still set `context` itself.
@@ -226,7 +281,7 @@ in
           ];
         };
         settings = {
-          packages = [ pstackDir ];
+          packages = [ pstackDir ] ++ lib.optional pi.gondolinSandbox.enable "${gondolinSandboxPackage}";
           compaction = {
             enabled = true;
             keepRecentTokens = 20000;

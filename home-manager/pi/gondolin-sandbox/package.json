@@ -1,0 +1,21 @@
+{
+  "name": "pi-gondolin-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pi extension that routes built-in tools and user bash into a shared Gondolin micro-VM",
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@earendil-works/gondolin": "0.15.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}
