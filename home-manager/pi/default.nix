@@ -169,6 +169,15 @@ in
       # Gondolin dependencies come from package-lock.json through nixpkgs'
       # importNpmLock, so no separate npmDepsHash is needed. Platform binaries
       # are optional dependencies in the lockfile and are selected by npm.
+      gondolinSandboxVersion =
+        (builtins.fromJSON (builtins.readFile ./gondolin-sandbox/package.json)).dependencies.
+          "@earendil-works/gondolin";
+      # The Pi package needs the SDK dependency above for module resolution.
+      # The CLI is also managed by mise at the same version so `gondolin image`
+      # works from the shell. Wrap the mise shim for Pi's wrapped PATH as well.
+      gondolinCli = pkgs.writeShellScriptBin "gondolin" ''
+        exec ${lib.escapeShellArg "${config.home.homeDirectory}/.local/share/mise/shims/gondolin"} "$@"
+      '';
       gondolinSandboxDeps = pkgs.importNpmLock.buildNodeModules {
         npmRoot = ./gondolin-sandbox;
         nodejs = pkgs.nodejs_24;
@@ -191,6 +200,10 @@ in
     {
       # Pi runs outside nono, so this module contributes no nono grants; the
       # bash-sandbox extension runs bash and !/!! through nono instead.
+
+      # Gondolin CLI is managed by mise; keep its version aligned with the Pi
+      # package's SDK dependency in gondolin-sandbox/package.json.
+      dotfiles.mise.tools."npm:@earendil-works/gondolin" = lib.mkDefault gondolinSandboxVersion;
 
       # Marks the session remote so Pi also emits OSC52 for the client
       # terminal; multiplexer attaches and IDE daemons leave no SSH markers.
@@ -248,6 +261,7 @@ in
           pkgs.nodejs
           pkgs.bun
           pkgs.git
+          gondolinCli
         ];
         # User context file → ~/.pi/agent/AGENTS.md, loaded in every working
         # directory (unlike the project AGENTS.md, which only applies inside

@@ -104,6 +104,8 @@
   # ~/.config/pi/gondolin-sandbox.json. Paths in mounts expand ~ at runtime
   # and are mounted at the same absolute path in the guest. On Linux,
   # home-manager/qemu/default.nix installs pkgs.qemu through home.packages.
+  # The matching gondolin CLI version is installed by mise from the Pi package
+  # dependency and added to Pi's wrapped PATH.
   #
   # dotfiles.pi.gondolinSandbox.enable = true;
   # dotfiles.pi.extensions.bash-sandbox.enable = false;
