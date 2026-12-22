@@ -56,6 +56,26 @@ Pi session C ─┘                       (owns VM, SSH, ingress, secrets)
 
 The daemon binary is found through Gondolin's normal lookup. The optional platform package is enough unless `GONDOLIN_NATIVE_BIN` overrides it.
 
+## Updating the guest image
+
+Gondolin caches the default `alpine-base:latest` image as a local ref on first use. Pulling an existing ref does not refresh it. To pick up a new image release, stop the VM and remove the local ref before pulling again:
+
+```sh
+# Stop the shared supervisor and VM first.
+# Then run with the same @earendil-works/gondolin version as package.json:
+npx -y @earendil-works/gondolin@0.15.0 image rm alpine-base:latest --yes
+npx -y @earendil-works/gondolin@0.15.0 image pull alpine-base:latest
+npx -y @earendil-works/gondolin@0.15.0 image ls
+```
+
+The image store is shared by the SDK, CLI and daemon under `~/.cache/gondolin/images`, or `$XDG_CACHE_HOME/gondolin/images`, or `GONDOLIN_IMAGE_STORE` when set. `gondolin image pull` alone does not move an existing local ref. The next tool call auto-starts a new VM from the updated ref; `/sandbox start` does the same explicitly.
+
+To pin an image release, set `vm.image` to a versioned tag such as `"alpine-base:0.4.0"` and run `/sandbox restart`. Versioned tags do not move, so changing to a new tag downloads the new image on the next VM start. A custom image built with `gondolin build` or imported with `gondolin image import` is selected the same way through `vm.image`, either as a local asset directory or an image ref.
+
+A remote daemon uses its own image store on the remote machine. Run the image remove and pull commands there, not on the controller. Old image objects remain available for checkpoints; clean them up with `gondolin image rm --untagged --yes` after the checkpoints are no longer needed.
+
+Updating the `@earendil-works/gondolin` package itself is separate from updating guest images. Bump the version in `package.json` and `package-lock.json` in `home-manager/pi/gondolin-sandbox/`, then apply the Home Manager change. Image releases are listed in Gondolin's registry independently of package releases.
+
 ## Configuration file
 
 The default config path is:
