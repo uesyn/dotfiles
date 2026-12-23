@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "container.machine",
+	"version": "0.1.0",
+	"title": "Container machines",
+	"description": "Attach existing Docker, Podman and Apple containers for Pi Roam sessions.",
+	"icon": "terminal",
+	"requires": ["pi.environments"]
+}

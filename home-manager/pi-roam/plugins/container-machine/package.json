@@ -1,0 +1,22 @@
+{
+	"name": "pi-roam-container-machine",
+	"version": "0.1.0",
+	"type": "module",
+	"private": true,
+	"scripts": {
+		"test": "node --import @earendil-works/pi-roam/v1/testing/register --test test/*.test.ts",
+		"check": "tsc --noEmit && pi-roam plugin check"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.11.0",
+		"@types/node": "^22.19.19",
+		"@types/react": "^19",
+		"typescript": "^5.9.3"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"exports": {
+		"./contract": "./contract.ts"
+	}
+}

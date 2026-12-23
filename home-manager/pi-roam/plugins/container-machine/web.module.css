@@ -1,0 +1,30 @@
+.fields {
+	display: grid;
+	gap: 12px;
+	border: 0;
+	margin: 0;
+	padding: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.fields label {
+	display: grid;
+	gap: 5px;
+	min-width: 0;
+}
+.fields select,
+.fields input {
+	color: inherit;
+	background: transparent;
+	border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+	border-radius: 6px;
+	padding: 8px;
+	min-width: 0;
+	font: inherit;
+}
+.fields summary {
+	cursor: pointer;
+}
+.fields details > div {
+	margin-top: 8px;
+}
