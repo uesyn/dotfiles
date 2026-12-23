@@ -31,6 +31,7 @@ in
     ./openssh
     ./php
     ./pi
+    ./pi-roam
     ./pkg-config
     ./python
     ./qemu
