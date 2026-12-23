@@ -11,6 +11,8 @@ in
     home.packages = [ (pkgs.callPackage ./package.nix { }) ];
     xdg.configFile."pi/plugins/gondolin.machine".source =
       pkgs.callPackage ./plugins/gondolin-machine/package.nix { };
+    xdg.configFile."pi/plugins/local.btw".source =
+      pkgs.callPackage ./plugins/btw/package.nix { };
     xdg.configFile."pi/plugins/local.github".source =
       pkgs.callPackage ./plugins/github-read/package.nix { };
     xdg.configFile."pi/plugins/local.terminal-dock".source =

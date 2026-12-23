@@ -1,0 +1,8 @@
+{
+	"name": "local.btw",
+	"version": "0.1.0",
+	"title": "ちょっと質問",
+	"description": "Private read-only questions alongside the main conversation.",
+	"requires": ["pi.sessions", "pi.tools", "pi.transcript", "pi.harness"],
+	"icon": "smart_toy"
+}

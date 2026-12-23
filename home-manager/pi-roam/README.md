@@ -59,6 +59,15 @@ still require end-to-end verification with the installed Pi Roam package and a
 separate session worker. A source-tree shared-root symlink test alone does not
 validate the Nix Store layout or native Gondolin helper execution.
 
+## ちょっと質問 plugin
+
+`plugins/btw/` provides `local.btw`, installed in the shared plugin root when
+Pi Roam is enabled. See its README for usage, model costs, and read-access
+limitations. Stop Pi Roam before switching. If a Pi already has a source or
+Pi-specific copy of `local.btw`, remove it before switching: a Pi-specific copy
+takes precedence over the shared one. Verify the loaded copy after switching;
+the shared-root installation has not yet been verified end-to-end.
+
 ## Terminal Dock plugin
 
 `plugins/terminal-dock/` provides `local.terminal-dock`, installed in the shared
