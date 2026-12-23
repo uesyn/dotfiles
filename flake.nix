@@ -93,6 +93,9 @@
           ${builtins.getEnv "USER"} = homeConfiguration system;
         };
         pi-roam = nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi-roam/package.nix { };
+        pi-roam-gondolin-machine =
+          nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi-roam/plugins/gondolin-machine/package.nix
+            { };
       });
 
       templates = {

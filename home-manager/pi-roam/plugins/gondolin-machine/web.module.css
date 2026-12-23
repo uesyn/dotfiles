@@ -1,0 +1,124 @@
+/* Settings follow the host's typography, colors and spacing in both themes. */
+.page {
+	min-width: 0;
+	-webkit-user-select: text;
+	user-select: text;
+}
+.section {
+	min-width: 0;
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	border-top: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+.sectionHeader {
+	margin-bottom: var(--semantic-dimension-space-gap-small);
+}
+.sectionTitle {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+.description {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+.resourceGrid,
+.mountGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--semantic-dimension-size-min-width-dropdown)), 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+.card {
+	min-width: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+}
+.card + .card {
+	margin-top: var(--semantic-dimension-space-gap-small);
+}
+.cardHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	flex-wrap: wrap;
+	min-width: 0;
+}
+.cardTitle {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+.path {
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+.statusTitle {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+.confirm {
+	margin-top: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+}
+.mountSummary {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+}
+.advanced {
+	border-top: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+}
+.advanced > summary {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+.advancedBody {
+	padding-top: var(--semantic-dimension-space-padding-medium);
+}
+.hosts {
+	box-sizing: border-box;
+	width: 100%;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-canvas);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.networkPolicy, .policyGroup { display: grid; gap: 0.75rem; min-width: 0; }
+.policyGroup { border: 1px solid var(--border-color, #888); border-radius: 0.5rem; padding: 0.75rem; margin: 0.75rem 0; }
+.policyChild { display: grid; gap: 0.5rem; min-width: 0; }
+.conditionRow, .policyActions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+.conditionRow label { display: grid; gap: 0.25rem; min-width: 0; }
+.policyPreview { display: grid; gap: 0.75rem; border-top: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary); padding-top: var(--semantic-dimension-space-padding-medium); }
+.policyPreview h4 { margin: 0; }
+.policyError { color: var(--semantic-color-text-danger, #b33); margin: 0; }
+.policyList { margin: 0; padding-inline-start: 1.5rem; }
+.policyList li + li { margin-top: 0.4rem; }
+.networkPolicy input, .networkPolicy select { min-width: 0; max-width: 100%; color: var(--semantic-color-text-primary); background: var(--semantic-color-background-canvas); }
+.networkPolicy button {
+	cursor: pointer;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-secondary);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+.networkPolicy button:disabled { cursor: not-allowed; opacity: 0.55; }
+.networkPolicy label { font: var(--semantic-typography-ui-secondary); }
+.networkPolicy input, .networkPolicy select {
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+.networkPolicy .card h4 { margin: 0; font: var(--semantic-typography-ui-primary); }

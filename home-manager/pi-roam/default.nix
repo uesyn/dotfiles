@@ -9,5 +9,7 @@ in
 
   config = lib.mkIf cfg.enable {
     home.packages = [ (pkgs.callPackage ./package.nix { }) ];
+    xdg.configFile."pi/plugins/gondolin.machine".source =
+      pkgs.callPackage ./plugins/gondolin-machine/package.nix { };
   };
 }

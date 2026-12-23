@@ -35,3 +35,26 @@ registry lookup; installing an actual npm plugin has not yet been tested.
 Local session and browser interaction, and SSH deployment to Linux x64 and
 arm64, are also unverified. Do not treat the package as production-validated
 until the remaining checks pass.
+
+## Gondolin machine plugin
+
+`plugins/gondolin-machine/` contains the experimental Pi Roam machine plugin;
+it is separate from the Pi coding agent's Gondolin sandbox. When Pi Roam is
+enabled, Home Manager places the Nix-built plugin in the shared Pi Roam plugin
+root, which applies to every Pi on the device. Pi Roam manages each machine's
+settings and lifecycle. Networking is enabled with HTTP(S) egress denied by
+default, and no host mounts are configured. The plugin is not a production
+security boundary. See the plugin's README for limitations.
+
+Stop VMs and Pi Roam before switching. If a Pi already has a source for
+`gondolin.machine`, remove that source through Pi Roam before switching to this
+copy; verify its data is backed up and the expected plugin is loaded before
+starting VMs. The source switch and preservation of existing machines still
+need verification. Disabling Pi Roam removes the shared plugin link, not Pi
+Roam's saved machine settings.
+
+The source tests use `npm install --ignore-scripts` in the plugin directory,
+then `npm run check` and `npm test`. The Nix-built plugin and shared-root link
+still require end-to-end verification with the installed Pi Roam package and a
+separate session worker. A source-tree shared-root symlink test alone does not
+validate the Nix Store layout or native Gondolin helper execution.
