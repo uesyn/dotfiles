@@ -58,3 +58,22 @@ then `npm run check` and `npm test`. The Nix-built plugin and shared-root link
 still require end-to-end verification with the installed Pi Roam package and a
 separate session worker. A source-tree shared-root symlink test alone does not
 validate the Nix Store layout or native Gondolin helper execution.
+
+## GitHub read-only plugin
+
+`plugins/github-read/` provides the `local.github` Pi Roam plugin. Home
+Manager installs it in the shared plugin root when Pi Roam is enabled. See its
+README for connection setup, PAT permissions, access boundaries and limitations.
+The plugin has no bundled runtime dependencies; Pi Roam supplies its SDK.
+
+Stop Pi Roam before switching. If a Pi already has a source or a Pi-specific
+copy of `local.github`, back up its data and remove that source or copy before
+switching; a Pi-specific copy takes precedence over the shared one. Verify
+which copy is loaded and that existing connections still work afterwards. This
+migration and the Nix-built plugin have not yet been verified end-to-end.
+Disabling Pi Roam removes the shared link, not saved connection data or secrets.
+
+Run the source tests with Node 24 or newer: `npm test` in
+`home-manager/pi-roam/plugins/github-read/`. The integration test and plugin
+check additionally require the Pi Roam SDK (`npm install --ignore-scripts` in
+that directory).

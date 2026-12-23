@@ -1,0 +1,20 @@
+{
+  "name": "pi-github-read",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.11.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "test:integration": "node --test test/connection.mjs",
+    "check": "pi-roam plugin check"
+  },
+  "exports": {
+    "./contract.ts": "./contract.ts"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "^1.11.0"
+  }
+}

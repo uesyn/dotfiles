@@ -1,0 +1,7 @@
+{
+  "name": "local.github",
+  "version": "0.2.0",
+  "requires": ["pi.secrets"],
+  "title": "GitHub Read Only",
+  "description": "Agent tools for reading public and private GitHub.com and GHES repositories, issues, pull requests and GitHub Actions."
+}
