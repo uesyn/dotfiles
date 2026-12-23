@@ -586,14 +586,14 @@
 	cursor: pointer;
 }
 
-.filePath .folder,
-.filePath .name {
+:is(.filePath, .sourceLabel) .folder,
+:is(.filePath, .sourceLabel) .name {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: pre;
 }
 
-.filePath .name {
+:is(.filePath, .sourceLabel) .name {
 	flex: none;
 	max-inline-size: 100%;
 }
@@ -679,11 +679,35 @@
 	margin: 0;
 }
 
+/* A single-line row above the source scroller, not a flexible item in a diff header. */
+.sourcePath {
+	display: flex;
+	flex: none;
+	min-block-size: var(--semantic-dimension-size-medium);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	padding: 0 var(--semantic-dimension-space-padding-small);
+	background: transparent;
+	color: inherit;
+	border: none;
+	font: var(--semantic-typography-ui-tertiary);
+	cursor: pointer;
+}
+.sourceLabel {
+	display: flex;
+	min-inline-size: 0;
+}
+.sourcePath:hover .sourceLabel {
+	text-decoration: underline;
+}
+
 @media (width < 48rem) {
 	.navigatorBar,
 	.revision,
 	.treeRow,
 	.filePath,
+	.sourcePath,
 	.chevron,
 	.allFiles,
 	.allCommits,
@@ -1208,4 +1232,13 @@ button.number {
 .dragBadge[data-over] {
 	background: var(--semantic-color-background-fill-secondary-negative);
 	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.changes[hidden] {
+	display: none;
+}
+.fileScroll {
+	flex: 1 1 0;
+	min-block-size: 0;
+	overflow: auto;
 }

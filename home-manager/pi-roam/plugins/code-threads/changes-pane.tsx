@@ -1,3 +1,4 @@
+import { FilesPane } from "./source.tsx";
 import { Batch } from "./batch.tsx";
 // The Changes pane, a side entry of a session view (`SessionParts`): the repository a conversation works in (the one its
 // piece names, picked above it; none: the view's own), as a pull request shows it. Its head says the branch and its base, with Refresh, the layout and Send (the reader's
@@ -49,17 +50,51 @@ import { treeOf } from "./tree-model.ts";
 import { useTurnEnds } from "./turns.ts";
 import styles from "./vcs.module.css";
 
-/**
- * The pane for session `session`'s view of conversation `own`: the repository of the conversation its route names
- * (else `own`), the conversation picker above it.
- */
-export function ChangesPane({ session, conversation: own, route }: SidePartProps<ConversationKey | undefined>) {
+type Tab = "files" | "changes";
+const TAB_KEY = "local.code-threads.tab";
+function initialTab(): Tab {
+	try {
+		return localStorage.getItem(TAB_KEY) === "changes" ? "changes" : "files";
+	} catch {
+		return "files";
+	}
+}
+
+export function ThreadsPane({ session, conversation: own, route }: SidePartProps<ConversationKey | undefined>) {
 	const conversation = route.value ?? own;
-	const { go } = route;
+	const { t } = useMessages(messages);
+	const [tab, setTab] = useState(initialTab);
+	// Mount each tab on first use, then keep scroll positions and unfinished comments intact.
+	const [both, setBoth] = useState(false);
+	function choose(next: Tab) {
+		if (next === tab) return;
+		setBoth(true);
+		setTab(next);
+		try {
+			localStorage.setItem(TAB_KEY, next);
+		} catch {
+			// Storage is optional; the current pane still remembers the tab.
+		}
+	}
 	return (
 		<div className={styles.changes}>
-			<ConversationPicker onPick={go} session={session} value={conversation} />
-			<ConversationChanges conversation={conversation} session={session} />
+			<ConversationPicker onPick={route.go} session={session} value={conversation} />
+			<SegmentedControl.Root<Tab>
+				aria-label={t("title")}
+				className={styles.scope}
+				density="compact"
+				value={[tab]}
+				onValueChange={([next]) => next && choose(next)}
+			>
+				<SegmentedControl.Item value="files">{t("filesTab")}</SegmentedControl.Item>
+				<SegmentedControl.Item value="changes">{t("changesTab")}</SegmentedControl.Item>
+			</SegmentedControl.Root>
+			<div className={styles.changes} hidden={tab !== "files"}>
+				{(both || tab === "files") && <FilesPane session={session} conversation={conversation} />}
+			</div>
+			<div className={styles.changes} hidden={tab !== "changes"}>
+				{(both || tab === "changes") && <ConversationChanges conversation={conversation} session={session} />}
+			</div>
 		</div>
 	);
 }

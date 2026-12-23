@@ -1,11 +1,14 @@
-import { idOf, parentPath, appendedPath, type SessionId, type FolderPath } from "@earendil-works/pi-roam/v1";
+import { idOf, lastName, parentPath, appendedPath, type SessionId, type FolderPath } from "@earendil-works/pi-roam/v1";
 import { Machine, ThisDevice, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Slot } from "./file-section.tsx";
-import { Text } from "@earendil-works/elanor-react";
+import { Button, Text } from "@earendil-works/elanor-react";
 import { messages } from "./messages.ts";
 import {
 	useMessages,
+	useComponent,
+	ErrorLine,
+	NotAvailable,
 	createPortal,
 	codeLanguage,
 	CodeText,
@@ -13,7 +16,7 @@ import {
 	useHeld,
 } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
-import type { FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
+import { FilePicker, type FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useLoad } from "./load.ts";
@@ -86,6 +89,91 @@ function ReadOnly({ name, text }: Code) {
 		</pre>
 	);
 }
+export function FilesPane({ session, conversation }: Area) {
+	const { t } = useMessages(messages);
+	const location = useConversationLocation(session, conversation);
+	const devices = useThings(session, { kind: ThisDevice });
+	if (location.kind === "failed") return <ErrorLine text={location.error} />;
+	if (location.kind === "unavailable") return <NotAvailable />;
+	if (location.kind === "loading") return <Text>{t("loading")}</Text>;
+	const local = devices.kind === "ready" ? devices.rows.at(-1) : undefined;
+	const machine = location.chosen?.machine ?? (local && idOf(Machine, local));
+	if (!machine) return devices.kind === "loading" ? <Text>{t("loading")}</Text> : <NotAvailable />;
+	const folder = location.chosen?.folder;
+	return (
+		<BrowseFiles
+			key={JSON.stringify([session, location.key, machine, folder])}
+			session={session}
+			machine={machine}
+			folder={folder}
+		/>
+	);
+}
+
+type FileScope = { session: SessionId; machine: MachineId };
+function BrowseFiles({ folder, ...scope }: FileScope & { folder?: string }) {
+	const { t } = useMessages(messages);
+	const Picker = useComponent(FilePicker);
+	const [picked, setPicked] = useState<{ path: string; version: number }>();
+	const path = picked?.path;
+	const name = path ? lastName(path) : "";
+	const [picking, setPicking] = useState(true);
+	if (!Picker) return <NotAvailable />;
+	return (
+		<>
+			{picking && (
+				<div className={styles.changes}>
+					{path && <Button onClick={() => setPicking(false)}>{t("cancel")}</Button>}
+					<Picker
+						frame="inline"
+						workspace={scope.session}
+						machine={scope.machine}
+						start={path ? parentPath(path) : folder}
+						onPick={(next) => {
+							// Reopening the same file must also reload it and reset its selection.
+							setPicked({ path: next, version: (picked?.version ?? 0) + 1 });
+							setPicking(false);
+						}}
+						onClose={() => setPicking(false)}
+					/>
+				</div>
+			)}
+			{path && (
+				<div className={styles.changes} hidden={picking} key={picked?.version}>
+					<button
+						className={styles.sourcePath}
+						type="button"
+						title={`${t("pickFile")}: ${path}`}
+						onClick={() => setPicking(true)}
+					>
+						<span className={styles.sourceLabel}>
+							<span className={styles.folder}>{path.slice(0, path.length - name.length)}</span>
+							<span className={styles.name}>{name}</span>
+						</span>
+						<span aria-hidden="true">▾</span>
+					</button>
+					<div className={styles.fileScroll}>
+						<PickedSource {...scope} path={path} />
+					</div>
+				</div>
+			)}
+		</>
+	);
+}
+
+function PickedSource({ path, ...scope }: FileScope & { path: string }) {
+	const { t } = useMessages(messages);
+	const files = useHeld(Files, { workspace: scope.session, machine: scope.machine }, [] as const);
+	const ready = files.kind === "ready" ? files.held.plain : undefined;
+	const loaded = useLoad(ready, (api, ctx) => api.read({ path }, ctx));
+	if (files.kind === "unavailable") return <NotAvailable />;
+	if (files.kind === "failed") return <ErrorLine text={files.error} />;
+	if (loaded.kind === "failed") return <ErrorLine text={loaded.error} />;
+	if (loaded.kind === "loading" || loaded.stale) return <Text>{t("loading")}</Text>;
+	if (loaded.value.kind !== "text") return <ErrorLine text={t("tooLarge")} />;
+	return <Annotated {...scope} path={path} name={lastName(path)} text={loaded.value.text} />;
+}
+
 function MachineSource({ session, conversation, ...code }: Code & Area) {
 	const location = useConversationLocation(session, conversation);
 	const devices = useThings(session, { kind: ThisDevice });

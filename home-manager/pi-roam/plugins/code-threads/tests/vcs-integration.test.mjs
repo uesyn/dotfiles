@@ -5,6 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
 import { OneThing, Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
+import { Files } from "@earendil-works/pi-roam/v1/files";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner, testServer } from "@earendil-works/pi-roam/v1/testing";
@@ -129,12 +130,16 @@ test("repository responses use upstream schemas, not independent copies", () => 
 	}
 });
 
-test("source drafts survive restart without pi.git", { timeout: 45000 }, async (t) => {
+test("extensionless files can be read and their source drafts survive restart without pi.git", { timeout: 45000 }, async (t) => {
 	const { server, run, at, session } = await fixture(t, ["git"]);
-	const path = "offline.ts",
-		quote = ["const value = 1;"];
+	const path = "Makefile",
+		quote = ["all: build"];
 	await writeFile(join(at.folder, path), quote[0]);
 	const { comment } = await run(async (review, ctx) => {
+		const files = await ctx.get(Files, { workspace: session, machine: at.machine });
+		const content = await files.read({ path: join(at.folder, path) }, ctx);
+		assert.equal(content.kind, "text");
+		assert.equal(content.text, quote[0]);
 		await assert.rejects(review.stack({ at }, ctx), /no backend|no version control/i);
 		return review.source(
 			{

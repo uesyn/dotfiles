@@ -13,7 +13,10 @@ const SHORT: Intl.NumberFormatOptions = {
 /** The version control plugin's texts, by key. */
 export const messages = vcsPlugin.messages({
 	en: {
-		title: "Threads · Changes",
+		title: "Threads",
+		filesTab: "Files",
+		changesTab: "Changes",
+		pickFile: "Choose another file",
 		viewer: "Threads",
 		sheetTitle: "Code Threads",
 		draftCount: (n: number) => (n === 1 ? "1 draft" : `${n} drafts`),

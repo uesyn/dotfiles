@@ -7,7 +7,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CallSplitIcon, CheckRow } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { ChangesPane } from "./changes-pane.tsx";
+import { ThreadsPane } from "./changes-pane.tsx";
 import { changesRoute } from "./changes-route.ts";
 import { REVIEW_SWITCHES, ReviewComments, ReviewToolsKind } from "./contract.ts";
 import { ChangesPaneToken } from "./contract.web.ts";
@@ -30,7 +30,7 @@ export default defineFacet((_host, self) => {
 			token: ChangesPaneToken,
 			title: messages.message("title"),
 			icon: CallSplitIcon,
-			component: ChangesPane,
+			component: ThreadsPane,
 			commands: BindArea,
 			route: changesRoute,
 			// Drawing it again reads the repository and the patches anew and drops the range, the layout, Viewed and the
