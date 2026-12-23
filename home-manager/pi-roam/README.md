@@ -59,6 +59,16 @@ still require end-to-end verification with the installed Pi Roam package and a
 separate session worker. A source-tree shared-root symlink test alone does not
 validate the Nix Store layout or native Gondolin helper execution.
 
+## Terminal Dock plugin
+
+`plugins/terminal-dock/` provides `local.terminal-dock`, installed in the shared
+plugin root when Pi Roam is enabled. It adds a resizable desktop terminal below
+coding sessions; see its README for usage and limitations. Stop Pi Roam before
+switching. If a Pi already has a source or Pi-specific copy of
+`local.terminal-dock`, remove it before switching: a Pi-specific copy takes
+precedence over the shared one. Verify the loaded copy and dock after switching.
+The shared-root installation has not yet been verified end-to-end.
+
 ## GitHub read-only plugin
 
 `plugins/github-read/` provides the `local.github` Pi Roam plugin. Home

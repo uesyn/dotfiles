@@ -13,5 +13,7 @@ in
       pkgs.callPackage ./plugins/gondolin-machine/package.nix { };
     xdg.configFile."pi/plugins/local.github".source =
       pkgs.callPackage ./plugins/github-read/package.nix { };
+    xdg.configFile."pi/plugins/local.terminal-dock".source =
+      pkgs.callPackage ./plugins/terminal-dock/package.nix { };
   };
 }

@@ -1,0 +1,4 @@
+{
+  "name": "pi-terminal-dock", "private": true, "type": "module", "version": "0.1.0",
+  "peerDependencies": {"@earendil-works/pi-roam": "^1.11.0"}
+}

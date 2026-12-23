@@ -1,0 +1,16 @@
+.dock {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+/* If the native pane is selected via a link or command, show only that copy. */
+[data-coding-session]:has([data-pane-body][data-pane="side:pi.terminals.pane"]) > .dock { display: none; }
+.bar { display: flex; block-size: 26px; flex: none; }
+.bar button { background: transparent; color: inherit; font: inherit; font-size: 12px; border: 0; padding-inline: 12px; cursor: pointer; }
+.grip { flex: 1; cursor: ns-resize; touch-action: none; user-select: none; }
+.grip::after { content: ''; display: block; margin: 11px auto; width: 44px; height: 3px; border-radius: 4px; background: currentColor; opacity: .3; }
+.grip:hover::after { opacity: .8; }
+.content:not([hidden]) { display: flex; flex: 1; min-height: 0; min-width: 0; }
