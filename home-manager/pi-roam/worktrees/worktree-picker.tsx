@@ -44,7 +44,7 @@ export function WorktreeRows(props: Picker & { listed: Location | undefined }) {
 	if (!repo) return null;
 	const page = { ...props, repo };
 	const branch = repo.current === "HEAD" ? repo.head.slice(0, 8) : repo.current;
-	const create = matches(query, "New worktree");
+	const create = matches(query, "New branch");
 	const existing = repo.branches.filter((b) => !b.path);
 	const choose = existing.length > 0 && matches(query, "Existing branch");
 	const found = query ? existing.filter((b) => matches(query, b.name)).slice(0, 20) : [];
@@ -57,42 +57,50 @@ export function WorktreeRows(props: Picker & { listed: Location | undefined }) {
 	});
 	if (!create && !choose && !linked.length && !found.length) return null;
 	return (
-		<CommandGroup title={messages.message("worktreeGroup", branch)}>
-			{create && (
-				<CommandItem
-					title="New worktree…"
-					hint="New branch"
-					icon={AddIcon}
-					onPick={() => ({ page: <Base {...page} /> })}
-				/>
+		<>
+			{(create || choose || found.length > 0) && (
+				<CommandGroup title={messages.message("worktreeGroup", branch)}>
+					{create && (
+						<CommandItem
+							title="New branch…"
+							hint="Create a branch and worktree"
+							icon={AddIcon}
+							onPick={() => ({ page: <Base {...page} /> })}
+						/>
+					)}
+					{choose && (
+						<CommandItem
+							title="Existing branch…"
+							hint="Create a worktree for an existing branch"
+							icon={FolderOpenIcon}
+							onPick={() => ({ page: <Existing {...page} /> })}
+						/>
+					)}
+					{found.map((b) => (
+						<CommandItem
+							key={b.name}
+							title={b.name}
+							hint="Create a worktree for this branch"
+							icon={FolderOpenIcon}
+							onPick={() => confirmBranch(page, b)}
+						/>
+					))}
+				</CommandGroup>
 			)}
-			{choose && (
-				<CommandItem
-					title="Existing branch…"
-					hint="New worktree"
-					icon={FolderOpenIcon}
-					onPick={() => ({ page: <Existing {...page} /> })}
-				/>
+			{linked.length > 0 && (
+				<CommandGroup title="Existing worktrees">
+					{linked.map((b) => (
+						<CommandItem
+							key={b.name}
+							title={b.name}
+							hint={b.path}
+							icon={FolderIcon}
+							onPick={() => confirmBranch(page, b)}
+						/>
+					))}
+				</CommandGroup>
 			)}
-			{found.map((b) => (
-				<CommandItem
-					key={b.name}
-					title={b.name}
-					hint="New worktree"
-					icon={FolderOpenIcon}
-					onPick={() => confirmBranch(page, b)}
-				/>
-			))}
-			{linked.map((b) => (
-				<CommandItem
-					key={b.name}
-					title={b.name}
-					hint={b.path}
-					icon={FolderIcon}
-					onPick={() => confirmBranch(page, b)}
-				/>
-			))}
-		</CommandGroup>
+		</>
 	);
 }
 
@@ -186,7 +194,15 @@ function Apply({ workspace, location, choice, pick, repo, plan }: Page & { plan:
 	const { api, action } = useGit(workspace, location);
 	const shared = plan.mode === "share";
 	const path = plan.path || destination(repo.root, plan.id);
-	const verb = shared ? "Share folder" : choice === "move" ? "Create and move" : "Create on send";
+	const verb = shared
+		? "Use existing worktree"
+		: choice === "move"
+			? plan.mode === "new"
+				? "Create branch and worktree and move"
+				: "Create worktree and move"
+			: plan.mode === "new"
+				? "Create branch and worktree on send"
+				: "Create worktree on send";
 	const apply = async () => {
 		if (choice !== "move") return choice(location, plan);
 		if (!api) throw Error("Worktree unavailable");
@@ -198,7 +214,7 @@ function Apply({ workspace, location, choice, pick, repo, plan }: Page & { plan:
 		<>
 			<CommandItem
 				title={`${verb} · ${plan.branch}`}
-				hint={shared ? "Edits will be shared" : "Committed files only"}
+				hint={shared ? "Edits are shared" : "Committed files only"}
 				disabled={!api}
 				icon={shared ? FolderOpenIcon : AddIcon}
 				onPick={apply}

@@ -58,9 +58,9 @@ for (const viewport of [DESKTOP, PHONE])
 					await b.click(selector);
 				};
 				await b.click("[data-coding-start-change-folder]");
-				await choose("New worktree");
+				await choose("New branch");
 				await choose("HEAD · main");
-				await choose("Create on send");
+				await choose("Create branch and worktree on send");
 				await b.wait('document.querySelector("[data-coding-start-places]")?.innerText.includes("New worktree")');
 				assert.equal(git("branch", "--list", "pi/*"), "");
 				await b.type("[data-message]", "test");
@@ -83,11 +83,11 @@ for (const viewport of [DESKTOP, PHONE])
 				await b.click("[data-sessions-location]");
 				await choose("Existing branch");
 				await choose("second");
-				await choose("Create and move");
+				await choose("Create worktree and move");
 				await b.wait('document.body.innerText.includes("Chat · second")');
 				await b.click("[data-sessions-location]");
 				await choose(branch);
-				await choose("Share folder");
+				await choose("Use existing worktree");
 				await b.wait(`document.body.innerText.includes(${JSON.stringify("Chat · " + branch)})`);
 				// The same session can also move to an unrelated repository and branch there.
 				const other = join(dir, "another");
@@ -110,10 +110,10 @@ for (const viewport of [DESKTOP, PHONE])
 				await choose("Use " + other);
 				await b.wait('document.body.innerText.includes("Chat · unrelated")');
 				await b.click("[data-sessions-location]");
-				await choose("New worktree");
+				await choose("New branch");
 				await choose("HEAD · unrelated");
 				await b.type('[role="dialog"] input', "feature/custom");
-				await choose("Create and move · feature/custom");
+				await choose("Create branch and worktree and move · feature/custom");
 				await b.wait('document.body.innerText.includes("Chat · feature/custom")');
 				assert.equal(git("-C", other, "branch", "--show-current"), "unrelated");
 				assert.equal(
