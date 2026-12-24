@@ -1,12 +1,12 @@
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { pipeline } from "node:stream/promises";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import type { PiEnvDaemons } from "@earendil-works/pi-roam/v1/server";
+import { cacheScript } from "./cache.ts";
 import type { Details, LocalConfig, Runtime } from "./contract.ts";
 
 const validId = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
-async function run(runtime: Runtime, args: string[], signal?: AbortSignal, input?: string): Promise<string> {
+async function run(runtime: Runtime, args: string[], signal?: AbortSignal, input?: Buffer): Promise<string> {
 	if (!["docker", "podman", "container"].includes(runtime)) throw new Error("Unknown runtime");
 	return new Promise((resolve, reject) => {
 		const child = execFile(
@@ -19,8 +19,8 @@ async function run(runtime: Runtime, args: string[], signal?: AbortSignal, input
 				else resolve(out.trim());
 			},
 		);
-		if (input && child.stdin) void pipeline(createReadStream(input), child.stdin).catch(reject);
-		else child.stdin?.end();
+		child.stdin?.on("error", reject);
+		child.stdin?.end(input);
 	});
 }
 type Snapshot = {
@@ -118,8 +118,6 @@ export async function verify(c: LocalConfig, signal?: AbortSignal) {
 export function execArgs(c: LocalConfig) {
 	return ["exec", "-i", ...(c.user ? ["--user", c.user] : []), "--workdir", c.cwd, c.id];
 }
-// Stage as the selected user in a private directory. Keep the executable available
-// until serve exits: pi-env also launches itself for HTTP and terminal operations.
 export async function command(c: LocalConfig, daemons: PiEnvDaemons, signal: AbortSignal) {
 	await verify(c, signal);
 	const prefix = execArgs(c);
@@ -127,20 +125,13 @@ export async function command(c: LocalConfig, daemons: PiEnvDaemons, signal: Abo
 	const arch = cpu === "aarch64" || cpu === "arm64" ? "arm64" : cpu === "x86_64" ? "x64" : undefined;
 	const binary = arch && daemons.for({ platform: "linux", arch });
 	if (!binary) throw new Error(`No Linux pi-env for ${cpu}`);
-	const dir = `/tmp/pi-roam-${randomUUID()}`;
-	await run(
-		c.runtime,
-		[...prefix, "sh", "-ec", 'umask 077; mkdir "$1"; cat > "$1/pi-env"; chmod 700 "$1/pi-env"', "install", dir],
-		signal,
-		binary,
-	);
-	return [
-		c.runtime,
-		...prefix,
-		"sh",
-		"-c",
-		`dir=$1; shift; trap 'rm -f "$dir/pi-env"; rmdir "$dir"' EXIT; "$dir/pi-env" "$@"`,
-		"pi-roam",
-		dir,
-	];
+	// Hash the exact bytes sent on a miss, even if the local installation changes.
+	const bytes = await readFile(binary, { signal });
+	const sha256 = createHash("sha256").update(bytes).digest("hex");
+	const cache = [...prefix, "sh", "-c", cacheScript, "pi-roam", sha256];
+	const state = await run(c.runtime, [...cache, "check"], signal);
+	if (state === "missing") await run(c.runtime, [...cache, "upload"], signal, bytes);
+	else if (state !== "present") throw new Error("Unexpected pi-env cache response");
+	// Connection appends serve and its arguments. Recheck in the launching process.
+	return [c.runtime, ...cache, "launch"];
 }

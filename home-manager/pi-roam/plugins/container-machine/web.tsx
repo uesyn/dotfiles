@@ -176,8 +176,8 @@ function Form({
 							))}
 						</details>
 						<small>
-							Testing and connecting run a temporary pi-env executable in /tmp. Work access includes this user's
-							mounted files and network.
+							Testing and connecting cache a verified pi-env executable in ~/.cache/pi-roam/bin or /tmp. Work
+							access includes this user's mounted files and network.
 						</small>
 					</>
 				)}

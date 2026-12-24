@@ -3,6 +3,7 @@ lib.fileset.toSource {
   root = ./.;
   fileset = lib.fileset.unions [
     ./README.md
+    ./cache.ts
     ./contract.ts
     ./messages.ts
     ./package.json
