@@ -11,6 +11,14 @@ let
     npmRoot = ./.;
     nodejs = nodejs_27;
     derivationArgs = {
+      # The published Coding and Sessions plugins are bundled from source at server startup.
+      postInstall = ''
+        coding="$out/node_modules/@earendil-works/pi-roam/plugins/coding"
+        patch --fuzz=0 -d "$coding" -p1 < ${./worktrees/coding.patch}
+        sessions="$out/node_modules/@earendil-works/pi-roam/plugins/sessions"
+        patch --fuzz=0 -d "$sessions" -p1 < ${./worktrees/sessions.patch}
+        cp ${./worktrees}/worktree*.ts ${./worktrees}/worktree*.tsx "$sessions/"
+      '';
       npmRebuildFlags = [ "--ignore-scripts" ];
       # Preserve the released daemons byte-for-byte, including the remote one.
       dontPatchELF = true;

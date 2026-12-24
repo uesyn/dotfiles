@@ -1,0 +1,255 @@
+--- a/change-location.tsx
++++ b/change-location.tsx
+@@ -42,6 +42,7 @@
+ 				value: props.value,
+ 				onChange: props.onChange,
+ 				preset: props.preset,
++				worktrees: props.worktrees,
+ 			}}
+ 		/>
+ 	) : (
+@@ -50,8 +51,8 @@
+ }
+ 
+ /** `LocationPage`'s implementation: the location page over the start screen's location choice. */
+-export function LocationPageView({ workspace, value, onChange, preset }: LocationPageProps) {
+-	return <LocationPage holder={{ takes: "choice", workspace, value, onChange, preset }} />;
++export function LocationPageView({ workspace, value, onChange, preset, worktrees }: LocationPageProps) {
++	return <LocationPage holder={{ takes: "choice", workspace, value, onChange, preset, worktrees }} />;
+ }
+ 
+ /** The start screen's location: its handler, always. */
+@@ -89,7 +90,7 @@
+ 		ChangeLocation,
+ 		move === undefined || value === undefined
+ 			? undefined
+-			: () => locationPage({ takes: "folder", workspace: session, value, nullIsHome: true, onChange: move, preset }),
++			: () => locationPage({ takes: "folder", worktrees: "move", workspace: session, value, nullIsHome: true, onChange: move, preset }),
+ 	);
+ 	return null;
+ }
+--- a/contract.web.ts
++++ b/contract.web.ts
+@@ -7,6 +7,8 @@
+ import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+ import { type CommandResult, plugin } from "@earendil-works/pi-roam/v1/web";
+ import type { LocationChoice, LocationChoiceOrNull } from "./contract.ts";
++import type { WorktreeChoice } from "./worktree-location.ts";
++export { type WorktreeChoice, type WorktreePlan, useSessionBranch, useStartWorktree } from "./worktree-location.ts";
+ import type { SessionStatus } from "./status.ts";
+ 
+ /** Where a session's conversation works, on the page (`conversation-location.ts`). */
+@@ -108,6 +110,7 @@
+ 
+ /** What `LocationPicker` takes: what it chooses (`LocationPickerValue`), where, and how it looks. */
+ export type LocationPickerProps = LocationPickerValue & {
++	readonly worktrees?: WorktreeChoice;
+ 	/** Where it is used: the machines the person may use there, their recent folders on each. */
+ 	readonly workspace: WorkspaceId;
+ 	/** The words where a folder `null` is no location yet (a project's "Choose a folder"); none: This device's home. */
+@@ -201,6 +204,7 @@
+ 	| { readonly kind: "conversation"; readonly session: SessionId; readonly conversation: ConversationKey }
+ 	| {
+ 			readonly kind: "start";
++			readonly worktrees?: WorktreeChoice;
+ 			readonly workspace: WorkspaceId;
+ 			readonly value: LocationChoiceOrNull;
+ 			readonly onChange: (choice: LocationChoice) => void;
+@@ -220,6 +224,7 @@
+  * and the place's own location to offer first (`preset`).
+  */
+ export type LocationPageProps = {
++	readonly worktrees?: WorktreeChoice;
+ 	readonly workspace: WorkspaceId;
+ 	readonly value: LocationChoiceOrNull;
+ 	readonly onChange: (choice: LocationChoice) => void;
+--- a/location-page.tsx
++++ b/location-page.tsx
+@@ -69,6 +69,8 @@
+ import { continuedQuery, type LocationAsk, locationAsk, spokenFolder } from "./location-query.ts";
+ import { type Home, useChoiceText, useHome, useThisDevice } from "./location-words.tsx";
+ import { messages } from "./messages.ts";
++import { WorktreeRows } from "./worktree-picker.tsx";
++import type { WorktreeChoice } from "./worktree-location.ts";
+ import { RecentFolders } from "./own.ts";
+ 
+ /**
+@@ -77,7 +79,7 @@
+  * folder, `null` a scratch folder on This device), and how a pick changes it (the holder's own call: its promise, which
+  * the pick answers, so a refusal reaches the menu's failure notice; nothing, for a holder taking the change in place).
+  */
+-export type Holder =
++export type Holder = { readonly worktrees?: WorktreeChoice } & (
+ 	| {
+ 			readonly takes: "folder";
+ 			readonly workspace: WorkspaceId;
+@@ -94,7 +96,7 @@
+ 			readonly onChange: (choice: LocationChoice) => CommandResult;
+ 			/** The place's own location, offered first (`LocationPreset`). */
+ 			readonly preset?: LocationPreset | undefined;
+-	  };
++	  });
+ 
+ /**
+  * A holder as the page's rows read it: its folder (`null`: none, This device's home where `nullIsHome`) and its pick;
+@@ -194,6 +196,9 @@
+ 	return (
+ 		<>
+ 			{preset}
++			{holder.worktrees && value?.machine === machine.machine && (
++				<WorktreeRows listed={presetFolder(holder)} workspace={workspace} location={value} choice={holder.worktrees} pick={picking.pick} />
++			)}
+ 			<Folders device={device} holder={picking} listed={presetFolder(holder)} machine={machine} />
+ 			<Machines choose={choose} current={undefined} kind="others" rows={rows.filter((row) => row !== machine)} />
+ 		</>
+--- a/location-picker.tsx
++++ b/location-picker.tsx
+@@ -81,6 +81,7 @@
+ 			takes: "choice",
+ 			workspace,
+ 			value: props.value,
++			worktrees: props.worktrees,
+ 			onChange: (choice) => onChange(choice),
+ 			preset: props.preset,
+ 		};
+@@ -92,6 +93,7 @@
+ 		takes: "folder",
+ 		workspace,
+ 		value: props.value,
++		worktrees: props.worktrees,
+ 		nullIsHome,
+ 		onChange: (location) => onChange(location),
+ 		preset: props.preset,
+--- a/messages.ts
++++ b/messages.ts
+@@ -7,6 +7,13 @@
+ export const messages = sessionsPlugin.messages({
+ 	en: {
+ 		agentTitle: "Agent",
++		gitFailure: (reason: string) => `Git worktree: ${reason}`,
++		worktreeGroup: (branch: string) => `Git worktrees · ${branch}`,
++		worktreeBase: "Start from",
++		worktreeName: "Type a new branch name or use the suggested name",
++		worktreeConfirm: "Work location",
++		worktreeBranches: "Local branches",
++
+ 		defaultsTitle: "Session defaults",
+ 		// A session defaults value from the config files left out (`defaults-policy.ts`).
+ 		defaultsFolderNotPlaced: "The folder couldn't be found on its machine.",
+--- a/server.ts
++++ b/server.ts
+@@ -18,10 +18,12 @@
+ import { serveSessionWorkspace } from "./session.ts";
+ import { serveSessionAccess } from "./session-access.ts";
+ import { serveStartPass } from "./start-pass.ts";
++import { serveWorktrees } from "./worktree-server.ts";
+ import { serveStore } from "./store.ts";
+ 
+ export default defineFacet((host, self) => {
+ 	serveStore(host);
++	serveWorktrees(host);
+ 	serveAgentThing(host);
+ 	serveSessionWorkspace(host);
+ 	serveDefaults(host);
+--- a/session-location.tsx
++++ b/session-location.tsx
+@@ -85,14 +85,14 @@
+ 	if (look === "icon")
+ 		return (
+ 			<>
+-				<LocationPicker look="icon" onChange={move} preset={preset} value={value} workspace={session} />
++				<LocationPicker look="icon" onChange={move} worktrees="move" preset={preset} value={value} workspace={session} />
+ 				<ErrorLine text={error} />
+ 			</>
+ 		);
+ 	return (
+ 		<div className={styles.picked}>
+ 			<span className={styles.where}>
+-				<LocationPicker look="line" onChange={move} preset={preset} value={value} workspace={session} />
++				<LocationPicker look="line" onChange={move} worktrees="move" preset={preset} value={value} workspace={session} />
+ 			</span>
+ 			<ErrorLine text={error} />
+ 		</div>
+--- a/store.ts
++++ b/store.ts
+@@ -39,6 +39,8 @@
+ import { ConversationKey, Location, ToolsAllowlist } from "@earendil-works/pi-roam/v1/harness";
+ import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
+ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
++import { Receipt, worktreeLedger } from "./worktree-ledger.ts";
++import { PromptFields, Decision } from "./worktrees.ts";
+ import { SessionRemoved } from "./contract.server.ts";
+ import {
+ 	AddAgent,
+@@ -135,6 +137,9 @@
+ 	version: 1,
+ 	params: {},
+ 	members: {
++		trackWorktree: method(Receipt),
++		cleanupPending: arr(obj({...PromptFields,person:PersonId})),
++		cleanupDecide: method(obj({...Decision,person:PersonId})),
+ 		/**
+ 		 * The agent things' rows: one by id; all in key order (the facts' start pass); a session's; those the start pass
+ 		 * starts, with work in the foreground, `active` (see `OpenHarness.active`) or a wake set, in key order (every
+@@ -256,8 +261,7 @@
+ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
+ 	host.serve(SessionRemoved, { compose: (table) => table.map(({ value }) => value) });
+ 	host.serve(AgentStore, (_params, self) => {
+-		const agents = self.table(Agents);
+-		const settings = self.table(Settings);
++		const { agents, settings, claim, trackWorktree, pending, decide } = worktreeLedger(self);
+ 		const conversations = self.table(Conversations);
+ 		const recent = self.table(Recent);
+ 		const runtime = self.registry(ServerRuntime);
+@@ -275,6 +279,9 @@
+ 				return null;
+ 			}, ctx);
+ 		return {
++			trackWorktree,
++			cleanupPending: self.derive([pending], ([rows]) => rows),
++			cleanupDecide: decide,
+ 			agents: self.queries(
+ 				agents,
+ 				{ map: agentRowOf },
+@@ -424,7 +431,10 @@
+ 			remember: ({ agentThing, person, location }, ctx) =>
+ 				self.tx(async (tx) => {
+ 					const row = await tx.get(agents, { agentThing });
+-					if (row !== undefined) await used(tx, person, location, row.createdAt);
++					if (row !== undefined) {
++						await claim(tx, row.session, person, location);
++						await used(tx, person, location, row.createdAt);
++					}
+ 					return null;
+ 				}, ctx),
+ 			remove: async ({ agentThing }, ctx) => {
+@@ -457,7 +467,10 @@
+ 				onRow(
+ 					agentThing,
+ 					async (tx, row) => {
+-						if (person !== undefined && location !== null) await used(tx, person, location, epochNow());
++						if (person !== undefined && location !== null) {
++							await claim(tx, row.session, person, location);
++							await used(tx, person, location, epochNow());
++						}
+ 						// The main conversation's move is the session's too (its default, which new ones start from), by the
+ 						// row's `main` in this transaction, as `archive` reads it.
+ 						if (conversation === undefined || conversation === row.main)
+--- a/web.tsx
++++ b/web.tsx
+@@ -37,6 +37,7 @@
+ import { LocationPickerView } from "./location-picker.tsx";
+ import { messages } from "./messages.ts";
+ import { MoveDialogHold } from "./move-session.tsx";
++import { CleanupHold } from "./worktree-confirm.tsx";
+ import { PlaceCommandsHold, PlacePageView } from "./place-pages.tsx";
+ import { SessionCommandsHold, SessionPlaceCommandsView, sessionCommands } from "./session-commands.tsx";
+ import { SessionLocationView } from "./session-location.tsx";
+@@ -86,6 +87,7 @@
+ 	sessionMentionPage(self);
+ 	pageHold(self, SessionCommandsHold);
+ 	pageHold(self, PlaceCommandsHold);
++	pageHold(self, CleanupHold);
+ 	pageHold(self, MoveDialogHold);
+ 	// The agents' edit of their session: a move says the folder, any other edit what it changed.
+ 	toolCard(self, agentTool(SessionWorkspace.name, "configure"), {

@@ -107,3 +107,80 @@ source or copy before switching; the Pi-specific copy takes precedence. Verify
 the loaded copy and existing threads afterwards. Migration and the Nix-built
 shared plugin have not yet been verified end-to-end. Disabling Pi Roam removes
 the shared link, not saved thread data.
+
+## Worktree sessions
+
+The Nix build patches the bundled Coding and Sessions plugins. Check both
+patches in `worktrees/` against each Pi Roam update, not just the lockfile.
+The start screen omits the large Pi mark.
+
+Use **Change folder** on the start screen or **Change location…** in the
+command menu (also the computer icon in the composer). The same picker still
+accepts ordinary folders and other machines. In a Git folder with a commit it
+also lists Git worktrees. Select a different repository as the location first
+to work with its branches. The project default is unchanged.
+
+- **New worktree…**: choose HEAD or another local branch, then type a branch
+  name in the command field or accept the suggested name.
+- **Existing branch…**: check out a local branch in a new worktree.
+- A checked-out branch offers **Share folder**. Changes there are shared.
+- At session start, **Create on send** defers checkout until the first message.
+  During a conversation, **Create and move** checks out and changes the
+  conversation's actual location, not just a terminal's working directory.
+  The normal session rules apply: moving the main conversation also changes
+  the session default; moving a subagent only changes that conversation.
+
+New checkouts are siblings `<repository>.pi-<id>` on the selected machine,
+keeping the project subdirectory. The parent must be writable. Only people
+with Machine Use can use the Git actions. No fetch, stash, copy of uncommitted
+files or post-checkout hooks. Use trusted repositories: checkouts can run Git
+filters. The Chat tab reads the main conversation's branch on open, location
+change and window focus.
+
+### Archive and delete
+
+The Sessions server records checkouts created here and claimed by a session
+on make or move, including checkouts the session has since moved away from.
+Existing folders, shared checkouts and worktrees predating this feature are
+not adopted. Each receipt also has a unique marker in the linked worktree's
+Git administration directory. No cleanup searches the filesystem by name.
+
+Archiving keeps all checkouts and their receipts without prompting.
+Only permanent session deletion (including deletion from the archive) triggers
+cleanup. The server checks the receipts in the background
+(every four seconds while managed worktrees exist). It removes clean, unused
+checkouts via `git worktree remove`, **never the branch**. For uncommitted,
+untracked or ignored files the creator gets a Pi Roam confirmation sheet per
+worktree. **Force remove** discards those files; **Cancel** keeps the folder.
+Neither choice undoes deletion. No reply within five minutes or a
+restart during the prompt keeps the checkout. The server checks ownership,
+permissions, session references, branch, HEAD and Git status again on approval.
+This is not a filesystem lock: stop external programs before confirming;
+status does not detect every edit within an already modified file.
+
+Locked, replaced, shared, inaccessible or unverifiable checkouts are left for
+manual review, as are submodules, hidden index changes and a checkout whose
+session failed to start. The server only knows about its own Pi's locations,
+not other Pis, external editors or shells. Use `git worktree list` to inspect.
+Worktrees isolate files, not Git refs,
+processes or machine access.
+
+Run from the repository root with Git identity configured and Node 24+.
+The browser test needs `CHROMIUM_BIN` set to Chromium and uses the built
+package's test provider, not the running Pi or a real model:
+
+```sh
+node --test home-manager/pi-roam/worktrees/test/git.test.ts
+(
+  set -eu
+  : "${CHROMIUM_BIN:?set the path to Chromium}"
+  out=$(nix build .#pi-roam --no-link --print-out-paths)
+  deps=$(nix-store -q --references "$out" | grep -- '-dotfiles-pi-roam-node-modules-')
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  ln -s "$deps/node_modules" "$tmp/node_modules"
+  cp home-manager/pi-roam/test/worktree-browser.test.ts "$tmp/"
+  cd "$tmp"
+  PI_ROAM_BROWSER_TESTS=1 node --import @earendil-works/pi-roam/v1/testing/register --test worktree-browser.test.ts
+)
+```

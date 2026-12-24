@@ -1,0 +1,306 @@
+--- a/coding.module.css
++++ b/coding.module.css
+@@ -444,11 +444,11 @@
+  * Where the start's block stands: on a desktop with the field's middle about 40% down the screen, near the eye's centre
+  * rather than under the title bar: 40% of the screen's height less the block's height down to that middle, never
+  * closer to the screen's top than the widest padding. That height is the block's parts (`.startComposer`,
+- * `.startHead`, `.startPlaces`, the composer's panel): its padding, the mark (`PiMark`'s 52px), the gaps between
+- * mark, question, sentence and field, the panel's padding; and 5.25rem for what has no token: the question's line,
++ * `.startHead`, `.startPlaces`, the composer's panel): its padding, the gaps between
++ * question, sentence and field, the panel's padding; and 5.25rem for what has no token: the question's line,
+  * the sentence's line and half an empty field (a sentence wrapping onto two lines, or a heading of another size, moves
+  * the field off 40% by that much). Placed from
+- * the screen's height, not centred: what grows inside the block grows it downwards, so the mark and the question never
++ * the screen's height, not centred: what grows inside the block grows it downwards, so the question never
+  * move under a pointer (what comes above the field, the first-login card or a refusal, moves the field down with it).
+  * On a device worked by touch alone at the top, where the on-screen keyboard takes the lower half (the condition of the
+  * composer's keyboard-up rules); a narrow window with a pointer places it as a wide one.
+@@ -457,15 +457,14 @@
+ 	.startPlace {
+ 		--start-to-field-middle: calc(
+ 			var(--semantic-dimension-space-padding-medium) +
+-			52px +
+-			3 *
++			2 *
+ 			var(--semantic-dimension-space-gap-small) +
+ 			var(--semantic-dimension-space-gap-large) +
+ 			var(--semantic-dimension-space-padding-small) +
+ 			5.25rem
+ 		);
+ 
+-		/* Never closer to the bar than a wide gap: a short window keeps the mark clear of it. */
++		/* Never closer to the bar than a wide gap: a short window keeps the question clear of it. */
+ 		padding-block-start: max(var(--semantic-dimension-space-padding-xxx-large), 40cqb - var(--start-to-field-middle));
+ 	}
+ }
+@@ -940,7 +939,7 @@
+ 	padding-block: var(--semantic-dimension-space-padding-medium);
+ }
+ 
+-/* The mark, the question and the pickers' row, centred over the composer. */
++/* The question and the pickers' row, centred over the composer. */
+ .startHead {
+ 	display: flex;
+ 	flex-direction: column;
+--- a/session-area.tsx
++++ b/session-area.tsx
+@@ -44,6 +44,7 @@
+ import { AddViewButton, addable, hasAddChoices } from "./add-view.tsx";
+ import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
+ import type { AreaActions, AreaMoves } from "./area-moves.ts";
++import { useSessionBranch } from "@earendil-works/pi-roam/v1/web/sessions";
+ import styles from "./coding.module.css";
+ import { messages } from "./messages.ts";
+ import type { SidePart } from "./session-parts.ts";
+@@ -100,9 +101,10 @@
+ 			})),
+ 		[grid, entries],
+ 	);
++	const branch = useSessionBranch(session);
+ 	const panes = useMemo(
+ 		(): readonly Pane[] => [
+-			{ pane: TRANSCRIPT, title: t("chat"), closable: false, content: transcript },
++			{ pane: TRANSCRIPT, title: branch ? `${t("chat")} · ${branch}` : t("chat"), closable: false, content: transcript },
+ 			...views.flatMap(({ pane, view, entry }): Pane[] => {
+ 				if (view.kind === "part" && entry === undefined) return [];
+ 				return [
+@@ -133,7 +135,7 @@
+ 				];
+ 			}),
+ 		],
+-		[views, grid.unseen, names.of, kept.of, kept.set, t, text, transcript, act, conversation, session, moves.narrow],
++		[branch, views, grid.unseen, names.of, kept.of, kept.set, t, text, transcript, act, conversation, session, moves.narrow],
+ 	);
+ 	const kinds = useMemo(() => new Map(views.map(({ pane, view }) => [pane, view.kind])), [views]);
+ 	const area = useRef<HTMLDivElement>(null);
+--- a/start-composer.tsx
++++ b/start-composer.tsx
+@@ -12,7 +12,7 @@
+ // one the person folded (`startedIn`). Several sends may be on their way at once. A chip naming another place moves
+ // nothing (the agent moves itself if asked). Keyed by its place, so a host moving it to another place starts it afresh.
+ //
+-// It is a drop zone (`AttachDrop`) from its mark to its field, as a session's conversation is. Files attach before the
++// It is a drop zone (`AttachDrop`) from its heading to its field, as a session's conversation is. Files attach before the
+ // first send as pending chips, nothing uploaded while the place or the location may still change; handed over with the
+ // message, they upload into the new session's uploads folder while its worker starts, and the message goes once they
+ // landed.
+@@ -48,7 +48,6 @@
+ 	ErrorLine,
+ 	type Held,
+ 	type Hold,
+-	PiMark,
+ 	useHost,
+ 	useLinks,
+ 	useMessages,
+@@ -78,6 +77,7 @@
+ 	TranscriptColumn,
+ } from "@earendil-works/pi-roam/v1/web/transcript";
+ import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
++import { useStartWorktree, type WorktreePlan } from "@earendil-works/pi-roam/v1/web/sessions";
+ import styles from "./coding.module.css";
+ import type { StartComposerProps } from "./contract.web.ts";
+ import { messages } from "./messages.ts";
+@@ -143,7 +143,7 @@
+ 	const shownModel = model === undefined ? (defaults?.model ?? firstOffered(models)) : model;
+ 	// Where it works: the location in effect at the chosen place (its Defaults') until the person picks one for this
+ 	// session there; another place starts again from its own.
+-	const [picked, setPicked] = useState<{ readonly at: WorkspaceId; readonly location: LocationChoice }>();
++	const [picked, setPicked] = useState<{ readonly at: WorkspaceId; readonly location: LocationChoice; readonly plan?: WorktreePlan }>();
+ 	const location = picked?.at === where ? picked.location : undefined;
+ 	// Whether a send found no model: the first-login ask shows from then on.
+ 	const [askedModel, setAskedModel] = useState(false);
+@@ -174,6 +174,9 @@
+ 			setAskedModel(true);
+ 			throw new Error(t("chooseModelFirst"));
+ 		}
++		const target = await worktree.prepare?.(withAbortSignal(closing, context));
++		if (closing.aborted) throw new Error(t("startClosed"));
++		const startLocation = target ? { kind: "folder" as const, location: target } : known.location;
+ 		const { workspace } = await known.make.makeWorkspace(
+ 			{
+ 				kind: SessionWorkspace.name,
+@@ -185,7 +188,7 @@
+ 					model: known.model,
+ 					...(known.private ? { shared: false } : {}),
+ 					// Left out while untouched: the server then takes the Defaults' preset, as the add sheet's make does.
+-					...(known.location === undefined ? {} : { location: known.location }),
++					...(startLocation === undefined ? {} : { location: startLocation }),
+ 					// The message about to be sent names the session (target §9, "A session's name").
+ 					nameFromFirstMessage: true,
+ 				},
+@@ -206,6 +209,7 @@
+ 	// The folder the completions read there: a scratch folder has none yet (`null`: This device's home).
+ 	const shownFolder =
+ 		shownLocation?.kind === "folder" ? shownLocation.location : shownLocation === undefined ? undefined : null;
++	const worktree = useStartWorktree(where, shownFolder, picked?.at === where ? picked.plan : undefined);
+ 	// Where it works, in the sentence, once known: the place's default (a pick the same as it too) or the person's pick.
+ 	const sentenceLocation: StartLocation | undefined =
+ 		shownLocation === undefined
+@@ -220,6 +224,7 @@
+ 				setWhere(place);
+ 				setPicked(undefined);
+ 			},
++			onWorktree: (source, plan) => setPicked({ at: where, location: { kind: "folder", location: source }, plan }),
+ 			onLocation: (choice) => setPicked({ at: where, location: choice }),
+ 			onDefault: () => setPicked(undefined),
+ 			onFolder: (choice) => {
+@@ -257,12 +262,10 @@
+ 					<ModelCommands models={models} onChange={setModel} value={shownModel ?? null} />
+ 					<MakeDefaultCommand models={models} value={shownModel} workspace={where} />
+ 					<div className={styles.startHead}>
+-						{/* 52px: the start block's placement counts it (`coding.module.css`, `.startPlace`). */}
+-						<PiMark size={52} />
+ 						<Heading level={2}>{t("whatToDo")}</Heading>
+ 						{/* One sentence, "Work in <folder>" or "Work on <place> in <folder>", wrapping between its parts. */}
+ 						<span className={styles.startPlaces} data-coding-start-places="">
+-							<StartWhere location={sentenceLocation} onReset={reset} picks={picks} root={root} where={where} />
++							<StartWhere location={sentenceLocation} onReset={reset} branch={worktree.label} picks={picks} root={root} where={where} />
+ 						</span>
+ 						{/* Why no session starts at this place (Where stays, to pick another). */}
+ 						<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
+@@ -293,7 +296,7 @@
+ const ANY_PLACE = {} as const;
+ 
+ /**
+- * The start screen where the reader's role makes no session at `where` (see the file's head): the mark, why, and what
++ * The start screen where the reader's role makes no session at `where` (see the file's head): why, and what
+  * to do instead; Where's place picker, `onWhere` its pick, only while they may start one somewhere at or below `root`.
+  * Where they may start one nowhere, the screen at the rail's root has nothing for them: it opens the first of their
+  * places below it instead (`firstPlace`), in place of this screen in the history, so Back doesn't come back to it.
+@@ -323,7 +326,6 @@
+ 	return (
+ 		<div className={styles.startComposer} data-coding-start-denied="">
+ 			<div className={styles.startHead}>
+-				<PiMark size={52} />
+ 				<Heading level={2}>{t("cantStartTitle")}</Heading>
+ 				<Text className={`${styles.quiet} ${styles.startWhy}`} render={<p />}>
+ 					{t("cantStartWhy")}
+--- a/start-where.tsx
++++ b/start-where.tsx
+@@ -31,6 +31,7 @@
+ 	LocationPage,
+ 	LocationPicker,
+ 	type LocationPreset,
++	type WorktreeChoice,
+ } from "@earendil-works/pi-roam/v1/web/sessions";
+ import { Fragment, type ReactNode } from "react";
+ import styles from "./coding.module.css";
+@@ -47,6 +48,7 @@
+ 
+ /** How the sentence changes where the session works. */
+ export type StartPicks = {
++	readonly onWorktree: Exclude<WorktreeChoice, "move">;
+ 	/** Another place, at its default location. */
+ 	readonly onWhere: (place: WorkspaceId) => void;
+ 	/** Another location at the chosen place. */
+@@ -69,12 +71,14 @@
+ 	where,
+ 	location,
+ 	picks,
++	branch,
+ 	onReset,
+ }: {
+ 	readonly root: WorkspaceId;
+ 	readonly where: WorkspaceId;
+ 	readonly location: StartLocation | undefined;
+ 	readonly picks: StartPicks;
++	readonly branch: string;
+ 	readonly onReset: (() => void) | undefined;
+ }) {
+ 	const { t } = useMessages(messages);
+@@ -95,7 +99,7 @@
+ 		);
+ 	// Where's page offers a folder instead of a project, at the rail's root, while the location can be picked.
+ 	const folder =
+-		location === undefined ? undefined : { workspace: root, value: location.value, onChange: picks.onFolder };
++		location === undefined ? undefined : { workspace: root, value: location.value, onChange: picks.onFolder, worktrees: root === where ? picks.onWorktree : undefined };
+ 	const info = held.kind === "ready" ? held.held.data.info : undefined;
+ 	// A place known and not Global: a project (or another place), its own folder offered first as the way back.
+ 	const project = info !== undefined && info.kind !== Pi.name;
+@@ -112,6 +116,7 @@
+ 		location === undefined ? null : (
+ 			<LocationCommand
+ 				kind="start"
++				worktrees={picks.onWorktree}
+ 				onChange={picks.onLocation}
+ 				preset={preset}
+ 				value={location.value}
+@@ -123,6 +128,8 @@
+ 			<>
+ 				{command}
+ 				<ProjectSentence
++					branch={branch}
++					worktrees={picks.onWorktree}
+ 					location={location}
+ 					onLocation={picks.onLocation}
+ 					place={<PlacePicker folder={folder} onChange={picks.onWhere} root={root} value={where} />}
+@@ -138,7 +145,7 @@
+ 		<>
+ 			{command}
+ 			<PillSentence
+-				end={reset}
++				end={<>{branch && <span className={styles.startWords}>· {branch}</span>}{reset}</>}
+ 				parts={[
+ 					<PlacePicker
+ 						folder={folder}
+@@ -162,6 +169,8 @@
+  * `preset`, the project's own folder, first.
+  */
+ function ProjectSentence({
++	branch,
++	worktrees,
+ 	where,
+ 	place,
+ 	location,
+@@ -170,6 +179,8 @@
+ }: {
+ 	readonly where: WorkspaceId;
+ 	readonly place: ReactNode;
++	readonly worktrees: WorktreeChoice;
++	readonly branch: string;
+ 	readonly location: StartLocation | undefined;
+ 	readonly onLocation: (choice: LocationChoice) => void;
+ 	readonly preset: LocationPreset | undefined;
+@@ -187,6 +198,7 @@
+ 							key="folder"
+ 							look="phrase"
+ 							onChange={onLocation}
++							worktrees={worktrees}
+ 							preset={preset}
+ 							takes="choice"
+ 							value={location.value}
+@@ -198,13 +210,15 @@
+ 			) : (
+ 				<PillSentence parts={[place]} text={t("workOn", slot(0))} />
+ 			)}
++			{location?.kind === "picked" && branch && <span className={styles.startWords}>· {branch}</span>}
+ 			{location?.kind !== "default" || open === undefined ? null : (
+ 				<ChangeFolder
++					branch={branch}
+ 					onPress={() =>
+ 						open({
+ 							title: t("changeFolder"),
+ 							page: (
+-								<LocationPage onChange={onLocation} preset={preset} value={location.value} workspace={where} />
++								<LocationPage onChange={onLocation} worktrees={worktrees} preset={preset} value={location.value} workspace={where} />
+ 							),
+ 						})
+ 					}
+@@ -268,7 +282,7 @@
+ }
+ 
+ /** The quiet "Change folder" beside a project at its default folder, `tip` (where it works now) its tooltip. */
+-function ChangeFolder({ onPress, tip }: { readonly onPress: () => void; readonly tip: ReactNode }) {
++function ChangeFolder({ onPress, tip, branch }: { readonly branch: string; readonly onPress: () => void; readonly tip: ReactNode }) {
+ 	const { t } = useMessages(messages);
+ 	return (
+ 		<Tooltip.Root>
+@@ -284,7 +298,7 @@
+ 					/>
+ 				}
+ 			>
+-				{t("changeFolder")}
++				{t("changeFolder")}{branch && ` · ${branch}`}
+ 			</Tooltip.Trigger>
+ 			<Tooltip.Portal>
+ 				<Tooltip.Positioner>
