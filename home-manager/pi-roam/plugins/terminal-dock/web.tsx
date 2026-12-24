@@ -1,5 +1,5 @@
 import { bool, defineFacet, num } from "@earendil-works/pi-roam/v1";
-import { Components, componentOf, plugin, useNarrowViewport, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { Components, componentOf, plugin, TerminalIcon, useNarrowViewport, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { TerminalsPane } from "@earendil-works/pi-roam/v1/web/terminals";
 import { SessionCommands, type SessionCommandsProps, SessionParts, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useRef, useState } from "react";
@@ -7,7 +7,7 @@ import styles from "./dock.module.css";
 
 const web = plugin("local.terminal-dock");
 const Height = web.pageSlot<number>("height", { initial: 32, stored: { version: 1, schema: num() } });
-const Folded = web.pageSlot<boolean>("folded", { initial: false, stored: { version: 1, schema: bool() } });
+const Folded = web.pageSlot<boolean>("folded", { initial: true, stored: { version: 1, schema: bool() } });
 const Selection = web.pageSlot<readonly string[]>("selection", { initial: [] });
 const clamp = (n: number) => Math.max(16, Math.min(70, Math.round(n)));
 
@@ -43,7 +43,9 @@ function Dock({ session, conversation }: SessionCommandsProps) {
   return <section className={styles.dock} aria-label="Terminal" style={{flexBasis: folded ? 26 : `${size}%`}}>
     <div className={styles.bar}>
       <button type="button" aria-expanded={!folded} onClick={() => fold(!folded)}>
-        {folded ? "▸" : "▾"} Terminal
+        <span aria-hidden>{folded ? "▸" : "▾"}</span>
+        <TerminalIcon aria-hidden />
+        Terminal
       </button>
       {!folded && <div className={styles.grip} role="separator" tabIndex={0} aria-label="Terminal height"
         aria-orientation="horizontal" aria-valuemin={16} aria-valuemax={70} aria-valuenow={size}

@@ -2,7 +2,8 @@
 
 `local.terminal-dock` adds a resizable terminal below the desktop coding session
 pane grid. Drag the handle or use the up/down arrow keys to resize; double-click
-it to reset the height. The Terminal button folds the dock. On narrow screens,
+it to reset the height. The dock starts folded and remembers the Terminal
+button’s open/closed state per session. On narrow screens,
 the normal terminal side pane remains available instead. When the native side
 pane is open, the dock is hidden to avoid displaying two copies.
 
