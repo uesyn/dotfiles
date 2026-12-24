@@ -866,7 +866,7 @@ function threadsByFile(
 	const byFile = new Map<string, Thread[]>();
 	const here = comments.filter(
 		({ anchor }) =>
-			anchor.machine === location.machine && (anchor.root === stack.root || anchor.range.from === "source"),
+			!anchor.region && anchor.machine === location.machine && (anchor.root === stack.root || anchor.range.from === "source"),
 	);
 	const prefix = stack.root.replaceAll("\\", "/").replace(/\/$/, "") + "/";
 	for (const thread of threadsOf(here)) {

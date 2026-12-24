@@ -106,3 +106,19 @@ test("shift preview extends only an existing selection on the starting side", ()
 	assert.deepEqual(range("old", 8, 6, prev), { side: "old", from: 6, to: 14 });
 	assert.deepEqual(range("new", 8, 6, prev), { side: "new", from: 6, to: 8 });
 });
+
+test("region replies reference the opening crop; no image bytes in the prompt", () => {
+	const reply = row("b", "Why?", "a");
+	const region = { page: 3, left: 0, top: 100, right: 200, bottom: 300, hash: "a".repeat(64) };
+	reply.anchor.region = region;
+	reply.anchor.path = "diagram.pdf";
+	const text = inputFor([reply], "");
+	assert.match(text, /local__code_threads__tools__region/);
+	const {
+		items: [item],
+	} = JSON.parse(text.slice(text.lastIndexOf("\n")));
+	assert.equal(item.thread, "a");
+	assert.deepEqual(item.region, region);
+	assert.equal(item.lines, undefined);
+	assert.equal(item.quote, undefined);
+});

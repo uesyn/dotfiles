@@ -1,0 +1,225 @@
+import { deflateSync } from "node:zlib";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import {
+	owner,
+	openPage,
+	testHarness,
+	TEST_MODEL_PROVIDER,
+	DESKTOP,
+	BROWSER_SKIP,
+} from "@earendil-works/pi-roam/v1/testing";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { CommentsStore } from "../store.ts";
+import { Vcs } from "../contract.ts";
+
+const root = resolve(import.meta.dirname, "..");
+// Two regular pages, then an oversized monochrome scan.
+function example() {
+	let pdf = "%PDF-1.4\n",
+		offsets = [];
+	function obj(v) {
+		offsets.push(pdf.length);
+		pdf += offsets.length + " 0 obj\n" + v + "\nendobj\n";
+	}
+	obj("<< /Type /Catalog /Pages 2 0 R >>");
+	obj("<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 7 0 R] >>");
+	for (let i = 0; i < 2; i++)
+		obj(
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>",
+		);
+	obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+	const content = "1 0 0 rg 0 0 150 200 re f BT /F1 18 Tf 0 0 0 rg 15 50 Td (Test) Tj ET\n";
+	obj(`<< /Length ${content.length} >>\nstream\n${content}endstream`);
+	obj(
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /XObject << /Scan 9 0 R >> >> /Contents 8 0 R >>",
+	);
+	const draw = "300 0 0 200 0 0 cm /Scan Do\n";
+	obj(`<< /Length ${draw.length} >>\nstream\n${draw}endstream`);
+	const scan = deflateSync(Buffer.alloc((6000 * 6000) / 8)).toString("hex") + ">";
+	obj(
+		`<< /Type /XObject /Subtype /Image /Width 6000 /Height 6000 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter [/ASCIIHexDecode /FlateDecode] /Length ${scan.length} >>\nstream\n${scan}\nendstream`,
+	);
+	pdf += `xref\n0 10\n0000000000 65535 f \n${offsets.map((x) => String(x).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size 10 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+	return pdf;
+}
+test(
+	"Page 2 selection stays private until Send, then reaches the agent as an image",
+	{ skip: BROWSER_SKIP, timeout: 60000 },
+	async (t) => {
+		const ui = await openPage(
+			{
+				plugins: [root, TEST_MODEL_PROVIDER],
+				as: owner,
+				viewport: DESKTOP,
+				allowWarnings: "PDF.js runs its worker on the page",
+			},
+			context,
+		);
+		t.after(() => ui.close(context));
+		const { browser: b, as: user, server } = ui;
+		await writeFile(join(server.home, "example.pdf"), example());
+		await writeFile(join(server.home, "example.png"), "");
+		const { pi, machine } = await server.host.root(
+			async (ctx) => ({
+				machine: (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
+				pi: await (await ctx.get(Things, {})).pi({}, ctx),
+			}),
+			context,
+		);
+		const h = await testHarness(server, { plugins: [root], location: { machine, folder: server.home } }, context);
+		t.after(() => h.close(context));
+		const { session } = h;
+		await ui.open(`/w/${pi}/${session}/-/~side/local.code-threads.changes`);
+		await b.wait(`document.body.innerText.includes("example.pdf")`);
+		await b.evaluate(
+			`[...document.querySelectorAll("*")].find(e=>e.childElementCount===0 && e.textContent==="example.pdf").click()`,
+		);
+
+		const canvas = "[data-threads-media] canvas";
+		await b.click('[aria-label="Next page"]');
+		await b.wait(
+			`document.querySelector('input[name=page]')?.value==='2' && document.querySelector('${canvas}')?.width>0`,
+		);
+		assert.equal(
+			await b.evaluate(
+				`(()=>{const p=document.querySelector('input[name=page]');p.focus();p.value="3";p.blur();return p.value;})()`,
+			),
+			"2",
+		);
+		const rect = await b.box(canvas);
+		await b.drag(canvas, rect.x + 10, rect.y + rect.height - 10);
+		await b.wait(`document.body.innerText.includes('Include extracted text: Test')`);
+		await b.type("[data-vcs-comment-text]", "Region test");
+		// Observe the pending commit rather than relying on the time taken by the local store.
+		await b.evaluate(`(() => {
+			const form = document.querySelector('[data-vcs-comment-form]');
+			const observer = new MutationObserver(() => {
+				const editor = form.querySelector('[data-vcs-comment-text]');
+				if (!editor?.disabled) return;
+				observer.disconnect();
+				const cancel = form.querySelector('[data-vcs-cancel]');
+				window.lockedDuringSave = cancel.disabled && form.querySelector('input[type=checkbox]').disabled;
+				cancel.click();
+				editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+			});
+			observer.observe(form, {subtree:true, attributes:true, attributeFilter:['disabled']});
+		})()`);
+		await b.click("[data-vcs-comment-save]");
+		await b.wait(
+			`document.body.innerText.includes('Region test') && !document.querySelector('[data-vcs-comment-text]')`,
+		);
+		assert.equal(await b.evaluate("window.lockedDuringSave"), true);
+		const [draft] = await server.host.root(
+			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session }, ctx),
+			context,
+		);
+		assert.equal(draft.anchor.region.page, 2);
+		assert.equal(draft.state, "draft");
+		assert.deepEqual(draft.anchor.quote, [""]);
+		assert.ok(draft.anchor.region.right > 4900 && draft.anchor.region.right < 5100);
+		const thread = draft.comment;
+		const client = await server.client(user, context);
+		const crop = () => client.root(async (ctx) => (await ctx.get(Vcs, { session })).region({ thread }, ctx), context);
+		await assert.rejects(crop());
+		await b.click('[aria-label="Previous page"]');
+		await b.wait(
+			`document.querySelector('input[name=page]')?.value==='1' && document.querySelector('${canvas}')?.width>0`,
+		);
+		// An unfinished selection must survive opening All threads. No page, file or thread switch.
+		await b.drag(canvas, rect.x + 10, rect.y + rect.height - 10);
+		await b.type("[data-vcs-comment-text]", "unsaved");
+		await b.wait(
+			`document.querySelector('[aria-label="Next page"]').disabled && document.querySelector('input[name=page]').disabled`,
+		);
+		await b.wait(`document.querySelector('button[title="Save or cancel your comment before navigating."]')?.disabled`);
+		await b.click("[data-threads-batch]");
+		await b.evaluate(
+			`[...document.querySelectorAll("button,[role=tab],[role=radio]")].find(el=>el.textContent.includes('All threads')).click()`,
+		);
+		await b.wait(`document.querySelector('[data-threads-locate]')?.disabled`);
+		await b.evaluate(`document.querySelector('[data-threads-locate]').click(); history.back()`);
+		await b.wait(`!document.querySelector('[data-threads-locate]')`);
+		assert.equal(await b.evaluate(`document.querySelector('[data-vcs-comment-text]').value`), "unsaved");
+		await b.click("[data-vcs-cancel]");
+		await b.wait(`!document.querySelector('input[name=page]').disabled`);
+		await b.click("[data-threads-batch]");
+		const preview = "img[alt='Saved selection · p. 2']";
+		await b.wait(`document.querySelector("${preview}")?.naturalWidth > 0`);
+		const saved = await b.evaluate(`document.querySelector("${preview}").src.split(',')[1]`);
+		await b.evaluate(
+			`[...document.querySelectorAll("button,[role=tab],[role=radio]")].find(el=>el.textContent.includes('All threads')).click()`,
+		);
+		await b.wait(`document.querySelector('[data-threads-locate]')`);
+		// The sheet's own editor must block navigation independently of the file editor.
+		await b.click("[data-vcs-edit]");
+		await b.type("[data-vcs-comment-text]", " UNFINISHED");
+		await b.wait(`document.querySelector('[data-threads-locate]')?.disabled`);
+		const draftsTab = `[...document.querySelectorAll("button,[role=tab],[role=radio]")].find(el=>el.textContent.startsWith('Drafts ('))`;
+		await b.evaluate(`(${draftsTab}).click()`);
+		await b.wait(`document.querySelector('[data-vcs-comment-text]')?.value==='Region test UNFINISHED'`);
+		await b.click("[data-vcs-cancel]");
+		await b.wait(`document.querySelector('[data-threads-locate]')?.disabled === false`);
+		await b.evaluate(`(${draftsTab}).click()`);
+		await b.wait(`!document.querySelector('[data-threads-locate]')`);
+		await b.evaluate(
+			`[...document.querySelectorAll("button,[role=tab],[role=radio]")].find(el=>el.textContent.includes('All threads')).click()`,
+		);
+		await b.click("[data-threads-locate]");
+		await b.wait(`document.activeElement?.title==='Region test'`);
+		await client.root(
+			async (ctx) => (await ctx.get(Vcs, { session })).send({ ids: [thread], requestId: "send-region" }, ctx),
+			context,
+		);
+		const { data } = await crop();
+		assert.ok(data === saved);
+		let picture;
+		// Drive the tool call through a scripted model, not a live provider.
+		const code = `image((await tools.local__code_threads__tools__region({thread:"${thread}"})).image);
+ await tools.local__code_threads__tools__reply({comment:"${thread}",body:"Crop received"})`;
+		h.respond([
+			fauxAssistantMessage(fauxToolCall("codemode", { code }), { stopReason: "toolUse" }),
+			({ messages }) => {
+				picture = messages.at(-1).content.find((x) => x.type === "image");
+				return fauxAssistantMessage("done");
+			},
+		]);
+		await h.ask("Inspect region", context);
+		assert.equal(picture?.mimeType, "image/jpeg");
+		assert.ok(picture.data === data);
+		await b.wait(`document.body.innerText.includes("Crop received")`);
+		await client.root(async (ctx) => (await ctx.get(Vcs, { session })).remove({ comment: thread }, ctx), context);
+		await assert.rejects(crop());
+		// Reopen the rendered page as an ordinary raster image, zoom and guard
+		// against saving a crop after the source changed under the viewer.
+		const png = await b.evaluate(`document.querySelector('${canvas}').toDataURL().split(',')[1]`);
+		await b.click('[aria-label="Next page"]');
+		await b.wait(`document.body.innerText.includes("Cannot render PDF page 3")`);
+		assert.match(await b.evaluate("document.body.innerText"), /Image exceeded maximum allowed size/);
+		assert.equal(await b.evaluate(`document.querySelector("${canvas}")===null`), true);
+		const path = join(server.home, "example.png");
+		await writeFile(path, Buffer.from(png, "base64"));
+		await b.click('button[title$="example.pdf"]');
+		await b.wait(`document.body.innerText.includes("example.png")`);
+		await b.evaluate(
+			`[...document.querySelectorAll("*")].find(e=>e.childElementCount===0 && e.textContent==="example.png").click()`,
+		);
+		await b.wait(`document.querySelector('[data-threads-media="image"] canvas')?.width>0`);
+		await b.click('[aria-label="Zoom in"]');
+		const zoomed = await b.box(canvas);
+		assert.ok(zoomed.width > rect.width);
+		await b.drag(canvas, zoomed.x + 5, zoomed.y + 5);
+		await b.type("[data-vcs-comment-text]", "Changed file");
+		await writeFile(path, Buffer.alloc(Buffer.from(png, "base64").length)); // Same size, different contents.
+		await b.click("[data-vcs-comment-save]");
+		await b.wait(`document.body.innerText.includes("File changed.")`);
+		assert.deepEqual(b.errors, []);
+		assert.deepEqual(server.errors, []);
+		assert.deepEqual(h.errors, []);
+	},
+);

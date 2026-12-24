@@ -2,11 +2,13 @@
 	"name": "pi-code-threads",
 	"private": true,
 	"scripts": {
+		"prepare": "node prepare-pdf.mjs",
 		"test": "node --test tests/*.mjs",
 		"typecheck": "tsc --noEmit"
 	},
 	"type": "module",
 	"version": "0.1.0",
+	"dependencies": { "pdfjs-dist": "6.5.438" },
 	"devDependencies": {
 		"typescript": "^5.9.3",
 		"@types/node": "^26",

@@ -10,6 +10,7 @@ import {
 	type Context,
 	described,
 	int,
+	lit,
 	invalid,
 	obj,
 	opt,
@@ -19,14 +20,20 @@ import {
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { type ConversationId, chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, type CodeModeTool, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import { type Comment, CommentBody, CommentId, RepoPath, ReviewToolsKind, Side, Vcs } from "./contract.ts";
+import { type Comment, CommentBody, CommentId, Region, RepoPath, ReviewToolsKind, Side, Vcs } from "./contract.ts";
 
 /** Where a conversation works now (`OpenHarness.location`); none when it works nowhere. */
 export type LocationOf = (conversation: ConversationId, context: Context) => Promise<Location | undefined>;
 
-/** The four tools for session `session`'s agents; `locationOf` finds the repository a new comment is in. */
+/** The tools for session `session`'s agents; `locationOf` finds the repository a new comment is in. */
 export function reviewTools(session: SessionId, locationOf: LocationOf): readonly CodeModeTool[] {
-	return [commentsTool(session), commentTool(session, locationOf), replyTool(session), resolveTool(session)];
+	return [
+		commentsTool(session),
+		commentTool(session, locationOf),
+		replyTool(session),
+		resolveTool(session),
+		regionTool(session),
+	];
 }
 
 /** A comment as the tools answer it (see `toolComment`). */
@@ -34,6 +41,7 @@ const ToolComment = obj({
 	comment: CommentId,
 	thread: opt(CommentId),
 	path: str(),
+	region: opt(Region),
 	side: Side,
 	line: int(),
 	endLine: int(),
@@ -60,10 +68,7 @@ function commentsTool(session: SessionId) {
 		}),
 		structuredOutputSchema: obj({ comments: arr(ToolComment), more: bool() }),
 		execute: async (args, _api, context) => {
-			const { page, more } = await chord(
-				async (ctx) => (await ctx.get(Vcs, { session })).list(args, ctx),
-				context,
-			);
+			const { page, more } = await chord(async (ctx) => (await ctx.get(Vcs, { session })).list(args, ctx), context);
 			return answered({ comments: page.map((r) => toolComment(r)), more });
 		},
 	});
@@ -76,6 +81,7 @@ function toolComment({ comment, parent, anchor, body, author, authorName, state 
 		// A reply's parent is its thread's start, a comment's id.
 		...(parent === "" ? {} : { thread: parent as CommentId }),
 		path: clip(`${anchor.root}/${anchor.path}`, 300),
+		...(anchor.region ? { region: anchor.region } : {}),
 		side: anchor.side,
 		line: anchor.line,
 		endLine: anchor.endLine,
@@ -130,10 +136,7 @@ function replyTool(session: SessionId) {
 		}),
 		structuredOutputSchema: Made,
 		execute: async ({ comment, body }, _api, context) => {
-			const made = await chord(
-				async (ctx) => (await ctx.get(Vcs, { session })).reply({ comment, body }, ctx),
-				context,
-			);
+			const made = await chord(async (ctx) => (await ctx.get(Vcs, { session })).reply({ comment, body }, ctx), context);
 			return answered(made);
 		},
 	});
@@ -157,6 +160,23 @@ function resolveTool(session: SessionId) {
 				context,
 			);
 			return answered({});
+		},
+	});
+}
+
+// Same image result shape as pi.canvas: usable directly and through code mode's image().
+function regionTool(session: SessionId) {
+	return defineTool({
+		name: agentTool(ReviewToolsKind.name, "region"),
+		description:
+			"Read a sent image/PDF crop by thread ID. In code mode use image((await tools.local__code_threads__tools__region({thread})).image).",
+		parameters: obj({ thread: CommentId }),
+		structuredOutputSchema: obj({ image: obj({ type: lit("image"), mimeType: lit("image/jpeg"), data: str() }) }),
+		replay: "safe",
+		execute: async ({ thread }, _api, context) => {
+			const { data } = await chord(async (ctx) => (await ctx.get(Vcs, { session })).region({ thread }, ctx), context);
+			const image = { type: "image", mimeType: "image/jpeg", data } as const;
+			return { output: [image], structuredOutput: { image } };
 		},
 	});
 }

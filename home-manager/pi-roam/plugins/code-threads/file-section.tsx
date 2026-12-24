@@ -533,19 +533,20 @@ export function PathText({ path }: { readonly path: string }) {
 
 /**
  * Whether a section stayed near the screen (a screen's height above or below) for `NEAR_DWELL_MS` once: then its
- * patch is asked. A section a scroll only passes (a jump through the file list) asks for nothing.
+ * patch is asked. A section a scroll only passes (a jump through the file list) asks for nothing. With `retain` off, leaving the margin releases a preview.
  */
-function useNear(): { readonly ref: (element: HTMLElement | null) => void; readonly seen: boolean } {
+export function useNear(retain = true): { readonly ref: (element: HTMLElement | null) => void; readonly seen: boolean } {
 	const [seen, setSeen] = useState(false);
 	const [mounted, setMounted] = useState<HTMLElement | null>(null);
 	const ref = useCallback((node: HTMLElement | null) => setMounted(node), []);
 	useEffect(() => {
-		if (mounted === null || seen) return;
+		if (mounted === null || (retain && seen)) return;
 		let dwell: ReturnType<typeof setTimeout> | undefined;
 		const observer = new IntersectionObserver(
 			(entries) => {
 				const near = entries.at(-1)?.isIntersecting ?? false;
 				if (near && dwell === undefined) dwell = setTimeout(() => setSeen(true), NEAR_DWELL_MS);
+				if (!near && !retain) setSeen(false);
 				if (!near && dwell !== undefined) {
 					clearTimeout(dwell);
 					dwell = undefined;
@@ -558,7 +559,7 @@ function useNear(): { readonly ref: (element: HTMLElement | null) => void; reado
 			observer.disconnect();
 			clearTimeout(dwell);
 		};
-	}, [mounted, seen]);
+	}, [mounted, retain, seen]);
 	return useMemo(() => ({ ref, seen }), [ref, seen]);
 }
 

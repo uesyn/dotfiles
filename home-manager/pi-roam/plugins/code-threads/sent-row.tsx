@@ -24,7 +24,7 @@ export function ReviewCommentsBody({ entry }: EntryRendererProps<ReviewCommentsD
 					<li className={styles.sentItem} key={comment.comment}>
 						<Text
 							className={styles.threadWhere}
-						>{`${comment.path} · ${linesText(comment.line, comment.endLine)}`}</Text>
+						>{`${comment.path} · ${comment.page ? `p. ${comment.page}` : linesText(comment.line, comment.endLine)}`}</Text>
 						{comment.quote.length > 0 ? <pre className={styles.quote}>{dedented(comment.quote)}</pre> : null}
 						<div className={styles.commentBody}>
 							<Markdown text={comment.body} />

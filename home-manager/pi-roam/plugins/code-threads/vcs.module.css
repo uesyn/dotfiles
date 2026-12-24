@@ -1242,3 +1242,78 @@ button.number {
 	min-block-size: 0;
 	overflow: auto;
 }
+
+.mediaBar,
+.mediaHint {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.mediaHint,
+.attach {
+	padding: 0.5rem;
+	overflow-wrap: anywhere;
+}
+.attach {
+	display: block;
+}
+.mediaHint {
+	justify-content: space-between;
+}
+.pageNumber {
+	width: 5ch;
+	font: inherit;
+	background: transparent;
+	color: inherit;
+	border: 1px solid var(--semantic-color-border-secondary);
+}
+.sheetScroll {
+	overflow: auto;
+	max-height: 70vh;
+}
+.sheet {
+	position: relative;
+	user-select: none;
+	margin-inline: auto;
+}
+.sheet canvas {
+	display: block;
+	width: 100%;
+}
+.outline {
+	position: absolute;
+	box-sizing: border-box;
+	border: 2px solid #2563eb;
+	background: #3b82f626;
+	pointer-events: none;
+}
+.outline[data-state="draft"] {
+	border-style: dashed;
+}
+.outline[data-state="resolved"] {
+	opacity: 0.5;
+}
+.outline button {
+	pointer-events: auto;
+	cursor: pointer;
+	border-radius: 50%;
+	background: #1d4ed8;
+	color: white;
+	border: 1px solid white;
+	min-width: 1.6rem;
+	height: 1.6rem;
+}
+.preview {
+	display: block;
+	block-size: 8rem;
+}
+.preview img {
+	display: block;
+	max-inline-size: 100%;
+	max-block-size: 8rem;
+	object-fit: contain;
+}
+.outline:focus-within {
+	outline: 3px solid #f59e0b;
+}

@@ -12,6 +12,7 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
+	evolveTable,
 	type FacetHost,
 	invalid,
 	json,
@@ -26,7 +27,8 @@ import {
 	type Tx,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { Anchor, Comment, CommentId, CommentState } from "./contract.ts";
+import { Anchor, AnchorV1, Comment, CommentId, CommentState, Snapshot } from "./contract.ts";
+import type { Deliveries } from "./send.ts";
 import { messages } from "./messages.ts";
 import { vcsPlugin } from "./plugin.ts";
 
@@ -46,6 +48,7 @@ export const CommentsStore = vcsPlugin.local("store", {
 				session: SessionId,
 				parent: opt(CommentId),
 				anchor: opt(Anchor),
+				snapshot: opt(Snapshot),
 				body: str(),
 				author: Caller,
 				authorName: str(),
@@ -55,6 +58,8 @@ export const CommentsStore = vcsPlugin.local("store", {
 		),
 		/** Session `session`'s comments now, oldest first (index `by_time`: a session's comments, tens). */
 		list: method(obj({ session: SessionId }), arr(Comment)),
+		/** Drafts require the owner's key, supplied only by the person-facing preview RPC. */
+		region: method(obj({ session: SessionId, thread: CommentId, viewer: opt(str()) }), obj({ data: Snapshot })),
 		/** Comment `comment` of `session` as stored, refused when it is gone. */
 		get: method(obj({ session: SessionId, comment: CommentId }), Comment),
 		/** Changes what comment `comment` says. */
@@ -71,13 +76,13 @@ export const CommentsStore = vcsPlugin.local("store", {
 });
 
 /** One row per comment. Index `by_time`: a session's comments in the order they were written. */
-const Comments = vcsPlugin.table("comments", {
+const CommentsV1 = vcsPlugin.table("comments", {
 	version: 1,
 	columns: {
 		session: SessionId,
 		comment: str<CommentId>(),
 		parent: str(),
-		anchor: json(Anchor, { version: 1 }),
+		anchor: json(AnchorV1, { version: 1 }),
 		body: str(),
 		owner: str(),
 		author: json(Caller, { version: 1 }),
@@ -89,10 +94,23 @@ const Comments = vcsPlugin.table("comments", {
 	indexes: { by_time: ["session", "at"] },
 });
 
+// A v1 line anchor already satisfies v2. Chord validates it on read; no bulk rewrite.
+const Comments = evolveTable(CommentsV1, (table) =>
+	table.json("anchor", json(Anchor, { version: 2, migrate: (old) => old as Anchor })),
+);
+
+// Only the opening comment owns a crop. It follows the draft's lifetime, not a file path.
+const Crops = vcsPlugin.table("crops", {
+	version: 1,
+	columns: { session: SessionId, comment: str<CommentId>(), data: str() },
+	key: ["session", "comment"],
+});
+
 /** Serves `CommentsStore` on `host`. */
-export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliveries): void {
 	host.serve(CommentsStore, (_params, self) => {
 		const comments = self.table(Comments);
+		const crops = self.table(Crops);
 		// Index `by_time`: the session fixed, then `at`.
 		const ofSession = ({ session, viewer }: { session: SessionId; viewer: string }) =>
 			query(Comments)
@@ -117,12 +135,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			return row;
 		};
 		return {
-			comments: self.queries(
-				comments,
-				{ map: ({ session: _session, owner: _owner, ...row }) => row },
-				{ ofSession },
-			),
-			add: ({ session, parent, anchor, body, author, authorName, state }, ctx) =>
+			comments: self.queries(comments, { map: ({ session: _session, owner: _owner, ...row }) => row }, { ofSession }),
+			add: ({ session, parent, anchor, snapshot, body, author, authorName, state }, ctx) =>
 				self.tx(async (tx) => {
 					const comment = uuidv7() as CommentId;
 					let where = anchor;
@@ -136,6 +150,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					// The contract's methods give one of the two: a thread's anchor, or the comment it answers.
 					if (where === undefined) throw invalid("args", "vcs: a new thread needs an anchor");
+					if (snapshot) tx.put(crops, { session, comment, data: snapshot });
 					tx.put(comments, {
 						session,
 						comment,
@@ -160,6 +175,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						found.push(row);
 					return found;
 				}, ctx),
+			region: ({ session, thread, viewer }, ctx) =>
+				self.tx(async (tx) => {
+					const key = { session, comment: thread };
+					const row = await tx.get(comments, key);
+					if (!row || (row.state === "draft" && viewer !== row.owner) || row.parent || !row.anchor.region)
+						throw noComment(thread);
+					const crop = await tx.get(crops, key);
+					if (!crop) throw noComment(thread);
+					return { data: crop.data };
+				}, ctx),
 			get: ({ session, comment }, ctx) =>
 				self.tx(async (tx) => {
 					const { session: _session, owner: _owner, ...row } = await stored(tx, session, comment);
@@ -168,6 +193,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			edit: ({ session, comment, body }, ctx) =>
 				self.tx(async (tx) => {
 					await stored(tx, session, comment);
+					deliveries.assertIdle(session, comment);
 					tx.update(comments, { session, comment }, { body });
 					return null;
 				}, ctx),
@@ -179,8 +205,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					for (const id of ids) {
 						const each = await tx.get(comments, { session, comment: id });
 						// A person's draft stays theirs: resolving a thread never sends it.
-						if (each !== undefined && each.state !== "draft")
-							tx.update(comments, { session, comment: id }, { state });
+						if (each !== undefined && each.state !== "draft") tx.update(comments, { session, comment: id }, { state });
 					}
 					return null;
 				}, ctx),
@@ -188,23 +213,29 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const row = await tx.get(comments, { session, comment });
 					if (row === undefined) return null;
-					const replies = row.parent === "" ? await repliesOf(tx, session, comment) : [];
-					for (const id of [comment, ...replies]) tx.delete(comments, { session, comment: id });
+					// Check the exact cascade inside the same transaction, before deleting even the crop.
+					const ids = row.parent ? [comment] : [comment, ...(await repliesOf(tx, session, comment))];
+					for (const id of ids) deliveries.assertIdle(session, id);
+					if (!row.parent && row.anchor.region) tx.delete(crops, { session, comment });
+					for (const id of ids) tx.delete(comments, { session, comment: id });
 					return null;
 				}, ctx),
 			open: ({ session, comments: ids }, ctx) =>
 				self.tx(async (tx) => {
 					for (const comment of ids) {
-						const row = await tx.get(comments, { session, comment });
-						if (row?.state === "draft") tx.update(comments, { session, comment }, { state: "open" });
+						const row = await stored(tx, session, comment);
+						if (row.state === "draft") tx.update(comments, { session, comment }, { state: "open" });
 					}
 					return null;
 				}, ctx),
 			clear: ({ session }, ctx) =>
-				self.tx(async (tx) => {
-					tx.deleteWhere(comments, (c) => eq(c.session, session));
-					return null;
-				}, ctx),
+				deliveries.clear(session, () =>
+					self.tx(async (tx) => {
+						tx.deleteWhere(crops, (c) => eq(c.session, session));
+						tx.deleteWhere(comments, (c) => eq(c.session, session));
+						return null;
+					}, ctx),
+				),
 		};
 
 		/** The replies of thread `start` in `session` (index `by_time`: the session's comments, tens). */

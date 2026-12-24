@@ -25,8 +25,10 @@ import { Vcs, QUOTE_LINES_MAX } from "./contract.ts";
 import { DiffLines, type Selection } from "./diff-lines.tsx";
 import type { ParsedPatch } from "./patch.ts";
 import { threadsOf, placeThreads } from "./anchors.ts";
-import { CommentForm, ThreadCard } from "./comments.tsx";
-import { Batch } from "./batch.tsx";
+import { CommentForm, EditorScope, ThreadCard, useEditors } from "./comments.tsx";
+import { Media, type RegionFocus } from "./media.tsx";
+import { mediaExtensions } from "./region.ts";
+import { Batch, RegionNavigation } from "./batch.tsx";
 import styles from "./vcs.module.css";
 
 // FileViewerProps doesn't carry a session. Bind by the area shared with the
@@ -72,9 +74,7 @@ export function Source({ file, line, onStatus }: FileViewerProps) {
 				: undefined;
 	useEffect(
 		() =>
-			onStatus(
-				error ? { kind: "failed", text: error } : text === undefined ? { kind: "loading" } : { kind: "shown" },
-			),
+			onStatus(error ? { kind: "failed", text: error } : text === undefined ? { kind: "loading" } : { kind: "shown" }),
 		[onStatus, text, error],
 	);
 	if (text === undefined) return null;
@@ -114,10 +114,11 @@ type FileScope = { session: SessionId; machine: MachineId };
 function BrowseFiles({ folder, ...scope }: FileScope & { folder?: string }) {
 	const { t } = useMessages(messages);
 	const Picker = useComponent(FilePicker);
-	const [picked, setPicked] = useState<{ path: string; version: number }>();
+	const [picked, setPicked] = useState<{ path: string; version: number; focus?: RegionFocus }>();
 	const path = picked?.path;
 	const name = path ? lastName(path) : "";
 	const [picking, setPicking] = useState(true);
+	const { register, blocked } = useEditors();
 	if (!Picker) return <NotAvailable />;
 	return (
 		<>
@@ -143,7 +144,8 @@ function BrowseFiles({ folder, ...scope }: FileScope & { folder?: string }) {
 					<button
 						className={styles.sourcePath}
 						type="button"
-						title={`${t("pickFile")}: ${path}`}
+						disabled={blocked}
+						title={blocked ? t("finishEditor") : `${t("pickFile")}: ${path}`}
 						onClick={() => setPicking(true)}
 					>
 						<span className={styles.sourceLabel}>
@@ -153,7 +155,29 @@ function BrowseFiles({ folder, ...scope }: FileScope & { folder?: string }) {
 						<span aria-hidden="true">▾</span>
 					</button>
 					<div className={styles.fileScroll}>
-						<PickedSource {...scope} path={path} />
+						<EditorScope value={register}>
+							<RegionNavigation
+								value={{
+									machine: scope.machine,
+									blocked,
+									jump: (row) => {
+										const next = appendedPath(row.anchor.root, row.anchor.path);
+										if (next)
+											setPicked((prev) => ({
+												path: next,
+												version: prev?.path === next ? prev.version : (prev?.version ?? 0) + 1,
+												focus: { comment: row.comment, region: row.anchor.region! },
+											}));
+									},
+								}}
+							>
+								{mediaExtensions.some((ext) => name.toLowerCase().endsWith(`.${ext}`)) ? (
+									<Media {...scope} path={path} focus={picked?.focus} />
+								) : (
+									<PickedSource {...scope} path={path} />
+								)}
+							</RegionNavigation>
+						</EditorScope>
 					</div>
 				</div>
 			)}
@@ -179,14 +203,8 @@ function MachineSource({ session, conversation, ...code }: Code & Area) {
 	const devices = useThings(session, { kind: ThisDevice });
 	const local = devices.kind === "ready" ? devices.rows.at(-1) : undefined;
 	const machine =
-		location.kind === "ready"
-			? (location.chosen?.machine ?? (local ? idOf(Machine, local) : undefined))
-			: undefined;
-	return machine ? (
-		<Annotated key={machine} machine={machine} session={session} {...code} />
-	) : (
-		<ReadOnly {...code} />
-	);
+		location.kind === "ready" ? (location.chosen?.machine ?? (local ? idOf(Machine, local) : undefined)) : undefined;
+	return machine ? <Annotated key={machine} machine={machine} session={session} {...code} /> : <ReadOnly {...code} />;
 }
 const fields = ["comments"] as const;
 function Annotated({ session, machine, ...code }: Code & { session: SessionId; machine: MachineId }) {
@@ -221,7 +239,7 @@ function Annotated({ session, machine, ...code }: Code & { session: SessionId; m
 				parsed.rows,
 				threadsOf(comments ?? []).filter(
 					({ start: { anchor: a } }) =>
-						a.machine === machine && a.side === "new" && appendedPath(a.root, a.path) === path,
+						!a.region && a.machine === machine && a.side === "new" && appendedPath(a.root, a.path) === path,
 				),
 			),
 		[parsed, comments, machine, path],
@@ -272,9 +290,7 @@ function Annotated({ session, machine, ...code }: Code & { session: SessionId; m
 				createPortal(
 					<CommentForm
 						label="Ask about these lines…"
-						heading={
-							tooBig ? "Select up to 50 lines, each ≤ 4000 characters" : `L${selection.from}–${selection.to}`
-						}
+						heading={tooBig ? "Select up to 50 lines, each ≤ 4000 characters" : `L${selection.from}–${selection.to}`}
 						review={review}
 						onClose={() => select(undefined)}
 						onSave={

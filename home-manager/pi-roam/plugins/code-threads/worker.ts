@@ -13,7 +13,7 @@ import { reviewTools } from "./tools.ts";
 export default defineFacet((host, self) => {
 	switchesTools(self, ReviewToolsKind, {
 		description:
-			"Code Threads on source and Git diffs. Read selected threads, reply inline, comment or resolve.",
+			"Code Threads on source, image/PDF regions and Git diffs. Read selected threads, reply inline, comment or resolve.",
 		names: REVIEW_SWITCHES,
 		seed: "Code Threads tools",
 	});

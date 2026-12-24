@@ -48,6 +48,7 @@ export default defineFacet((_host, self) => {
 		note: messages.message("toolsNote"),
 		hiddenLine: messages.message("toolsHidden"),
 		labels: {
+			region: { label: messages.message("toolRegion") },
 			comments: { label: messages.message("toolComments") },
 			comment: { label: messages.message("toolComment") },
 			reply: { label: messages.message("toolReply") },

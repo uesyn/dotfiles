@@ -67,8 +67,25 @@ export const COMMENT_MAX = 8000;
 /** What a comment says: one to `COMMENT_MAX` characters. */
 export const CommentBody = str({ min: 1, max: COMMENT_MAX });
 
-// Anchor is stored as v1 JSON. Keep its constraints independent of future VCS updates;
+// Page-local coordinates in ten-thousandths. Keep pixels out of the live comments list.
+export const MEDIA_BYTES_MAX = 32 * 1024 * 1024;
+export const REGION_SCALE = 10000;
+const edge = int({ min: 0, max: REGION_SCALE });
+export const Region = obj({
+	page: int({ min: 1, max: 1000000 }),
+	left: edge,
+	top: edge,
+	right: edge,
+	bottom: edge,
+	hash: str({ pattern: "^[0-9a-f]{64}$", max: 64 }),
+});
+export type Region = Static<typeof Region>;
+export const SNAPSHOT_MAX = 800000;
+export const Snapshot = str({ min: 4, max: SNAPSHOT_MAX, pattern: "^/9j/[A-Za-z0-9+/]*={0,2}$" });
+
+// AnchorV1 is the original JSON shape. Keep its constraints independent of future VCS updates;
 // in particular, source threads use "source" rather than a revision from a stack.
+// An optional region is additive; for these threads both line fields hold the page number.
 const storedRevision = str({ min: 1, max: 200 });
 
 /**
@@ -76,7 +93,7 @@ const storedRevision = str({ min: 1, max: 200 });
  * `side`, and their text (`quote`, as the commenter saw them: what finds the comment again when the lines moved), on
  * the range it was made on.
  */
-export const Anchor = obj({
+const anchorFields = {
 	machine: MachineId,
 	root: FolderPath,
 	path: str({ min: 1, max: 4096 }),
@@ -85,7 +102,9 @@ export const Anchor = obj({
 	endLine: int({ min: 1 }),
 	quote: arr(str({ max: 4000 }), { max: QUOTE_LINES_MAX }),
 	range: obj({ from: storedRevision, to: storedRevision }),
-});
+};
+export const AnchorV1 = obj(anchorFields);
+export const Anchor = obj({ ...anchorFields, region: opt(Region) });
 
 /** Where a comment is (see `Anchor`). */
 export type Anchor = Static<typeof Anchor>;
@@ -175,9 +194,17 @@ export const Vcs = vcsPlugin.remote("review", {
 		 * A new thread on `anchor` in `at`'s repository: a person's starts as a draft, an agent's open. Answers its id.
 		 */
 		source: method(
-			obj({ machine: MachineId, root: FolderPath, anchor: NewAnchor, body: CommentBody }),
+			obj({
+				machine: MachineId,
+				root: FolderPath,
+				anchor: NewAnchor,
+				body: CommentBody,
+				selection: opt(obj({ region: Region, data: Snapshot })),
+			}),
 			obj({ comment: CommentId }),
 		),
+		preview: method(obj({ thread: CommentId }), obj({ data: Snapshot })),
+		region: method(obj({ thread: CommentId }), obj({ data: Snapshot })),
 		comment: method(obj({ at: LocationInput, anchor: NewAnchor, body: CommentBody }), obj({ comment: CommentId })),
 		/** A reply to comment `comment`'s thread, on its anchor: a draft or open as `comment` would be. */
 		reply: method(obj({ comment: CommentId, body: CommentBody }), obj({ comment: CommentId })),
@@ -189,11 +216,11 @@ export const Vcs = vcsPlugin.remote("review", {
 		remove: method(obj({ comment: CommentId })),
 		/**
 		 * Delivers selected drafts of the calling person to the session's main agent as their one message, each quoting its lines;
-		 * they are open from then on. `requestId` makes a retry of the same send land once. Answers how many went.
+		 * they are open from then on. Omit `requestId` for a stable key derived from the drafts and note. Answers how many went.
 		 */
 		send: method(
 			obj({
-				requestId: str({ min: 1, max: 100 }),
+				requestId: opt(str({ min: 1, max: 100 })),
 				ids: arr(CommentId, { min: 1, max: 16 }),
 				note: opt(str({ max: 1000 })),
 			}),
@@ -212,6 +239,7 @@ export type SentComment = {
 	readonly quote: string[];
 	readonly body: string;
 	readonly reply?: true;
+	readonly page?: number;
 };
 
 /**
@@ -229,7 +257,7 @@ export type ReviewCommentsData = {
 export const ReviewComments = vcsPlugin.entry<ReviewCommentsData>("comments");
 
 /** The review tools' switches, in the order Settings shows them: each the last part of its tool's name. */
-export const REVIEW_SWITCHES = ["comments", "comment", "reply", "resolve"] as const;
+export const REVIEW_SWITCHES = ["comments", "comment", "reply", "resolve", "region"] as const;
 
 /**
  * The review tools (`local.code-threads.tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those

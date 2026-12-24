@@ -5,7 +5,9 @@
 // (the folder and the repository's root both in them), so a review never shows a diff from elsewhere on the machine. The
 // comments are the session's (`CommentsStore`); only a comment's author changes or removes it, anyone present resolves.
 
+import { createHash } from "node:crypto";
 import {
+	BACKGROUND_CONTEXT,
 	type Admission,
 	type AdmitSelf,
 	allow,
@@ -28,13 +30,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { LocationInput } from "@earendil-works/pi-roam/v1/harness";
-import {
-	callerOfPrincipal,
-	givesTo,
-	placedFolder,
-	ServerRuntime,
-	Things,
-} from "@earendil-works/pi-roam/v1/server";
+import { callerOfPrincipal, givesTo, placedFolder, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	MachineConnections,
 	type MachineHost,
@@ -43,17 +39,25 @@ import {
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { inFolders, outsideFolders, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
 import { type VcsBackend, VcsBackends } from "@earendil-works/pi-roam/v1/server/vcs";
-import { type Anchor, type Comment, type CommentId, type NewAnchor, QUOTE_LINES_MAX, Vcs } from "./contract.ts";
+import {
+	type Anchor,
+	type Comment,
+	type CommentId,
+	type NewAnchor,
+	MEDIA_BYTES_MAX,
+	QUOTE_LINES_MAX,
+	Vcs,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { selectedDrafts, history, clip } from "./budget.ts";
-import { sendDrafts } from "./send.ts";
+import { type Deliveries, sendDrafts } from "./send.ts";
 import { CommentsStore } from "./store.ts";
 
 /** A repository as a call found it: the machine's host, the backend reading it, its root. */
 type Found = { readonly host: MachineHost; readonly backend: VcsBackend; readonly root: FolderPath };
 
 /** Serves `Vcs` on `host`: for a person or an agent present in the session. */
-export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
+export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliveries): void {
 	host.serve(
 		Vcs,
 		({ session }, principal, _admitted, self) => {
@@ -79,8 +83,7 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
 				return row;
 			};
 			return {
-				comments: self.list("comments", [[store.comments.ofSession, { session, viewer: callerKeyOf(caller) }]])
-					.value,
+				comments: self.list("comments", [[store.comments.ofSession, { session, viewer: callerKeyOf(caller) }]]).value,
 				list: async ({ thread, all, offset, bodyOffset }, ctx) => {
 					const { page, more } = history(await store.list({ session }, ctx), thread, !!all, offset ?? 0);
 					return {
@@ -105,7 +108,24 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
 					const { host: on, backend, root } = await must(at, ctx);
 					return backend.patch(on.env, root, range, { path, previous }, full ?? false, ctx);
 				},
-				source: async ({ machine, root, anchor, body }, ctx) => {
+				region: async ({ thread }, ctx) => {
+					await deliveries.wait(session, thread, ctx);
+					return store.region({ session, thread }, ctx);
+				},
+				preview: ({ thread }, ctx) => {
+					if (caller.kind !== "person") throw forbidden("Only people can preview a draft.");
+					return store.region({ session, thread, viewer: callerKeyOf(caller) }, ctx);
+				},
+				source: async ({ machine, root, anchor, body, selection }, ctx) => {
+					const region = selection?.region;
+					if (
+						region &&
+						(region.left >= region.right ||
+							region.top >= region.bottom ||
+							anchor.line !== region.page ||
+							anchor.endLine !== region.page)
+					)
+						throw invalid("args", "Invalid page or rectangle");
 					if (
 						caller.kind !== "person" ||
 						!anchor.quote ||
@@ -118,18 +138,23 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
 						throw invalid("args", "Invalid source selection");
 					const reach = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
 					if (reach.kind === "none") throw forbidden(reach.denial.text);
-					if (reach.kind === "read")
-						await reachablePath(
-							await reached(things, keep.value, session, machine, ctx),
-							reach,
-							session,
-							appendedPath(root, anchor.path)!,
-							ctx,
-						);
+					if (region || reach.kind === "read") {
+						const on = await reached(things, keep.value, session, machine, ctx);
+						const path = await reachablePath(on, reach, session, appendedPath(root, anchor.path)!, ctx);
+						if (region) await verifyMedia(on, path, region.hash, ctx);
+					}
 					return store.add(
 						{
 							session,
-							anchor: { ...anchor, quote: anchor.quote, machine, root, range: { from: "source", to: "source" } },
+							snapshot: selection?.data,
+							anchor: {
+								...anchor,
+								...(region ? { region } : {}),
+								quote: anchor.quote,
+								machine,
+								root,
+								range: { from: "source", to: "source" },
+							},
 							body,
 							...authorOf(principal, caller),
 							state: "draft",
@@ -150,8 +175,9 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
 						ctx,
 					);
 				},
-				reply: async ({ comment, body }, ctx) =>
-					store.add(
+				reply: async ({ comment, body }, ctx) => {
+					await deliveries.wait(session, comment, ctx);
+					return store.add(
 						{
 							session,
 							parent: comment,
@@ -160,13 +186,15 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
 							state: caller.kind === "person" ? "draft" : "open",
 						},
 						ctx,
-					),
+					);
+				},
 				edit: async ({ comment, body }, ctx) => {
 					await own(comment, ctx);
 					await store.edit({ session, comment, body }, ctx);
 					return null;
 				},
 				resolve: async ({ comment, resolved }, ctx) => {
+					await deliveries.wait(session, comment, ctx);
 					await store.setThread({ session, comment, state: resolved ? "resolved" : "open" }, ctx);
 					return null;
 				},
@@ -177,20 +205,59 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				send: async ({ requestId, ids, note }, ctx) => {
 					if (principal.kind !== "person") throw forbidden("vcs: only a person sends comments");
-					const ownDrafts = (await store.list({ session }, ctx)).filter(
-						(row) => row.state === "draft" && callerKeyOf(row.author) === callerKeyOf(caller),
+					const server = runtime.value.host;
+					await deliveries.send(
+						session,
+						ids,
+						async (publishOnly) => {
+							const ownDrafts = (await store.list({ session }, ctx)).filter(
+								(row) => row.state === "draft" && callerKeyOf(row.author) === callerKeyOf(caller),
+							);
+							const mine = selectedDrafts(ownDrafts, ids);
+							if (!mine)
+								throw invalid("args", "vcs: no drafts to send", { message: messages.message("nothingToSend") });
+							if (!publishOnly)
+								await sendDrafts({ host: server, session, drafts: mine, note: note ?? "", requestId }, ctx);
+						},
+						async () => {
+							// Once accepted by SessionControl, finish even if the sending browser disconnects.
+							await server.root(
+								async (root) => (await root.get(CommentsStore, {})).open({ session, comments: ids }, root),
+								BACKGROUND_CONTEXT,
+							);
+						},
+						note,
 					);
-					const mine = selectedDrafts(ownDrafts, ids);
-					if (!mine)
-						throw invalid("args", "vcs: no drafts to send", { message: messages.message("nothingToSend") });
-					await sendDrafts({ host: runtime.value.host, session, drafts: mine, note: note ?? "", requestId }, ctx);
-					await store.open({ session, comments: mine.map((row) => row.comment) }, ctx);
-					return { sent: mine.length };
+					return { sent: ids.length };
 				},
 			};
 		},
 		{ admit: admitPresent },
 	);
+}
+
+/** Recheck the displayed bytes on the server using the same opened-file API as pi.files.
+ * Never send the original back to the browser for a save. Metadata alone misses same-size edits. */
+async function verifyMedia(on: MachineHost, path: string, expected: string, ctx: Context) {
+	const opened = await on.env.openBinaryReader(path, { noFollow: true }, ctx);
+	if (!opened.ok) throw invalid("args", opened.error.message);
+	const reader = opened.value;
+	try {
+		const hash = createHash("sha256");
+		let offset = 0;
+		while (offset <= MEDIA_BYTES_MAX) {
+			const length = Math.min(1024 * 1024, MEDIA_BYTES_MAX + 1 - offset);
+			const part = await reader.read(offset, length, ctx);
+			if (!part.ok) throw invalid("args", part.error.message);
+			hash.update(part.value);
+			offset += part.value.length;
+			if (part.value.length < length) break;
+		}
+		if (offset > MEDIA_BYTES_MAX || hash.digest("hex") !== expected)
+			throw invalid("args", "File changed. Reopen it before commenting.");
+	} finally {
+		await reader.close(BACKGROUND_CONTEXT);
+	}
 }
 
 /** No repository: one value. */

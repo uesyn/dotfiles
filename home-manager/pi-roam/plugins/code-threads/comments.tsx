@@ -5,7 +5,7 @@
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, FileCard, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
-import { uuidv7, type Context } from "@earendil-works/pi-roam/v1";
+import type { Context } from "@earendil-works/pi-roam/v1";
 import {
 	CheckIcon,
 	DeleteIcon,
@@ -21,7 +21,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import { createContext, memo, use, useCallback, useRef, useState } from "react";
+import { createContext, memo, use, type ReactNode, useCallback, useLayoutEffect, useState } from "react";
 import type { Thread } from "./anchors.ts";
 import { COMMENT_MAX, type Comment, type CommentId, type Vcs } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -62,15 +62,11 @@ export const ThreadCard = memo(function ThreadCard({
 	const { start, replies } = thread;
 	const resolved = start.state === "resolved";
 	const author = useAuthor(start);
-	const where = linesText(start.anchor.line, start.anchor.endLine);
+	const where = start.anchor.region
+		? `p. ${start.anchor.region.page}`
+		: linesText(start.anchor.line, start.anchor.endLine);
 	const state =
-		start.state === "draft"
-			? t("draft")
-			: resolved
-				? t("resolved")
-				: apart === "outdated"
-					? t("outdated")
-					: undefined;
+		start.state === "draft" ? t("draft") : resolved ? t("resolved") : apart === "outdated" ? t("outdated") : undefined;
 	return (
 		<FileCard.Root
 			className={styles.thread}
@@ -260,14 +256,22 @@ export function useLinesText(): (line: number, endLine: number) => string {
 	return useCallback((line, endLine) => (endLine > line ? t("lineSpan", line, endLine) : t("lineOne", line)), [t]);
 }
 
-/**
- * Each opening owns its text, pending save and refusal. Cancel closes just this opening;
- * an outstanding save can finish but must not close a later one.
- */
+// Each surface tracks its own forms: a file editor must not trap the person in the review sheet.
+export const EditorScope = createContext<(() => () => void) | undefined>(undefined);
+export function useEditors() {
+	const [editors, setEditors] = useState(0);
+	const register = useCallback(() => {
+		setEditors((n) => n + 1);
+		return () => setEditors((n) => n - 1);
+	}, []);
+	return { register, blocked: editors > 0 };
+}
+
 export function CommentForm({
 	label,
 	initial = "",
 	heading,
+	options,
 	review,
 	onSave,
 	onClose,
@@ -275,6 +279,7 @@ export function CommentForm({
 	readonly label: string;
 	readonly initial?: string;
 	readonly heading?: string;
+	readonly options?: (locked: boolean) => ReactNode;
 	readonly review: Review;
 	readonly onSave: ((body: string, ctx: Context) => Promise<{ comment: CommentId } | null>) | undefined;
 	readonly onClose: () => void;
@@ -282,14 +287,14 @@ export function CommentForm({
 	const { t } = useMessages(messages);
 	const [text, setText] = useState(initial);
 	const [saved, setSaved] = useState<CommentId>();
-	const [requestId] = useState(uuidv7);
+	const register = use(EditorScope);
+	useLayoutEffect(() => register?.(), [register]);
 	const body = text.trim();
 	const action = useAction(review);
 	const stale = use(StaleReview);
-	const cancelled = useRef(false);
+	const locked = action.pending || !!saved;
 	const cancel = () => {
-		cancelled.current = true;
-		onClose();
+		if (!action.pending) onClose();
 	};
 	const save = async (now = false) => {
 		if (stale || !onSave || action.pending || !body || body.length > COMMENT_MAX) return;
@@ -297,16 +302,17 @@ export function CommentForm({
 			const row = saved ? { comment: saved } : await onSave(body, ctx);
 			if (now && row) {
 				setSaved(row.comment);
-				await review.send({ ids: [row.comment], requestId }, ctx);
+				await review.send({ ids: [row.comment] }, ctx);
 			}
 		});
-		if (done.kind === "done" && !cancelled.current) onClose();
+		if (done.kind === "done") onClose();
 	};
 	return (
 		<div className={styles.form} data-vcs-comment-form="">
 			{heading === undefined ? null : <Text className={styles.formHeading}>{heading}</Text>}
+			{options?.(locked)}
 			<TextArea
-				disabled={!!saved}
+				disabled={locked}
 				onKeyDown={(e) => {
 					if (e.key === "Escape") cancel();
 					if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && body && !action.pending) void save();
@@ -320,7 +326,14 @@ export function CommentForm({
 				value={text}
 			/>
 			<div className={styles.formActions}>
-				<Button className={styles.cancel} disabled={stale} density="compact" hierarchy="tertiary" onClick={cancel}>
+				<Button
+					data-vcs-cancel=""
+					className={styles.cancel}
+					disabled={stale || action.pending}
+					density="compact"
+					hierarchy="tertiary"
+					onClick={cancel}
+				>
 					{t("cancel")}
 				</Button>
 				<Button
@@ -330,7 +343,7 @@ export function CommentForm({
 					disabled={stale || !onSave || action.pending || !body || body.length > COMMENT_MAX}
 					onClick={() => void save()}
 				>
-					{saved ? "Keep draft" : initial ? t("save") : t("addToReview")}
+					{saved ? t("keepDraft") : initial ? t("save") : t("addToReview")}
 				</Button>
 				{!initial && (
 					<Button
@@ -338,10 +351,11 @@ export function CommentForm({
 						disabled={stale || !onSave || action.pending || !body || body.length > COMMENT_MAX}
 						onClick={() => void save(true)}
 					>
-						{saved ? "Retry" : t("sendNow")}
+						{saved ? t("retrySend") : t("sendNow")}
 					</Button>
 				)}
 			</div>
+			{action.pending && <Text role="status">{t("working")}</Text>}
 			<ErrorLine text={action.error} />
 		</div>
 	);

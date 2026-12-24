@@ -1,6 +1,6 @@
 import { Button, Checkbox, SegmentedControl, Text, TextArea } from "@earendil-works/elanor-react";
-import { useState, useRef } from "react";
-import { uuidv7, appendedPath } from "@earendil-works/pi-roam/v1";
+import { createContext, use, useState, useRef } from "react";
+import { appendedPath } from "@earendil-works/pi-roam/v1";
 import {
 	ChatBubbleIcon,
 	OpenInNewIcon,
@@ -13,31 +13,68 @@ import {
 import { FilePane } from "@earendil-works/pi-roam/v1/web/files";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { Comment, CommentId } from "./contract.ts";
-import { ThreadCard, useLinesText, type Review } from "./comments.tsx";
+import { EditorScope, ThreadCard, useEditors, useLinesText, type Review } from "./comments.tsx";
+import { useNear } from "./file-section.tsx";
+import { LoadSlots, useLoad } from "./load.ts";
 import { threadsOf } from "./anchors.ts";
 import { MAX_BATCH, MAX_INPUT, inputFor } from "./budget.ts";
 import { messages } from "./messages.ts";
 import styles from "./vcs.module.css";
 
+// Only Threads → Files can place a rectangle. Other panes retain their FilePane link.
+export const RegionNavigation = createContext<
+	| {
+			machine: Comment["anchor"]["machine"];
+			blocked: boolean;
+			jump: (row: Comment) => void;
+	  }
+	| undefined
+>(undefined);
+
+const previewSlots = new LoadSlots(3);
+function Preview({ row, review }: { row: Comment; review: Review }) {
+	const near = useNear(false);
+	return (
+		<span ref={near.ref} className={styles.preview}>
+			{near.seen ? <PreviewImage row={row} review={review} /> : "…"}
+		</span>
+	);
+}
+
+// Unmount the load itself off screen: useLoad keeps its last successful answer.
+function PreviewImage({ row, review }: { row: Comment; review: Review }) {
+	const { t } = useMessages(messages);
+	const thread = (row.parent || row.comment) as CommentId;
+	const crop = useLoad(thread, (id, ctx) =>
+		previewSlots.run(() => review.preview({ thread: id }, ctx), ctx.abortSignal),
+	);
+	return crop.kind === "ready" && !crop.stale ? (
+		<img alt={t("savedSelection", row.anchor.region!.page)} src={`data:image/jpeg;base64,${crop.value.data}`} />
+	) : crop.kind === "failed" ? (
+		<ErrorLine text={crop.error} />
+	) : (
+		"…"
+	);
+}
+
 type Tab = "drafts" | "threads";
 export function Batch({ comments, review }: { comments: readonly Comment[]; review: Review }) {
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
+	const navigation = use(RegionNavigation);
 	const sheet = useSheet();
+	const { register, blocked: editing } = useEditors();
+	const preventJump = editing || navigation?.blocked;
 	const afterClose = useRef<(() => void) | undefined>(undefined);
 	const drafts = comments.filter((r) => r.state === "draft");
-	const [ids, setIds] = useState<CommentId[]>([]);
+	const [ids, select] = useState<CommentId[]>([]);
 	const [note, setNote] = useState("");
 	const [tab, setTab] = useState<Tab>("drafts");
-	const [request, setRequest] = useState("");
 	const action = useAction(review);
 	const lines = useLinesText();
-	const select = (value: CommentId[]) => {
-		setIds(value);
-		setRequest(uuidv7());
-	};
 	const trigger = (
 		<Button
+			data-threads-batch=""
 			density="compact"
 			hierarchy={drafts.length ? "secondary" : "tertiary"}
 			iconStart={<ChatBubbleIcon />}
@@ -68,9 +105,7 @@ export function Batch({ comments, review }: { comments: readonly Comment[]; revi
 	}
 	const threads = threadsOf(comments).reverse();
 	const send = async () => {
-		const result = await action.run((ctx) =>
-			review.send({ ids: selected.map((c) => c.comment), requestId: request, note }, ctx),
-		);
+		const result = await action.run((ctx) => review.send({ ids: selected.map((c) => c.comment), note }, ctx));
 		if (result.kind === "done") {
 			setNote("");
 			sheet.close();
@@ -79,24 +114,33 @@ export function Batch({ comments, review }: { comments: readonly Comment[]; revi
 	return (
 		<>
 			{trigger}
-			<SheetFrame title={t("sheetTitle")} onClose={sheet.close}>
+			<SheetFrame
+				title={t("sheetTitle")}
+				onClose={() => {
+					if (!action.pending && !editing) sheet.close();
+				}}
+			>
 				<div className={styles.batch}>
 					<SegmentedControl.Root<Tab>
 						density="compact"
 						aria-label={t("sheetTitle")}
 						value={[tab]}
 						onValueChange={([next]) => {
-							if (next) setTab(next);
+							if (next && !action.pending && !editing) setTab(next);
 						}}
 					>
-						<SegmentedControl.Item value="drafts">{t("draftsTab", drafts.length)}</SegmentedControl.Item>
+						<SegmentedControl.Item value="drafts" disabled={editing || action.pending}>
+							{t("draftsTab", drafts.length)}
+						</SegmentedControl.Item>
 						<SegmentedControl.Item value="threads">{t("threadsTab", threads.length)}</SegmentedControl.Item>
 					</SegmentedControl.Root>
 					{tab === "threads" ? (
-						<>
+						<EditorScope value={register}>
+							{preventJump && <Text className={styles.note}>{t("finishEditor")}</Text>}
 							{!threads.length && <Text className={styles.note}>{t("emptyThreads")}</Text>}
 							{threads.map((thread) => {
-								const { machine, root, path } = thread.start.anchor;
+								const { machine, root, path, region } = thread.start.anchor;
+								const locate = region && navigation?.machine === machine ? navigation.jump : undefined;
 								const full = appendedPath(root, path)!;
 								return (
 									<section key={thread.start.comment} className={styles.reviewGroup}>
@@ -105,19 +149,24 @@ export function Batch({ comments, review }: { comments: readonly Comment[]; revi
 											hierarchy="tertiary"
 											iconEnd={<OpenInNewIcon />}
 											title={full}
-											disabled={!side}
+											data-threads-locate={locate ? "" : undefined}
+											disabled={preventJump || (!side && !locate)}
 											onClick={() => {
-												afterClose.current = () => side?.open(FilePane, { machine, path: full });
+												afterClose.current = locate
+													? () => locate(thread.start)
+													: () => side?.open(FilePane, { machine, path: full });
 												sheet.close();
 											}}
 										>
 											{path}
+											{region && ` · p. ${region.page}`}
 										</Button>
+										{region && <Preview row={thread.start} review={review} />}
 										<ThreadCard thread={thread} review={review} apart="elsewhere" />
 									</section>
 								);
 							})}
-						</>
+						</EditorScope>
 					) : (
 						<>
 							{!drafts.length && <Text className={styles.note}>{t("emptyDrafts")}</Text>}
@@ -159,9 +208,10 @@ export function Batch({ comments, review }: { comments: readonly Comment[]; revi
 													<Checkbox.Indicator />
 												</Checkbox.Root>
 												<span className={styles.draftBody}>
+													{d.anchor.region && <Preview row={d} review={review} />}
 													<span className={styles.draftLocation}>
 														{d.anchor.side === "old" ? `${t("oldSide")} · ` : ""}
-														{lines(d.anchor.line, d.anchor.endLine)}
+														{d.anchor.region ? `p. ${d.anchor.region.page}` : lines(d.anchor.line, d.anchor.endLine)}
 													</span>
 													{d.body}
 												</span>
@@ -178,10 +228,7 @@ export function Batch({ comments, review }: { comments: readonly Comment[]; revi
 										maxLength={1000}
 										disabled={action.pending}
 										value={note}
-										onValueChange={(value) => {
-											setNote(value);
-											setRequest(uuidv7());
-										}}
+										onValueChange={setNote}
 									/>
 									<div className={styles.formActions}>
 										<Text className={styles.budget}>
@@ -191,11 +238,11 @@ export function Batch({ comments, review }: { comments: readonly Comment[]; revi
 													? t("batchLimit", MAX_BATCH, MAX_INPUT)
 													: t("selectDrafts")}
 										</Text>
-										<Button hierarchy="tertiary" onClick={sheet.close}>
+										<Button disabled={action.pending} hierarchy="tertiary" onClick={sheet.close}>
 											{t("cancel")}
 										</Button>
 										<Button disabled={!input || action.pending} onClick={() => void send()}>
-											{t("send", selected.length)}
+											{action.pending ? t("working") : t("send", selected.length)}
 										</Button>
 									</div>
 									<ErrorLine text={action.error} />
