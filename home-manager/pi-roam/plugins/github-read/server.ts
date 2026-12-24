@@ -8,13 +8,13 @@ import {
   invalid,
   obj,
   str,
-  Workspace,
+  ThingsList,
 } from "@earendil-works/pi-roam/v1";
 import { OwnerAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { Configuration, Connection, ReadKind } from "./contract.ts";
 import { github } from "./plugin.ts";
-import { type QueryInput, checkAccess, inScope, readGithub } from "./github.ts";
+import { type QueryInput, checkAccess, readGithub } from "./github.ts";
 
 import { Disabled } from "./features.ts";
 const Switches = github.thingValue(Connection, "switches", {
@@ -49,11 +49,22 @@ export default defineFacet((host) => {
       async function fetchData(query: QueryInput, ctx: Ctx<PiRoamPrincipal>) {
         if (caller.kind !== "agent" || caller.session !== workspace)
           throw forbidden("GitHub requires the current session");
-        const place = await ctx.get(Workspace, { workspace });
+        // Pi Roam grants use across ancestors. Bind credentials to the Thing's
+        // actual home so moving it still requires owner reconfiguration.
+        const connections = await ctx.get(ThingsList, {
+          workspace,
+          kind: Connection.name,
+          from: "",
+        });
+        const watched = await connections.list.watch(ctx);
+        const row = watched.value.rows.find((r) => r.thing === thing);
+        await watched.stop();
         const { bound, token, configuration } = saved.value.value;
         if (
           (!token && configuration.origin !== "https://github.com") ||
-          !inScope(bound, workspace, place.info?.value.parent ?? null)
+          !row ||
+          row.hidden ||
+          (row.from ?? workspace) !== bound
         )
           throw forbidden("GitHub connection unavailable in this workspace");
         const tool =

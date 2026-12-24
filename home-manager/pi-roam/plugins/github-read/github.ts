@@ -52,10 +52,6 @@ export function checkAccess(access: Access) {
   return names;
 }
 
-export function inScope(bound: string, session: string, parent: string | null) {
-  return !!bound && (bound === session || bound === parent);
-}
-
 function positive(n: number, max = Number.MAX_SAFE_INTEGER) {
   if (!Number.isSafeInteger(n) || n < 1 || n > max)
     throw new Error("Invalid GitHub number or page size");

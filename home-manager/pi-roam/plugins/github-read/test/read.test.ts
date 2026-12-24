@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readGithub, inScope } from "../github.ts";
+import { readGithub } from "../github.ts";
 
 const target = { owner: "octocat", repo: "Hello-World" };
 test("only GETs approved routes without credentials or redirects", async (t) => {
@@ -118,13 +118,6 @@ test("reject unauthorized repos, wildcards, malformed origins before fetch", asy
   ])
     await assert.rejects(readGithub(q, { ...access, repositories }));
   assert.equal(mock.mock.callCount(), 0);
-});
-test("scope is limited to this session or its direct parent", () => {
-  assert.ok(inScope("s", "s", "p"));
-  assert.ok(inScope("p", "s", "p"));
-  assert.ok(!inScope("other", "s", "p"));
-  assert.ok(!inScope("root", "s", "p"));
-  assert.ok(!inScope("", "s", null));
 });
 test("credential echoes never reach the tool result", async (t) => {
   t.mock.method(globalThis, "fetch", async () =>

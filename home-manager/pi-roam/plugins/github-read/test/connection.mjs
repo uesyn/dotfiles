@@ -6,7 +6,7 @@ import {
   defineFacet,
 } from "@earendil-works/pi-roam/v1";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { kindServer } from "@earendil-works/pi-roam/v1/testing";
+import { ids, kindServer, Place } from "@earendil-works/pi-roam/v1/testing";
 import server from "../server.ts";
 import { Connection } from "../contract.ts";
 
@@ -46,7 +46,18 @@ test("owner saves a connection; agents may only read through it until disconnect
     const p = await k.person("Test Owner");
     await k.things.setOwner({ person: p.person, owner: true }, context);
     const thing = await k.thingIn(k.pi);
-    const session = await k.workspace("sample");
+    // Global -> project -> session, with the connection inherited from Global.
+    const project = await k.workspace("project");
+    const session = await k.things.makeWorkspace(
+      {
+        kind: Place.name,
+        workspace: project,
+        name: "sample",
+        input: {},
+        by: { kind: "plugin", plugin: ids.plugin("test.maker") },
+      },
+      context,
+    );
     await k.role(session, session, { kind: "agent", session }, "editor");
     await k.holding(p, k.pi, thing, async (ref, ctx) => {
       await ref.configure(
@@ -94,6 +105,11 @@ test("owner saves a connection; agents may only read through it until disconnect
       url: "https://ghes.example/api/v3/repos/me/test",
       auth: true,
     });
+    const agent = { kind: "agent", session };
+    await k.role(k.pi, thing, agent, "none");
+    await assert.rejects(read("test"));
+    assert.equal(mock.mock.callCount(), 1);
+    await k.role(k.pi, thing, agent, undefined);
     const jobs = () =>
       k.holding(w, session, thing, async (ref, ctx) =>
         JSON.parse(
