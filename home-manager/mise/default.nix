@@ -40,9 +40,6 @@
         all_compile = false
         experimental = true
 
-        [node]
-        compile = false
-
         [python]
         compile = false
       '';

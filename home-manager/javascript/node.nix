@@ -1,6 +1,6 @@
 {
   config,
-  lib,
+  pkgs,
   ...
 }:
 {
@@ -27,5 +27,5 @@
     "${config.home.homeDirectory}/.node/bin"
   ];
 
-  dotfiles.mise.tools.node = lib.mkDefault "26.15.1";
+  home.packages = [ pkgs.nodejs_26 ];
 }

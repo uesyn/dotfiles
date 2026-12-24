@@ -369,7 +369,7 @@ dotfiles.pi.gondolinSandbox = {
 };
 ```
 
-When enabled, the module builds the package with `pkgs.importNpmLock.buildNodeModules`, adds it to `programs.pi-coding-agent.settings.packages`, and writes `~/.config/pi/gondolin-sandbox.json`. The `@earendil-works/gondolin` SDK dependency stays in `gondolin-sandbox/package.json`, while the CLI is added to `dotfiles.mise.tools` as `npm:@earendil-works/gondolin` using the same version from that `package.json`. `programs.pi-coding-agent.extraPackages` also gets a `gondolin` wrapper for the mise shim. On Linux, `pkgs.qemu` is installed through `home.packages` by `home-manager/qemu/default.nix` so the QEMU fallback is managed by Home Manager instead of the system package manager.
+When enabled, the module builds the package with `pkgs.importNpmLock.buildNodeModules`, adds it to `programs.pi-coding-agent.settings.packages`, and writes `~/.config/pi/gondolin-sandbox.json`. The `@earendil-works/gondolin` SDK dependency stays in `gondolin-sandbox/package.json`; the Gondolin CLI is not installed separately. On Linux, `pkgs.qemu` is installed through `home.packages` by `home-manager/qemu/default.nix` so the QEMU fallback is managed by Home Manager instead of the system package manager.
 
 `dotfiles.pi.gondolinSandbox.enable` and `dotfiles.pi.extensions.bash-sandbox.enable` are mutually exclusive. Both override the same Pi tools. Disable `bash-sandbox` when enabling the Gondolin sandbox.
 
