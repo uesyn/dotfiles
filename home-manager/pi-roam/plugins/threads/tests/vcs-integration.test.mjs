@@ -40,7 +40,31 @@ async function fixture(t, leaveOut = []) {
 	const run = (fn) => client.root(async (ctx) => fn(await ctx.get(local.Vcs, { session }), ctx), context);
 	return { server, session, run, at: { machine, folder: server.home } };
 }
-test("Code Threads reads the standard Git backend through its own RPC", { timeout: 45000 }, async (t) => {
+test("Threads renames the review API without changing stored identities", () => {
+	assert.equal(local.REVIEW_TOOLS, "local__threads__tools");
+	assert.equal(local.Vcs.name, "local.threads.review");
+	assert.equal(local.ReviewComments.kind, "local.code-threads.comments");
+	assert.equal(local.ReviewToolsKind.name, "local.code-threads.tools");
+	// The store contract, not just the individual table names, determines which rows are opened.
+	assert.equal(CommentsStore.name, "local.code-threads.store");
+	const tables = [];
+	serveStore(
+		{
+			serve: (_, make) =>
+				make(
+					{},
+					{
+						table: (table) => tables.push(table.name),
+						queries: () => ({}),
+					},
+				),
+		},
+		new Deliveries(),
+	);
+	assert.deepEqual(tables.sort(), ["local.code-threads.comments", "local.code-threads.crops"]);
+});
+
+test("Threads reads the standard Git backend through its own RPC", { timeout: 45000 }, async (t) => {
 	const { run, at, server, session } = await fixture(t);
 	const { comment } = await run(async (review, ctx) => {
 		assert.equal((await review.stack({ at }, ctx)).kind, "none");

@@ -75,7 +75,7 @@ test(
 		const h = await testHarness(server, { plugins: [root], location: { machine, folder: server.home } }, context);
 		t.after(() => h.close(context));
 		const { session } = h;
-		await ui.open(`/w/${pi}/${session}/-/~side/local.code-threads.changes`);
+		await ui.open(`/w/${pi}/${session}/-/~side/local.threads.changes`);
 		await b.wait(`document.body.innerText.includes("example.pdf")`);
 		await b.evaluate(
 			`[...document.querySelectorAll("*")].find(e=>e.childElementCount===0 && e.textContent==="example.pdf").click()`,
@@ -180,8 +180,8 @@ test(
 		assert.ok(data === saved);
 		let picture;
 		// Drive the tool call through a scripted model, not a live provider.
-		const code = `image((await tools.local__code_threads__tools__region({thread:"${thread}"})).image);
- await tools.local__code_threads__tools__reply({comment:"${thread}",body:"Crop received"})`;
+		const code = `image((await tools.local__threads__tools__region({thread:"${thread}"})).image);
+ await tools.local__threads__tools__reply({comment:"${thread}",body:"Crop received"})`;
 		h.respond([
 			fauxAssistantMessage(fauxToolCall("codemode", { code }), { stopReason: "toolUse" }),
 			({ messages }) => {

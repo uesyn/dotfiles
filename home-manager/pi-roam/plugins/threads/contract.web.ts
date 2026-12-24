@@ -5,7 +5,7 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { plugin } from "@earendil-works/pi-roam/v1/web";
 
 /** The plugin's names on the page: its side entry's token. */
-const vcsWeb = plugin("local.code-threads");
+const vcsWeb = plugin("local.threads");
 
 /**
  * The Changes pane, a side entry of `SessionParts`: the review of the repository a conversation works in (none: the

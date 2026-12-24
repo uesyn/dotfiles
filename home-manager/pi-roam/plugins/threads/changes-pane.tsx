@@ -51,10 +51,12 @@ import { useTurnEnds } from "./turns.ts";
 import styles from "./vcs.module.css";
 
 type Tab = "files" | "changes";
-const TAB_KEY = "local.code-threads.tab";
+const TAB_KEY = "local.threads.tab";
 function initialTab(): Tab {
 	try {
-		return localStorage.getItem(TAB_KEY) === "changes" ? "changes" : "files";
+		return (localStorage.getItem(TAB_KEY) ?? localStorage.getItem("local.code-threads.tab")) === "changes"
+			? "changes"
+			: "files";
 	} catch {
 		return "files";
 	}

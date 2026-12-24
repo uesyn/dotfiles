@@ -37,7 +37,7 @@ export const messages = vcsPlugin.messages({
 		askArea: "Ask about this area…",
 		shareArea: (page: number) => `p. ${page} · Selected image will be shared on Send`,
 		viewer: "Threads",
-		sheetTitle: "Code Threads",
+		sheetTitle: "Threads",
 		draftCount: (n: number) => (n === 1 ? "1 draft" : `${n} drafts`),
 		draftsTab: (n: number) => `Drafts (${n})`,
 		threadsTab: (n: number) => `All threads (${n})`,
@@ -143,10 +143,10 @@ export const messages = vcsPlugin.messages({
 		notPresent: "You aren't in this session.",
 		unreachable: "The machine can't be reached now.",
 		// Its tools kind's title in Settings (`switchesPage`).
-		toolsTitle: "Code Threads tools",
+		toolsTitle: "Threads tools",
 		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.
 		toolsNote:
-			"Agents can discuss source files, selected image and PDF areas, and changes in Code Threads. Your draft comments stay private until you send them.",
+			"Agents can discuss source files, selected image and PDF areas, and changes in Threads. Your draft comments stay private until you send them.",
 		toolsHidden: "Disabled here: agents here and below get no review tools.",
 		toolComments: "Read comments",
 		toolRegion: "Read selected image or PDF region",

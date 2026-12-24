@@ -1,14 +1,16 @@
-# Code Threads
+# Threads
 
-Review source files and Git changes with the session's main agent. Select lines, save private drafts, send a bounded selection together, and receive replies inline.
+Review source files, Git changes, images and PDFs with the session's main agent. Select lines or regions, save private drafts, send a bounded selection together, and receive replies inline.
 
 ## セットアップ
 
 Pi Roam 1.11.0 用のローカルプラグインです。このリポジトリでは Home Manager が共有プラグインとしてインストールします。切り替え時の注意は `home-manager/pi-roam/README.md` を参照してください。
 
-`pi.vcs` は必須です。Git 差分には `pi.git` と作業マシンの Git も必要です。Code Threads は `pi.vcs` が提供する `VcsBackends` レジストリ経由で標準の Git 実装を利用します。`pi.vcs` は有効のままにしてください。`pi.git` がなくても、通常ファイルのコメントや保存済みの下書き一覧は利用できます。
+`pi.vcs` は必須です。Git 差分には `pi.git` と作業マシンの Git も必要です。Threads は `pi.vcs` が提供する `VcsBackends` レジストリ経由で標準の Git 実装を利用します。`pi.vcs` は有効のままにしてください。`pi.git` がなくても、通常ファイルのコメントや保存済みの下書き一覧は利用できます。
 
-「Threads」が Code Threads の画面です。標準の「Changes」とはコメントの保存先が別です。内蔵 Git 版からの更新にデータ移行は不要です。
+旧 `local.code-threads` と新 `local.threads` は同時に有効にしないでください。コメント・画像・チャット履歴・ツール権限は従来の識別子を引き継ぎます。レビュー操作は `local__threads__tools`、権限設定の make / config / switch は従来の `local__code_threads__tools` です。古いサイドパネルのリンクは ＋ → Threads から開き直してください。
+
+標準の「Changes」とはコメントの保存先が別です。内蔵 Git 版からの更新にデータ移行は不要です。
 
 ## 操作
 
@@ -25,12 +27,12 @@ Pi Roam 1.11.0 用のローカルプラグインです。このリポジトリ�
 
 - 選択した最大16件を1入力として送ります。入力は場所・ID・本文・全体指示・JSON エスケープ込みで12,000 UTF-16コード単位まで。トークン数ではありません。本文を勝手に切らず、超過時は送信を拒否します。
 - 新規の引用は最大480文字、収まらなければ省略します。返信は親IDと新しい依頼だけで、引用や会話履歴を送り直しません。ファイル全文や差分全文を自動でモデルに渡しません。
-- エージェント用 `local__code_threads__tools` の `comments({})` は未解決のスレッド概要を新しい順に8件、`comments({thread})` は指定スレッドのメッセージを4件ずつ返します。`offset` で次ページ、`bodyOffset` で長文の続きを取得。下書きは返りません。`reply({comment, body})` でインライン返信、`resolve` で解決、`comment` で Git リポジトリのファイルに投稿できます。
-- メインエージェントを共有するため、既存の履歴、モデル自身が読み込むファイルやツール結果、返信生成分のトークンは別です。インライン返信には Code Threads tools の reply が有効で、モデルが実際に呼び出す必要があります。
+- エージェント用 `local__threads__tools` の `comments({})` は未解決のスレッド概要を新しい順に8件、`comments({thread})` は指定スレッドのメッセージを4件ずつ返します。`offset` で次ページ、`bodyOffset` で長文の続きを取得。下書きは返りません。`reply({comment, body})` でインライン返信、`resolve` で解決、`comment` で Git リポジトリのファイルに投稿できます。
+- メインエージェントを共有するため、既存の履歴、モデル自身が読み込むファイルやツール結果、返信生成分のトークンは別です。インライン返信には Threads tools の reply が有効で、モデルが実際に呼び出す必要があります。
 
 ## 制限と開発
 
-- 標準の Files から開く場合、FileViewer API はマシンIDを渡さないため、セッションの作業マシン上のファイルを対象とします。保存時に同じパスの内容を照合します。複数マシンの同一パス運用は非対応。ファイル変更後は再度開いてください。位置が不明なコメントは Outdated として表示します。Code Threads を提供するセッション領域の外では読み取り専用です。
+- 標準の Files から開く場合、FileViewer API はマシンIDを渡さないため、セッションの作業マシン上のファイルを対象とします。保存時に同じパスの内容を照合します。複数マシンの同一パス運用は非対応。ファイル変更後は再度開いてください。位置が不明なコメントは Outdated として表示します。Threads を提供するセッション領域の外では読み取り専用です。
 - 本機でのテストは `npm test`、型検査は `npm run typecheck`。別環境では先に開発依存をインストールしてください。`pi-roam plugin check .` のハイフンからアンダースコアへの変換警告はツール名の表記についてです。
 - `npm test` には Git が必要です。`tests/vcs-integration.test.mjs` は使い捨てのテストサーバーとリポジトリで標準バックエンド・差分・下書き保存・Git なしでの再起動を検証します。稼働中の Pi は使いません。
 - リポジトリの取得結果には `@earendil-works/pi-roam/v1/vcs` のスキーマを使います。永続化される `Anchor` のパスとリビジョンの制約は v1 のまま保ち、変更時は移行を検討してください。
@@ -44,7 +46,7 @@ Pi Roam 1.11.0 用のローカルプラグインです。このリポジトリ�
 - Add to review / Send は行コメントと共通です。番号を押すとそのページのスレッドに移動します。一括送信画面と All threads で保存された画像を確認できます。Threads → Files で All threads のファイル名を押すと、同じマシンのファイルなら対象ページの領域に移動します。
 - 位置はページ内の相対座標です。保存前にサーバーが作業マシンのファイルを読み SHA-256 を照合します（ブラウザーへの再ダウンロードは不要。別マシンの場合はサーバーまでの転送が発生します）。開き直して内容が異なるスレッドは Outdated として表示します。
 - **選択範囲の画像は下書き保存時にサーバーに保存し、送信後はセッションの参加者と Agent が参照できます**。画像は白背景の JPEG（長辺最大1600px、Base64 で最大800,000文字）です。元ファイルが変わっても送信・返信には保存済みの切り抜きを使います。元スレッドの削除で切り抜きも削除しますが、送信済みの会話履歴は消えません。
-- Agent は `local__code_threads__tools__region({thread})` で送信済みの切り抜きを参照します。画像入力対応のモデルと Code Threads tools の region / reply を有効にしてください。ファイル全体や選択外のページを自動送信するツールではありません。
+- Agent は `local__threads__tools__region({thread})` で送信済みの切り抜きを参照します。画像入力対応のモデルと Threads tools の region / reply を有効にしてください。ファイル全体や選択外のページを自動送信するツールではありません。
 
 送信中の画像取得と返信は、配送と下書きの公開処理が終わるまで待ちます。配送が失敗した場合は下書きのままです。配送後にブラウザーが切断されても公開処理を続け、一時的な書き込み失敗には公開処理だけを再試行します。配送と公開は別トランザクションのため、サーバー停止・永続的な保存障害では送信済みでも未公開のまま残る場合があります。
 

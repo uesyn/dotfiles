@@ -113,7 +113,7 @@ test("region replies reference the opening crop; no image bytes in the prompt", 
 	reply.anchor.region = region;
 	reply.anchor.path = "diagram.pdf";
 	const text = inputFor([reply], "");
-	assert.match(text, /local__code_threads__tools__region/);
+	assert.match(text, /local__threads__tools__region/);
 	const {
 		items: [item],
 	} = JSON.parse(text.slice(text.lastIndexOf("\n")));

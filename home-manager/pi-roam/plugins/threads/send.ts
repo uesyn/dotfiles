@@ -165,6 +165,7 @@ export async function sendDrafts(
 						text,
 						author: { kind: "person", person: principal.person, name: principal.name },
 						entry: { kind: ReviewComments.kind, data },
+						// Preserve deduplication for sends accepted before the rename.
 						requestId: `local.code-threads:${requestId ?? reviewKey(drafts, note)}`,
 						whenBusy: "followUp",
 					},

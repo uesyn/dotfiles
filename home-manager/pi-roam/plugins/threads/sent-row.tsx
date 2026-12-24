@@ -18,7 +18,7 @@ export function ReviewCommentsBody({ entry }: EntryRendererProps<ReviewCommentsD
 	const { comments } = entry.data;
 	return (
 		<div className={styles.sent} data-vcs-sent={comments.length}>
-			<details><summary>Code Threads · {t("sentComments", comments.length)}</summary><p>{entry.data.note}</p>
+			<details><summary>Threads · {t("sentComments", comments.length)}</summary><p>{entry.data.note}</p>
 			<ul className={styles.sentList}>
 				{comments.map((comment) => (
 					<li className={styles.sentItem} key={comment.comment}>

@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "local.code-threads",
+	"name": "local.threads",
 	"version": "0.1.0",
-	"title": "Code Threads",
-	"description": "Inline agent conversations on files and changes. Uses pi.vcs for backends and pi.git for Git diffs.",
+	"title": "Threads",
+	"description": "Contextual conversations with agents on source files, Git diffs, images and PDF documents.",
 	"icon": "call_split",
 	"requires": ["pi.environments", "pi.harness", "pi.sign-in", "pi.files", "pi.vcs"]
 }

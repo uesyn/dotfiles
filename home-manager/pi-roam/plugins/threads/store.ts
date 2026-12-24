@@ -30,10 +30,10 @@ import {
 import { Anchor, AnchorV1, Comment, CommentId, CommentState, Snapshot } from "./contract.ts";
 import type { Deliveries } from "./send.ts";
 import { messages } from "./messages.ts";
-import { vcsPlugin } from "./plugin.ts";
+import { persisted } from "./legacy.ts";
 
 /** Every session's comments; their named query and every write. */
-export const CommentsStore = vcsPlugin.local("store", {
+export const CommentsStore = persisted.local("store", {
 	version: 1,
 	params: {},
 	members: {
@@ -76,7 +76,7 @@ export const CommentsStore = vcsPlugin.local("store", {
 });
 
 /** One row per comment. Index `by_time`: a session's comments in the order they were written. */
-const CommentsV1 = vcsPlugin.table("comments", {
+const CommentsV1 = persisted.table("comments", {
 	version: 1,
 	columns: {
 		session: SessionId,
@@ -100,7 +100,7 @@ const Comments = evolveTable(CommentsV1, (table) =>
 );
 
 // Only the opening comment owns a crop. It follows the draft's lifetime, not a file path.
-const Crops = vcsPlugin.table("crops", {
+const Crops = persisted.table("crops", {
 	version: 1,
 	columns: { session: SessionId, comment: str<CommentId>(), data: str() },
 	key: ["session", "comment"],

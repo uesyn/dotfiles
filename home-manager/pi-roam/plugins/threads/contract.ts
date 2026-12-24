@@ -1,4 +1,4 @@
-// Code Threads owns the review contract. Repository queries use the standard VCS wire schemas.
+// Threads owns the review contract. Repository queries use the standard VCS wire schemas.
 
 import {
 	agentKind,
@@ -22,6 +22,7 @@ import {
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { LocationInput, toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { ChangedFiles, FilePatch, RepoPath, StackRead, VcsRange } from "@earendil-works/pi-roam/v1/vcs";
+import { persisted } from "./legacy.ts";
 import { vcsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations.
@@ -50,7 +51,7 @@ export {
 export const CommentId = str<CommentId>({ min: 1, max: 64, pattern: "^[0-9a-f-]+$" });
 
 /** A comment's id (see `CommentId`). */
-export type CommentId = Brand<string, "local.code-threads.comment">;
+export type CommentId = Brand<string, "local.threads.comment">;
 
 /** The side of a diff a comment is on: the old text (removed lines and context) or the new one (added and context). */
 export const Side = oneOf("old", "new");
@@ -254,16 +255,17 @@ export type ReviewCommentsData = {
 };
 
 /** A person's review comments in a session's transcript (see `ReviewCommentsData`). */
-export const ReviewComments = vcsPlugin.entry<ReviewCommentsData>("comments");
+export const ReviewComments = persisted.entry<ReviewCommentsData>("comments");
 
 /** The review tools' switches, in the order Settings shows them: each the last part of its tool's name. */
 export const REVIEW_SWITCHES = ["comments", "comment", "reply", "resolve", "region"] as const;
 
 /**
- * The review tools (`local.code-threads.tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * The persisted review permissions: one switch per tool, seeded in Pi with every tool on; Use gives the agents those
  * switched on (`toolSwitches`).
  */
-export const ReviewToolsKind = vcsPlugin.thing("tools", toolSwitches(REVIEW_SWITCHES, "Code Threads tools"));
+export const ReviewToolsKind = persisted.thing("tools", toolSwitches(REVIEW_SWITCHES, "Threads tools"));
 
-/** The review tools' namespace: the review tools kind's; their installed names are `<namespace>__<verb>`. */
-export const REVIEW_TOOLS = agentKind(ReviewToolsKind.name);
+/** The review API has a new namespace but still checks the original tool switches. */
+export const REVIEW_TOOL_ID = vcsPlugin.id("tools");
+export const REVIEW_TOOLS = agentKind(REVIEW_TOOL_ID);

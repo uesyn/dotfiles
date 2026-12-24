@@ -1,5 +1,5 @@
 {
-	"name": "pi-code-threads",
+	"name": "pi-threads",
 	"private": true,
 	"scripts": {
 		"prepare": "node prepare-pdf.mjs",

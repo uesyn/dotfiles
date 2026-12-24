@@ -23,6 +23,7 @@ let
       ./drag.ts
       ./file-section.tsx
       ./file-tree.tsx
+      ./legacy.ts
       ./load.ts
       ./media.tsx
       ./messages.ts
@@ -48,7 +49,7 @@ let
     ];
   };
 in
-runCommand "code-threads" { } ''
+runCommand "threads" { } ''
   mkdir -p "$out/node_modules/pdfjs-dist"
   cp -r ${plugin}/. "$out/"
   tar -xzf ${pdfjs} -C "$out/node_modules/pdfjs-dist" --strip-components=1 \

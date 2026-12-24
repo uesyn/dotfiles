@@ -1,4 +1,4 @@
-// The Changes pane's piece of the address (`~side/local.code-threads.changes/<conversation>`): the conversation whose repository it
+// The Changes pane's piece of the address (`~side/local.threads.changes/<conversation>`): the conversation whose repository it
 // shows; none is the view's own conversation.
 
 import { checkValue } from "@earendil-works/pi-roam/v1";

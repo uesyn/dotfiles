@@ -16,7 +16,7 @@ import { ReviewCommentsBody } from "./sent-row.tsx";
 
 export default defineFacet((_host, self) => {
 	fileViewer(self, {
-		viewer: "local.code-threads.source",
+		viewer: "local.threads.source",
 		title: messages.message("viewer"),
 		extensions:
 			"ts tsx js jsx mts cjs mjs py go rs java kt swift cs rb scala c cc cpp h hpp php lua sh bash zsh fish sql css scss vue svelte graphql proto tf toml json jsonc yaml yml xml txt nix zig ex exs dart ini conf env mod sum md mdx".split(

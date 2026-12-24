@@ -97,16 +97,17 @@ Run the source tests with Node 24 or newer: `npm test` in
 check additionally require the Pi Roam SDK (`npm install --ignore-scripts` in
 that directory).
 
-## Code Threads plugin
+## Threads plugin
 
-`plugins/code-threads/` provides `local.code-threads` in the shared plugin root
+`plugins/threads/` provides `local.threads` in the shared plugin root
 when Pi Roam is enabled. See its README for usage, dependencies, data handling
 and limitations. Stop Pi Roam before switching. If a Pi already has a source
-or Pi-specific copy of `local.code-threads`, back up its data and remove that
-source or copy before switching; the Pi-specific copy takes precedence. Verify
-the loaded copy and existing threads afterwards. Migration and the Nix-built
-shared plugin have not yet been verified end-to-end. Disabling Pi Roam removes
-the shared link, not saved thread data.
+or Pi-specific copy of `local.code-threads` or `local.threads`, back up its
+data and remove that source or copy before switching. Never load both names:
+Threads reuses the old tables, transcript entry kind and tool switches. The
+Home Manager switch replaces the old shared link. Verify the loaded copy and
+existing threads afterwards. Disabling Pi Roam removes the shared link, not
+saved thread data.
 
 ## Worktree sessions
 
