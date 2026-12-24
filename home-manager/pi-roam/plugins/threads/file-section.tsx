@@ -31,10 +31,11 @@ import {
 	QUOTE_LINES_MAX,
 	type VcsRange,
 } from "./contract.ts";
+import { expand, matchesPatch, withContext, type Direction, type Expansion } from "./diff-context.ts";
 import { DiffLines, type Layout, type Selection } from "./diff-lines.tsx";
 import { type Loaded, type LoadSlots, useLoad } from "./load.ts";
 import { messages } from "./messages.ts";
-import { type DiffRow, type ParsedPatch, parsePatch } from "./patch.ts";
+import { type DiffRow, type Gap, type ParsedPatch, parsePatch } from "./patch.ts";
 import styles from "./vcs.module.css";
 
 /** Where a section's file is: the location asked from, the repository's root and machine, the range shown. */
@@ -94,7 +95,7 @@ export const FileSection = memo(function FileSection({
 				() => review.patch({ at, range, path, ...(previous === undefined ? {} : { previous }), full: whole }, ctx),
 				ctx.abortSignal,
 			);
-			return { ...patch, range };
+			return { ...patch, range, whole };
 		},
 		open && !stale,
 	);
@@ -183,6 +184,7 @@ export const FileSection = memo(function FileSection({
 					<FileBody
 						file={file}
 						preview={parsed}
+						canExpand={canShowContext}
 						patch={patch}
 						place={place}
 						review={review}
@@ -203,6 +205,7 @@ export function sectionId(path: string): string {
 /** A file's diff, its threads and the comment being written, once its patch came. */
 function FileBody({
 	file,
+	canExpand,
 	preview,
 	patch,
 	place,
@@ -211,8 +214,9 @@ function FileBody({
 	layout,
 }: {
 	readonly file: ChangedFile;
+	readonly canExpand: boolean;
 	readonly preview: ParsedPatch | undefined;
-	readonly patch: Loaded<FilePatch & { readonly range: VcsRange }>;
+	readonly patch: Loaded<FilePatch & { readonly range: VcsRange; readonly whole: boolean }>;
 	readonly place: SectionPlace;
 	readonly review: Review;
 	readonly threads: readonly Thread[];
@@ -224,10 +228,60 @@ function FileBody({
 	const [large, setLarge] = useState<"held" | "shown">("held");
 	const text = patch.kind === "ready" ? patch.value.text : undefined;
 	const held = text !== undefined && text.length > LARGE_PATCH && large === "held";
-	const parsed = useMemo(
+	const base = useMemo(
 		() => preview ?? (text === undefined || held ? undefined : parsePatch(text)),
 		[preview, text, held],
 	);
+	const body = useRef<HTMLDivElement>(null);
+	const compact =
+		patch.kind === "ready" && !patch.value.whole && !patch.value.cut && canExpand && base?.rows.length
+			? patch.value
+			: undefined;
+	const [request, setRequest] = useState<{ key: FilePatch; expanded: Expansion }>();
+	const current = request?.key === compact ? request : undefined;
+	const context = useLoad(current?.key, async (_, ctx) => {
+		const { at, range, slots } = place;
+		const { path, previous } = file;
+		const full = await slots.run(
+			() => review.patch({ at, range, path, ...(previous === undefined ? {} : { previous }), full: true }, ctx),
+			ctx.abortSignal,
+		);
+		if (full.cut) return "contextCut" as const;
+		const parsed = parsePatch(full.text);
+		return base && matchesPatch(base, parsed) ? parsed : ("contextChanged" as const);
+	});
+	const result = context.kind === "ready" && !context.stale ? context.value : undefined;
+	const problem = context.kind === "failed" ? context.error : typeof result === "string" ? t(result) : undefined;
+	const busy = !!current && !problem && !result;
+	const parsed = useMemo(() => {
+		if (!compact || !base) return base;
+		return withContext(base, typeof result === "object" ? result : undefined, current?.expanded);
+	}, [base, compact, result, current]);
+	// Measure relative to the scroll content so scrolling while the request runs is preserved.
+	const anchor = useRef<{ key: FilePatch; selector: string; offset: number }>(undefined);
+	const onExpand = useCallback(
+		(gap: Gap, direction: Direction) => {
+			if (!compact || stale || busy || problem) return;
+			const port = body.current?.closest("[data-vcs-diffs]");
+			if ((direction === "up" || gap.position === "start") && port) {
+				const selector = `[data-vcs-line="new:${gap.newStart}"]`;
+				const target = body.current?.querySelector(selector);
+				if (target)
+					anchor.current = { key: compact, selector, offset: target.getBoundingClientRect().top + port.scrollTop };
+			}
+			setRequest({ key: compact, expanded: expand(current?.expanded ?? new Map(), gap, direction) });
+		},
+		[compact, current, busy, problem, stale],
+	);
+	useLayoutEffect(() => {
+		const saved = anchor.current;
+		if (!saved || busy) return;
+		anchor.current = undefined;
+		const port = body.current?.closest("[data-vcs-diffs]");
+		const target = body.current?.querySelector(saved.selector);
+		if (port && target && saved.key === compact && !problem)
+			port.scrollTop += target.getBoundingClientRect().top + port.scrollTop - saved.offset;
+	}, [compact, busy, problem, parsed]);
 	const placed = useMemo(
 		() => (parsed === undefined ? undefined : placeThreads(parsed.rows, threads)),
 		[parsed, threads],
@@ -246,7 +300,6 @@ function FileBody({
 	// A stale-only change must not redraw every block of code. Check the last committed
 	// state when a line is pressed instead of changing the handler passed to DiffLines.
 	const blocked = useRef(stale);
-	const body = useRef<HTMLDivElement>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a layout switch replaces the gutter buttons.
 	useLayoutEffect(() => {
 		blocked.current = stale;
@@ -344,6 +397,9 @@ function FileBody({
 					language={codeLanguage(file.path)}
 					layout={layout}
 					onSelect={onSelect}
+					onExpand={onExpand}
+					expandDisabled={stale || busy || !!problem}
+					expandStatus={problem ?? (busy ? t("loading") : undefined)}
 					parsed={parsed}
 					selection={selectionRow === undefined ? undefined : draft}
 					under={under}

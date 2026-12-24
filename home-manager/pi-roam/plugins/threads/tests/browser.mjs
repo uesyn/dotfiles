@@ -1,7 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
@@ -223,3 +224,66 @@ test(
 		assert.deepEqual(h.errors, []);
 	},
 );
+
+test("Expand context in both layouts without losing a draft", { skip: BROWSER_SKIP, timeout: 60000 }, async (t) => {
+	const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
+	t.after(() => ui.close(context));
+	const { browser: b, server } = ui;
+	const folder = join(server.home, "repo");
+	await mkdir(folder);
+	const git = (...args) => execFileSync("git", args, { cwd: folder });
+	git("init", "-q", "-b", "topic");
+	const lines = Array.from({ length: 160 }, (_, i) => `line ${i + 1}\n`);
+	const file = join(folder, "demo.txt");
+	await writeFile(file, lines.join(""));
+	git("add", "demo.txt");
+	git("-c", "commit.gpgSign=false", "commit", "-qm", "base");
+	lines[39] = lines[119] = "changed\n";
+	await writeFile(file, lines.join(""));
+	const { pi, machine } = await server.host.root(
+		async (ctx) => ({
+			machine: (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
+			pi: await (await ctx.get(Things, {})).pi({}, ctx),
+		}),
+		context,
+	);
+	const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
+	t.after(() => h.close(context));
+	await ui.open(`/w/${pi}/${h.session}/-/~side/local.threads.changes`);
+	await b.wait(`document.body.innerText.includes('Changes')`);
+	await b.evaluate(
+		`[...document.querySelectorAll('*')].find(e=>!e.childElementCount && e.textContent==='Changes').click()`,
+	);
+	const line = (n) => `[data-vcs-line="new:${n}"]`;
+	const shown = (selector) => `!!document.querySelector('${selector}')`;
+	await b.wait(shown(line(37)));
+	assert.equal(await b.evaluate(shown(line(36))), false);
+	await b.click('[data-vcs-expand="up"]');
+	await b.wait(shown(line(17)));
+	assert.equal(await b.evaluate(shown(line(16))), false);
+	await b.click(line(36));
+	await b.type("[data-vcs-comment-text]", "context draft");
+	await b.click('[data-vcs-layout="split"]');
+	await b.wait(shown('[data-vcs-diff="split"]'));
+	await b.click('[data-vcs-expand="down"]');
+	await b.wait(shown(line(63)));
+	assert.equal(await b.evaluate(shown(line(64))), false);
+	assert.equal(await b.evaluate(`document.querySelector('[data-vcs-comment-text]').value`), "context draft");
+	await b.click("[data-vcs-cancel]");
+	await b.click('[data-vcs-expand="up"]');
+	await b.wait(shown(line(97)));
+	assert.equal(await b.evaluate(shown(line(96))), false);
+	await b.click('[aria-label="Show all 33 hidden lines"]');
+	await b.wait(shown(line(96)));
+	await b.click('[data-vcs-whole="off"]');
+	await b.wait(shown(line(1)));
+	assert.equal(await b.evaluate(shown("[data-vcs-expand]")), false);
+	await b.click('[data-vcs-whole="on"]');
+	await b.wait(shown('[data-vcs-expand="up"]'));
+	lines[39] = "edited while reviewing\n";
+	await writeFile(file, lines.join(""));
+	await b.click('[data-vcs-expand="up"]');
+	await b.wait(`document.body.innerText.includes('Diff changed')`);
+	assert.equal(await b.evaluate(shown(line(36))), false);
+	assert.equal(await b.evaluate(shown(line(40))), true);
+});

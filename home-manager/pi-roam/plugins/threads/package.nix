@@ -19,6 +19,7 @@ let
       ./contract.server.ts
       ./contract.ts
       ./contract.web.ts
+      ./diff-context.ts
       ./diff-lines.tsx
       ./drag.ts
       ./file-section.tsx

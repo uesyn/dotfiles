@@ -7,10 +7,18 @@
 /** How a line changed: kept (on both sides), added (new side only) or removed (old side only). */
 export type Change = "same" | "add" | "remove";
 
+export type Gap = {
+	readonly newStart: number;
+	readonly id: number;
+	readonly position: "start" | "middle" | "end";
+	readonly remaining: number | undefined;
+};
+
 /** A row of a parsed patch: a hunk's head, or a line of code. */
 export type DiffRow =
 	| {
 			readonly kind: "hunk";
+			readonly gap?: Gap | undefined;
 			/** Where the hunk starts on each side (1-based), and the text after its `@@` (a function's name). */
 			readonly oldStart: number;
 			readonly newStart: number;

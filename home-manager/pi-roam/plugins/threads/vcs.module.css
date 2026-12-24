@@ -936,6 +936,33 @@ button.number:hover {
 	user-select: none;
 }
 
+.gap {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.expandContext {
+	min-inline-size: 2em;
+	padding: 0 0.5em;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.expandContext:enabled:hover,
+.expandContext:focus-visible {
+	background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.expandContext:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
 .hunkSection {
 	color: var(--semantic-color-text-secondary);
 }

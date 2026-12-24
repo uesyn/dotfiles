@@ -14,10 +14,11 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
+import { STEP, type Direction } from "./diff-context.ts";
 import { useLineDrag } from "./drag.ts";
 import { QUOTE_LINES_MAX, type Side } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { DiffRow, ParsedPatch } from "./patch.ts";
+import type { DiffRow, Gap, ParsedPatch } from "./patch.ts";
 import styles from "./vcs.module.css";
 import { type Marks, wordChanges } from "./word-diff.ts";
 
@@ -30,6 +31,9 @@ export type Selection = { readonly side: Side; readonly from: number; readonly t
 /** What `DiffLines` draws (see the file's head). */
 export type DiffLinesProps = {
 	readonly mark?: number;
+	readonly onExpand?: (gap: Gap, direction: Direction) => void;
+	readonly expandDisabled?: boolean;
+	readonly expandStatus?: string | undefined;
 	readonly parsed: ParsedPatch;
 	readonly language: string | undefined;
 	readonly layout: Layout;
@@ -120,7 +124,7 @@ function UnifiedRow({
 	readonly tokensOf: TokensOf;
 }) {
 	const row = props.parsed.rows[index]!;
-	if (row.kind === "hunk") return <HunkRow row={row} />;
+	if (row.kind === "hunk") return <HunkRow row={row} props={props} />;
 	const side: Side = row.change === "remove" ? "old" : "new";
 	return (
 		<>
@@ -158,7 +162,7 @@ function SplitLine({
 	const { rows } = props.parsed;
 	if (split.kind === "hunk") {
 		const row = rows[split.row]!;
-		return row.kind === "hunk" ? <HunkRow row={row} /> : null;
+		return row.kind === "hunk" ? <HunkRow row={row} props={props} /> : null;
 	}
 	const half = (index: number | undefined, side: Side) => {
 		const row = index === undefined ? undefined : rows[index];
@@ -201,10 +205,40 @@ function SplitLine({
 const SIGNS = { same: " ", add: "+", remove: "-" } as const;
 
 /** A hunk's head: where it starts on each side, and its section (a function's name, as the diff found it). */
-function HunkRow({ row }: { readonly row: Extract<DiffRow, { kind: "hunk" }> }) {
+function HunkRow({ row, props }: { readonly row: Extract<DiffRow, { kind: "hunk" }>; readonly props: DiffLinesProps }) {
+	const { t } = useMessages(messages);
+	const { gap } = row;
+	const count = gap?.remaining;
+	function button(direction: Direction, label: string, icon: string) {
+		return (
+			<button
+				type="button"
+				className={styles.expandContext}
+				data-vcs-expand={direction}
+				aria-label={label}
+				title={label}
+				disabled={props.expandDisabled}
+				onClick={() => gap && props.onExpand?.(gap, direction)}
+			>
+				{icon}
+			</button>
+		);
+	}
 	return (
 		<div className={styles.hunk} data-vcs-hunk="">
-			<span className={styles.hunkHead}>{`@@ -${row.oldStart} +${row.newStart} @@`}</span>
+			{gap && (
+				<span className={styles.gap}>
+					{gap.position !== "start" &&
+						(count === undefined || count > STEP) &&
+						button("down", t("expandDown", STEP), "↓")}
+					{count !== undefined &&
+						(gap.position === "middle" || count <= STEP) &&
+						button("all", t("expandAll", count), `↕ ${count}`)}
+					{gap.position !== "end" && count !== undefined && count > STEP && button("up", t("expandUp", STEP), "↑")}
+					{props.expandStatus && <span role="status">{props.expandStatus}</span>}
+				</span>
+			)}
+			{gap?.position !== "end" && <span className={styles.hunkHead}>{`@@ -${row.oldStart} +${row.newStart} @@`}</span>}
 			{row.section === "" ? null : <span className={styles.hunkSection}>{row.section}</span>}
 		</div>
 	);

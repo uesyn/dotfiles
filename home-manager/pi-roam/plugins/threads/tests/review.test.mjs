@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inputFor, history, selectedDrafts, clip, MAX_INPUT } from "../budget.ts";
 import { placeThreads } from "../anchors.ts";
+import { expand, matchesPatch, withContext } from "../diff-context.ts";
 import { parsePatch } from "../patch.ts";
 function row(comment, body = "hello", parent = "", state = "draft") {
 	return {
@@ -121,4 +122,78 @@ test("region replies reference the opening crop; no image bytes in the prompt", 
 	assert.deepEqual(item.region, region);
 	assert.equal(item.lines, undefined);
 	assert.equal(item.quote, undefined);
+});
+
+function contextFixture() {
+	// An insertion, then a deletion: each side has a different number in the middle gap.
+	const lines = (first, last) => Array.from({ length: last - first + 1 }, (_, i) => ` ${i + first}\n`).join("");
+	const first = lines(31, 33) + "+inserted\n" + lines(34, 36);
+	const second = lines(102, 104) + "-105\n" + lines(106, 108);
+	const base = parsePatch(`@@ -31,6 +31,7 @@ first\n${first}@@ -102,7 +103,6 @@ second\n${second}`);
+	const text = `@@ -1,140 +1,140 @@\n${lines(1, 30)}${first}${lines(37, 101)}${second}${lines(109, 140)}`;
+	return { base, text, full: parsePatch(text) };
+}
+
+const gaps = (patch) => patch.rows.filter((r) => r.gap).map((r) => r.gap);
+test("independent expansions keep both line numbers, colors and anchors when hunks join", () => {
+	const { base, full } = contextFixture();
+	assert.ok(matchesPatch(base, full));
+	let visible = withContext(base);
+	let expanded = new Map();
+	function reveal(position, direction) {
+		expanded = expand(
+			expanded,
+			gaps(visible).find((g) => g.position === position),
+			direction,
+		);
+		visible = withContext(base, full, expanded);
+	}
+	const sizes = () => gaps(visible).map((g) => g.remaining);
+	assert.deepEqual(sizes(), [30, 65, undefined]);
+	reveal("middle", "up");
+	assert.deepEqual(sizes(), [30, 45, 32]);
+	assert.ok(visible.rows.some((r) => r.old === 82 && r.new === 83 && r.text === "82"));
+	reveal("middle", "down");
+	assert.deepEqual(sizes(), [30, 25, 32]);
+	assert.ok(visible.rows.some((r) => r.old === 56 && r.new === 57 && r.text === "56"));
+	assert.ok(!visible.rows.some((r) => r.old === 57));
+	reveal("start", "up");
+	reveal("end", "down");
+	assert.deepEqual(sizes(), [10, 25, 12]);
+	assert.equal(visible.old[0], "11");
+	assert.equal(visible.new.at(-1), "128");
+	for (const r of visible.rows) {
+		if (r.old) assert.equal(visible.old[r.oldIndex], r.text);
+		if (r.new) assert.equal(visible.new[r.newIndex], r.text);
+	}
+	reveal("middle", "all");
+	assert.equal(visible.rows.filter((r) => r.kind === "hunk").length, 2); // first and tail
+	const thread = { start: { anchor: { side: "new", endLine: 83, quote: ["81", "82"] } } };
+	const placed = placeThreads(visible.rows, [thread]);
+	assert.deepEqual(placed.at.get(visible.rows.findIndex((r) => r.new === 83)), [thread]);
+	reveal("start", "all");
+	reveal("end", "all");
+	assert.deepEqual(sizes(), []);
+	assert.deepEqual(visible.old, full.old);
+	assert.deepEqual(visible.new, full.new);
+	assert.deepEqual(visible.rows.slice(1), full.rows.slice(1));
+});
+
+test("reject changed working copies, missing context and new changes inside gaps", () => {
+	const { base, text } = contextFixture();
+	for (const changed of [
+		text.replace("+inserted", "+different"),
+		text.replace(" 60\n", "-60\n+different\n"),
+		text.replace(" 140\n", "-140\n"),
+		text.slice(0, text.indexOf("-105")),
+		text.replace("-1,140", "-2,140"),
+	])
+		assert.equal(matchesPatch(base, parsePatch(changed)), false);
+});
+
+test("the provisional end control disappears when the last hunk reaches EOF", () => {
+	const patch = parsePatch("@@ -1 +1 @@\n-a\n+b\n");
+	assert.ok(matchesPatch(patch, patch));
+	assert.equal(gaps(withContext(patch)).length, 1);
+	assert.deepEqual(gaps(withContext(patch, patch)), []);
 });
