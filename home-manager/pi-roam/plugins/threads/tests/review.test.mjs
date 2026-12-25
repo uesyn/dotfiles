@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inputFor, history, selectedDrafts, clip, MAX_INPUT } from "../budget.ts";
-import { placeThreads } from "../anchors.ts";
+import { placeThreads, threadedPaths, threadTree } from "../anchors.ts";
 import { expand, matchesPatch, withContext } from "../diff-context.ts";
 import { parsePatch } from "../patch.ts";
 function row(comment, body = "hello", parent = "", state = "draft") {
@@ -196,4 +196,48 @@ test("the provisional end control disappears when the last hunk reaches EOF", ()
 	assert.ok(matchesPatch(patch, patch));
 	assert.equal(gaps(withContext(patch)).length, 1);
 	assert.deepEqual(gaps(withContext(patch, patch)), []);
+});
+
+test("thread filter keeps only ancestors on this machine and inside the working folder", () => {
+	const draft = row("draft");
+	draft.anchor.root = "/work/src/deep";
+	const resolved = row("resolved", "done", "", "resolved");
+	resolved.anchor.path = "src/deep/other.ts";
+	const other = row("other");
+	other.anchor.machine = "other";
+	const sibling = row("sibling");
+	sibling.anchor.root = "/work-copy";
+	const reply = row("reply", "hi", "draft");
+	const second = row("second");
+	second.anchor.path = "src/deep/example.ts";
+	const paths = threadedPaths([draft, resolved, other, sibling, reply, second], "local", "/work", false);
+	assert.deepEqual(
+		paths,
+		new Map([
+			["/work/src/deep/example.ts", 2],
+			["/work/src/deep/other.ts", 1],
+		]),
+	);
+	const tree = threadTree("/work", paths, new Set(paths.keys()));
+	assert.deepEqual(tree.folders, ["/work/src", "/work/src/deep"]);
+	assert.equal(tree.items[0].count, 3);
+	assert.equal(tree.items[0].children[0].count, 3);
+	assert.deepEqual(threadTree("/work", paths, new Set()), { items: [], folders: [] });
+});
+
+test("thread tree skips missing files and respects hidden folders and project dotfiles", () => {
+	const files = [".github/ci.yml", ".cache/state", "gone/a.txt", "README.md"].map((path) => {
+		const item = row(path);
+		item.anchor.path = path;
+		return item;
+	});
+	const paths = threadedPaths(files, "local", "/work", false);
+	assert.equal(paths.has("/work/.cache/state"), false);
+	assert.equal(threadedPaths(files, "local", "/work", true).size, 4);
+	const tree = threadTree("/work", paths, new Set(["/work/.github/ci.yml", "/work/README.md"]));
+	assert.deepEqual(tree.folders, ["/work/.github"]);
+	assert.deepEqual(
+		tree.items.map((node) => node.name),
+		[".github", "README.md"],
+	);
 });

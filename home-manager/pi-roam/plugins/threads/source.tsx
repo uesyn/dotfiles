@@ -2,7 +2,7 @@ import { idOf, lastName, parentPath, appendedPath, type SessionId, type FolderPa
 import { Machine, ThisDevice, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Slot } from "./file-section.tsx";
-import { Text } from "@earendil-works/elanor-react";
+import { Button, Text } from "@earendil-works/elanor-react";
 import { messages } from "./messages.ts";
 import {
 	useMessages,
@@ -89,7 +89,8 @@ function ReadOnly({ name, text }: Code) {
 		</pre>
 	);
 }
-export function FilesPane({ session, conversation }: Area) {
+type ChangesLink = { onChanges: () => void };
+export function FilesPane({ session, conversation, onChanges }: Area & ChangesLink) {
 	const { t } = useMessages(messages);
 	const location = useConversationLocation(session, conversation);
 	const devices = useThings(session, { kind: ThisDevice });
@@ -106,12 +107,13 @@ export function FilesPane({ session, conversation }: Area) {
 			session={session}
 			machine={machine}
 			folder={folder}
+			onChanges={onChanges}
 		/>
 	);
 }
 
 type FileScope = { session: SessionId; machine: MachineId };
-function BrowseFiles({ folder, ...scope }: FileScope & { folder?: string }) {
+function BrowseFiles({ folder, onChanges, ...scope }: FileScope & ChangesLink & { folder?: string }) {
 	const { t } = useMessages(messages);
 	const [picked, setPicked] = useState<{ path: string; version: number; focus?: RegionFocus }>();
 	const path = picked?.path;
@@ -168,7 +170,7 @@ function BrowseFiles({ folder, ...scope }: FileScope & { folder?: string }) {
 								{mediaExtensions.some((ext) => name.toLowerCase().endsWith(`.${ext}`)) ? (
 									<Media {...scope} path={path} focus={picked?.focus} />
 								) : (
-									<PickedSource {...scope} path={path} />
+									<PickedSource {...scope} path={path} onChanges={onChanges} />
 								)}
 							</RegionNavigation>
 						</EditorScope>
@@ -179,7 +181,7 @@ function BrowseFiles({ folder, ...scope }: FileScope & { folder?: string }) {
 	);
 }
 
-function PickedSource({ path, ...scope }: FileScope & { path: string }) {
+function PickedSource({ path, ...scope }: FileScope & ChangesLink & { path: string }) {
 	const { t } = useMessages(messages);
 	const files = useHeld(Files, { workspace: scope.session, machine: scope.machine }, [] as const);
 	const ready = files.kind === "ready" ? files.held.plain : undefined;
@@ -201,7 +203,7 @@ function MachineSource({ session, conversation, ...code }: Code & Area) {
 	return machine ? <Annotated key={machine} machine={machine} session={session} {...code} /> : <ReadOnly {...code} />;
 }
 const fields = ["comments"] as const;
-function Annotated({ session, machine, ...code }: Code & { session: SessionId; machine: MachineId }) {
+function Annotated({ session, machine, onChanges, ...code }: Code & FileScope & Partial<ChangesLink>) {
 	const { t } = useMessages(messages);
 	const { path, name, text, line } = code;
 	const hold = useHeld(Vcs, { session }, fields);
@@ -227,17 +229,19 @@ function Annotated({ session, machine, ...code }: Code & { session: SessionId; m
 		};
 	}, [text]);
 	const comments = hold.kind === "ready" ? hold.held.data.comments.rows : undefined;
-	const placed = useMemo(
-		() =>
-			placeThreads(
+	const { placed, before } = useMemo(() => {
+		const here = threadsOf(comments ?? []).filter(
+			({ start: { anchor: a } }) => !a.region && a.machine === machine && appendedPath(a.root, a.path) === path,
+		);
+		// Old-side line numbers refer to a different revision, never to this working file.
+		return {
+			placed: placeThreads(
 				parsed.rows,
-				threadsOf(comments ?? []).filter(
-					({ start: { anchor: a } }) =>
-						!a.region && a.machine === machine && a.side === "new" && appendedPath(a.root, a.path) === path,
-				),
+				here.filter(({ start }) => start.anchor.side === "new"),
 			),
-		[parsed, comments, machine, path],
-	);
+			before: here.filter(({ start }) => start.anchor.side === "old"),
+		};
+	}, [parsed, comments, machine, path]);
 	if (hold.kind !== "ready" || !comments)
 		return (
 			<>
@@ -256,6 +260,19 @@ function Annotated({ session, machine, ...code }: Code & { session: SessionId; m
 				<Text className={styles.hint}>{t("selectLines")}</Text>
 				<Batch comments={comments} review={review} />
 			</div>
+			{onChanges && before.length > 0 && (
+				<>
+					<div className={styles.bar}>
+						<Text className={styles.hint}>{t("oldThreads")}</Text>
+						<Button data-threads-open-changes="" density="compact" hierarchy="tertiary" onClick={onChanges}>
+							{t("changesTab")}
+						</Button>
+					</div>
+					{before.map((thread) => (
+						<ThreadCard key={thread.start.comment} thread={thread} apart="elsewhere" review={review} />
+					))}
+				</>
+			)}
 			{placed.outdated.map((thread) => (
 				<ThreadCard key={thread.start.comment} thread={thread} apart="outdated" review={review} />
 			))}

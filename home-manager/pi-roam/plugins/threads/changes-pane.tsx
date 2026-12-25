@@ -92,7 +92,7 @@ export function ThreadsPane({ session, conversation: own, route }: SidePartProps
 				<SegmentedControl.Item value="changes">{t("changesTab")}</SegmentedControl.Item>
 			</SegmentedControl.Root>
 			<div className={styles.changes} hidden={tab !== "files"}>
-				{(both || tab === "files") && <FilesPane session={session} conversation={conversation} />}
+				{(both || tab === "files") && <FilesPane session={session} conversation={conversation} onChanges={() => choose("changes")} />}
 			</div>
 			<div className={styles.changes} hidden={tab !== "changes"}>
 				{(both || tab === "changes") && <ConversationChanges conversation={conversation} session={session} />}

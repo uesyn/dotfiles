@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, symlink, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
@@ -307,12 +307,28 @@ test("Expand context in both layouts without losing a draft", { skip: BROWSER_SK
 	assert.equal(await b.evaluate(shown("[data-vcs-expand]")), false);
 	await b.click('[data-vcs-whole="on"]');
 	await b.wait(shown('[data-vcs-expand="up"]'));
+	// Old-side comments are visible in Files without placing them on current line numbers.
+	await b.click('[data-vcs-line="old:40"]');
+	await b.type("[data-vcs-comment-text]", "Old line thread");
+	await b.click("[data-vcs-comment-save]");
+	await b.wait(
+		`document.body.innerText.includes('Old line thread') && !document.querySelector('[data-vcs-comment-text]')`,
+	);
+	await b.evaluate(
+		`[...document.querySelectorAll('*')].find(e=>!e.childElementCount && e.textContent==='Files').click()`,
+	);
+	await b.click("[data-threads-filter]");
+	await b.click('[data-threads-tree] button[title$="/demo.txt"]');
+	await b.wait(`document.body.innerText.includes('Old line thread')`);
+	await b.click("[data-threads-open-changes]");
+	await b.wait(`document.querySelector('[data-vcs-expand="up"]').getClientRects().length > 0`);
 	lines[39] = "edited while reviewing\n";
 	await writeFile(file, lines.join(""));
 	await b.click('[data-vcs-expand="up"]');
 	await b.wait(`document.body.innerText.includes('Diff changed')`);
-	assert.equal(await b.evaluate(shown(line(36))), false);
-	assert.equal(await b.evaluate(shown(line(40))), true);
+	// Files stays mounted while hidden, so only inspect Changes' split diff.
+	assert.equal(await b.evaluate(shown(`[data-vcs-diff="split"] ${line(36)}`)), false);
+	assert.equal(await b.evaluate(shown(`[data-vcs-diff="split"] ${line(40)}`)), true);
 });
 
 test(
@@ -346,6 +362,11 @@ test(
 			for (const type of ["keyDown", "keyUp"]) await b.call("Input.dispatchKeyEvent", { type, key, code: key });
 		};
 		await b.wait(shown(row("nested")));
+		const filter = "[data-threads-filter]";
+		await b.click(filter);
+		await b.wait(`document.body.innerText.includes('No visible files with threads')`);
+		assert.equal(await b.evaluate(shown(row("nested"))), false);
+		await b.click(filter);
 		await b.click(row("broken-link"));
 		await b.wait(shown("[data-threads-link-error]"));
 		await b.evaluate(`document.querySelector('${row("nested")}').focus()`);
@@ -395,7 +416,82 @@ test(
 		const browse = await b.box("[data-threads-switch-browser]");
 		const refresh = await b.box("[data-threads-refresh]");
 		assert.equal(browse.y, refresh.y);
+		await b.click(row("nested"));
+		await b.wait(`!(${shown(row("sample.txt"))})`);
+		await b.evaluate(`document.querySelector('${filter}').focus()`);
+		await b.enter();
+		await b.wait(shown(row("sample.txt")));
+		assert.equal(await b.evaluate(`document.activeElement.matches('${filter}')`), true);
+		assert.equal(await b.evaluate(`document.querySelector('${filter}').getAttribute('aria-pressed')`), "true");
+		assert.equal(await b.evaluate(`document.querySelectorAll('${tree} [role=treeitem]').length`), 2);
+		assert.equal(await b.evaluate(shown(row("nested"))), true);
+		await b.click(row("sample.txt"));
+		await b.wait(`document.body.innerText.includes('Tree draft test')`);
+		await b.click('button[title$="sample.txt"]');
+		await b.wait(shown(row("sample.txt")));
+		assert.equal(await b.evaluate(shown(row("a.txt"))), false);
+		await b.click(filter);
+		await b.wait(shown(row("nested") + "[aria-expanded=false]"));
+		await b.click(row("nested"));
+		await b.wait(shown(row("a.txt")));
 		await b.click(row("file-link"));
 		await b.wait(shown('button[title$="/a.txt"]') + " && " + shown(line(1)));
+	},
+);
+
+test(
+	"Thread filter bypasses listing pages and prunes vanished branches on refresh",
+	{ skip: BROWSER_SKIP, timeout: 60000 },
+	async (t) => {
+		const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
+		t.after(() => ui.close(context));
+		const { browser: b, server } = ui;
+		const folder = join(server.home, "tree");
+		const nested = join(folder, "nested");
+		await mkdir(nested, { recursive: true });
+		await Promise.all(Array.from({ length: 205 }, (_, i) => writeFile(join(folder, `a${i}.txt`), "")));
+		const { pi, machine } = await server.host.root(
+			async (ctx) => ({
+				machine: (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
+				pi: await (await ctx.get(Things, {})).pi({}, ctx),
+			}),
+			context,
+		);
+		const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
+		t.after(() => h.close(context));
+		const { session } = h;
+		const client = await server.client(ui.as, context);
+		for (const [dir, path] of [
+			[folder, "zz.txt"],
+			[nested, "first.txt"],
+			[nested, "first.txt"],
+			[nested, "second.txt"],
+		]) {
+			await writeFile(join(dir, path), "test");
+			await client.root(
+				async (ctx) =>
+					(await ctx.get(Vcs, { session })).source(
+						{
+							machine,
+							root: dir,
+							anchor: { path, side: "new", line: 1, endLine: 1, quote: ["test"] },
+							body: "Check this",
+						},
+						ctx,
+					),
+				context,
+			);
+		}
+		await ui.open(`/w/${pi}/${session}/-/~side/local.threads.changes`);
+		await b.click("[data-threads-filter]");
+		const has = (name, count) =>
+			`!!document.querySelector('[data-threads-tree] [title$="/${name}"] [data-threads-count="${count}"]')`;
+		await b.wait(has("zz.txt", 1));
+		assert.equal(await b.evaluate(has("nested", 3)), true);
+		assert.equal(await b.evaluate(has("first.txt", 2)), true);
+		await unlink(join(nested, "first.txt"));
+		await unlink(join(nested, "second.txt"));
+		await b.click("[data-threads-refresh]");
+		await b.wait(`(${has("zz.txt", 1)}) && !document.querySelector('[data-threads-tree] [title$="/nested"]')`);
 	},
 );
