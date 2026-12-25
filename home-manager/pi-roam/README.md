@@ -68,6 +68,13 @@ Pi-specific copy of `local.btw`, remove it before switching: a Pi-specific copy
 takes precedence over the shared one. Verify the loaded copy after switching;
 the shared-root installation has not yet been verified end-to-end.
 
+## View Shortcuts plugin
+
+`local.view-shortcuts` adds a right-aligned row above desktop session tabs
+without patching Coding or replacing the + menu. Home Manager installs it by
+default. See [View Shortcuts](plugins/view-shortcuts/README.md) for icon,
+label and ordering options and how placement differs in multi-split layouts.
+
 ## Terminal Dock plugin
 
 `plugins/terminal-dock/` provides `local.terminal-dock`, installed in the shared

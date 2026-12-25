@@ -1,0 +1,49 @@
+/* SessionCommands follows the grid in the frame's column. */
+.bar {
+  order: -1;
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 3px 8px;
+  overflow-x: auto;
+  border-block-end: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+/* Reserve window controls only for the session's own shared title row.
+   Leave PaneLayout's padding and top-band measurements untouched. */
+[data-coding-session]:has(> [data-coding-area] > [data-pane-layout] > [data-title-row]) > .bar {
+  margin-block-start: var(--title-row-block-size, 0px);
+}
+
+.bar button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bar button:first-child {
+  margin-left: auto;
+}
+.bar button:hover {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.bar button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.bar span {
+  display: inline-flex;
+}
+.bar svg {
+  width: 16px;
+  height: 16px;
+}

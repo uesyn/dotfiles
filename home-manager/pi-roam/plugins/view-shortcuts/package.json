@@ -1,0 +1,12 @@
+{
+  "name": "pi-view-shortcuts",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {"@earendil-works/pi-roam": "^1.11.0"},
+  "devDependencies": {"@earendil-works/pi-roam": "1.11.0", "@types/node": "^26", "@types/react": "^19", "typescript": "^5.9.3"}
+}

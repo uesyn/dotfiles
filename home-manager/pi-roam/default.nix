@@ -3,6 +3,8 @@ let
   cfg = config.dotfiles.pi-roam;
 in
 {
+  imports = [ ./plugins/view-shortcuts ];
+
   options.dotfiles.pi-roam.enable = lib.mkEnableOption "the experimental npm-based Pi Roam package" // {
     default = true;
   };
