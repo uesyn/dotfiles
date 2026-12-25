@@ -18,6 +18,7 @@ export const messages = vcsPlugin.messages({
 		treeView: "Tree",
 		browseFolders: "Browse folders",
 		showHidden: "Show hidden files",
+		hideHidden: "Hide hidden files",
 		emptyFolder: "Empty folder",
 		folderUnavailable: "Folder unavailable",
 		changesTab: "Changes",

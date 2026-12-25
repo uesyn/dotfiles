@@ -86,6 +86,10 @@ test(
 		assert.equal(await b.evaluate(hidden), false);
 		await b.click("[data-threads-hidden]");
 		await b.wait(hidden);
+		assert.equal(
+			await b.evaluate(`document.querySelector('[data-threads-hidden]').getAttribute('aria-pressed')`),
+			"true",
+		);
 		await b.reload();
 		await b.wait(hidden);
 		await b.click("[data-threads-hidden]");
@@ -386,6 +390,11 @@ test(
 		await b.click('button[title$="sample.txt"]');
 		await b.wait(shown(row("sample.txt") + "[aria-current=page]"));
 		assert.equal(await top(), before);
+		// Native buttons must not add a border to every row or push refresh onto a second line.
+		assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('${row("a.txt")}')).borderTopWidth`), "0px");
+		const browse = await b.box("[data-threads-switch-browser]");
+		const refresh = await b.box("[data-threads-refresh]");
+		assert.equal(browse.y, refresh.y);
 		await b.click(row("file-link"));
 		await b.wait(shown('button[title$="/a.txt"]') + " && " + shown(line(1)));
 	},

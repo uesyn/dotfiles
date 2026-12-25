@@ -1,10 +1,14 @@
 // Threads → Files. Keep navigation state across picks, but hold listings only while browsing.
-import { Button, FileTree, Text } from "@earendil-works/elanor-react";
+import { Button, FileTree, IconButton, Text } from "@earendil-works/elanor-react";
 import { bool, lastName, parentPath, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { Files, FolderListing, type FolderEntry } from "@earendil-works/pi-roam/v1/files";
 import {
+	ArrowBackIcon,
 	ErrorLine,
+	FolderOpenIcon,
+	VisibilityIcon,
+	VisibilityOffIcon,
 	LinkIcon,
 	NotAvailable,
 	plugin,
@@ -46,15 +50,33 @@ export function SourceBrowser({
 	const { current } = scope;
 	const controls = (
 		<>
-			{current && <Button onClick={onCancel}>{t("cancel")}</Button>}
-			{folder && Picker && (
-				<Button
-					data-threads-switch-browser=""
-					onClick={() => setStart(start ? undefined : (current && parentPath(current)) || folder)}
-				>
-					{t(start ? "treeView" : "browseFolders")}
-				</Button>
+			{current && (
+				<IconButton hierarchy="tertiary" aria-label={t("cancel")} title={t("cancel")} onClick={onCancel}>
+					<ArrowBackIcon />
+				</IconButton>
 			)}
+			{folder && !start && (
+				<span className={styles.browseRoot} title={folder}>
+					{lastName(folder) || folder}
+				</span>
+			)}
+			{folder &&
+				Picker &&
+				(start ? (
+					<Button hierarchy="tertiary" data-threads-switch-browser="" onClick={() => setStart(undefined)}>
+						{t("treeView")}
+					</Button>
+				) : (
+					<IconButton
+						hierarchy="tertiary"
+						data-threads-switch-browser=""
+						aria-label={t("browseFolders")}
+						title={t("browseFolders")}
+						onClick={() => setStart((current && parentPath(current)) || folder)}
+					>
+						<FolderOpenIcon />
+					</IconButton>
+				))}
 		</>
 	);
 	if (!folder || start)
@@ -87,10 +109,16 @@ export function SourceBrowser({
 			onBrowse={setStart}
 		>
 			{controls}
-			<label>
-				<input data-threads-hidden="" type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
-				{t("showHidden")}
-			</label>
+			<IconButton
+				hierarchy="tertiary"
+				data-threads-hidden=""
+				aria-label={t("showHidden")}
+				title={t(hidden ? "hideHidden" : "showHidden")}
+				aria-pressed={hidden}
+				onClick={() => setHidden(!hidden)}
+			>
+				{hidden ? <VisibilityIcon /> : <VisibilityOffIcon />}
+			</IconButton>
 		</Tree>
 	);
 }
@@ -278,7 +306,8 @@ function Tree({
 		<div className={styles.changes}>
 			<div className={styles.browseBar}>
 				{children}
-				<Button
+				<IconButton
+					hierarchy="tertiary"
 					data-threads-refresh=""
 					aria-label={t("refresh")}
 					title={t("refresh")}
@@ -290,7 +319,7 @@ function Tree({
 					}}
 				>
 					<RefreshIcon />
-				</Button>
+				</IconButton>
 			</div>
 			{refresh.error && <ErrorLine text={refresh.error} />}
 			{lookup &&
@@ -304,15 +333,13 @@ function Tree({
 					</Text>
 				))}
 			<div ref={viewport} className={styles.fileScroll} data-threads-tree="">
-				<div className={styles.hint} title={folder}>
-					{lastName(folder) || folder}
-				</div>
 				{files.kind === "failed" ? (
 					<ErrorLine text={files.error} />
 				) : files.kind === "unavailable" ? (
 					<NotAvailable />
 				) : (
 					<FileTree.Root
+						className={styles.browseTree}
 						aria-label={folder}
 						items={items}
 						currentId={current ?? null}

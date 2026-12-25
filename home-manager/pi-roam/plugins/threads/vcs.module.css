@@ -1348,7 +1348,58 @@ button.number {
 .browseBar {
 	display: flex;
 	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.browseRoot {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Keep native keyboard activation without the browser's button chrome. */
+.browseTree button[role="treeitem"] {
+	appearance: none;
+	border: 0;
+	background-color: transparent;
+	font: inherit;
+	text-align: start;
+}
+
+/* Elanor supplies the hover, selection and focus layer. Extend it across the indent. */
+.browseTree button[role="treeitem"]::after {
+	inset-inline-start: 0;
+}
+
+.browseTree button[aria-current="page"]::after {
+	background: transparent;
+}
+
+.browseBar [aria-pressed="true"],
+.browseTree button[aria-current="page"] {
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+@media (pointer: fine) {
+	.browseTree button[role="treeitem"] {
+		font: var(--semantic-typography-ui-secondary);
+	}
+}
+
+@media (pointer: coarse) {
+	.browseBar button {
+		min-inline-size: var(--semantic-dimension-size-large);
+		min-block-size: var(--semantic-dimension-size-large);
+	}
+
+	.browseTree,
+	.scope {
+		margin-inline: var(--semantic-dimension-space-padding-small);
+	}
 }
