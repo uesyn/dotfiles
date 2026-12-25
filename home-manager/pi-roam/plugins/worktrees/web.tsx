@@ -1,9 +1,24 @@
+import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
 import { type Context, defineFacet, type SessionId, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	AddIcon,
+	ArrowBackIcon,
 	CallSplitIcon,
+	CheckIcon,
+	CheckRow,
+	DeleteIcon,
+	ErrorLine,
+	FolderIcon,
+	InputRow,
+	PickRow,
+	RefreshIcon,
+	RowList,
+	RowNote,
+	TextRow,
+	ValueRow,
 	pageHold,
 	plugin,
 	RowSheet,
@@ -134,12 +149,12 @@ function Picker(props: Props) {
 		machines.kind === "ready" &&
 		machines.rows.some((m) => m.machine === location?.machine && m.status === "ready" && m.access === "use");
 	return (
-		<div className={styles.panel} data-worktrees="">
+		<div className={styles.panel} data-worktrees="" data-pane={props.session ? "" : undefined}>
 			<LocationPicker workspace={project} value={location} look="pill" onChange={choose} />
 			{available && location ? (
 				<List key={`${location.machine}:${location.folder}`} {...props} location={location} />
 			) : (
-				<p>Choose a Git folder on an available machine with Use access.</p>
+				<RowNote>Choose a Git folder on an available machine with Use access.</RowNote>
 			)}
 		</div>
 	);
@@ -171,7 +186,7 @@ function List({ project, location, session, current, pick }: Props & { location:
 			live = false;
 		};
 	}, [api, folder, revision, overlap]);
-	if (!api) return <p>{hold.kind === "loading" ? "Loading…" : "Worktrees unavailable"}</p>;
+	if (!api) return <RowNote>{hold.kind === "loading" ? "Loading…" : "Worktrees unavailable"}</RowNote>;
 	const reset = () => {
 		set({ kind: "list" });
 		confirm(false);
@@ -209,121 +224,171 @@ function List({ project, location, session, current, pick }: Props & { location:
 			reload();
 		});
 	const action = session ? "Move conversation" : "Start session";
+	const selected = "row" in screen ? screen.row : undefined;
+	const listing = screen.kind === "list";
+	const available = repo?.branches.filter((b) => !b.taken) ?? [];
+	const canRemove =
+		selected &&
+		!selected.main &&
+		!selected.inUse &&
+		!selected.locked &&
+		!selected.dirty &&
+		selected.branch &&
+		selected.root !== repo?.root;
 	return (
-		<fieldset disabled={pending}>
+		<fieldset disabled={pending} aria-busy={pending}>
 			<div className={styles.bar}>
-				{screen.kind !== "list" ? (
-					<button onClick={reset}>‹ Back</button>
-				) : (
-					<button
-						disabled={!repo}
-						onClick={() => {
-							name(`pi/${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(16).padStart(8, "0")}`);
-							from("");
-							set({ kind: "new" });
-						}}
-					>
-						＋ New worktree
-					</button>
-				)}
-				<button onClick={reload}>Refresh</button>
-			</div>
-			{pending && <p role="status">Working…</p>}
-			{notice && <p>{notice}</p>}
-			{error && <p role="alert">{error}</p>}
-			{repo &&
-				(screen.kind === "list" ? (
-					repo.rows.map((row) => {
-						const here =
-							current?.machine === machine && current.folder === `${row.root}/${repo.prefix}`.replace(/\/$/, "");
-						return (
-							<div className={styles.row} key={row.root}>
-								<button className={styles.pick} disabled={here} onClick={() => set({ kind: "select", row })}>
-									<strong>{row.branch || `Detached · ${row.head.slice(0, 8)}`}</strong>
-									{row.inUse && <span>● In use</span>}
-									<small>{row.root}</small>
-									{row.locked && <small>Locked</small>}
-									{row.dirty && <small>Changes or status unavailable</small>}
-								</button>
-								{!here &&
-									!row.main &&
-									!row.inUse &&
-									!row.locked &&
-									!row.dirty &&
-									row.branch &&
-									row.root !== repo.root && <button onClick={() => set({ kind: "remove", row })}>Remove</button>}
-							</div>
-						);
-					})
-				) : "row" in screen ? (
+				{listing ? (
 					<>
-						<strong>{screen.row.branch || screen.row.head}</strong>
-						<small>{screen.row.root}</small>
+						<Button
+							hierarchy="tertiary"
+							density="compact"
+							iconStart={<AddIcon />}
+							disabled={!repo || pending}
+							onClick={() => {
+								name(`pi/${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(16).padStart(8, "0")}`);
+								from("");
+								set({ kind: "new" });
+							}}
+						>
+							New worktree
+						</Button>
+						<IconButton aria-label="Refresh" hierarchy="tertiary" density="compact" onClick={reload}>
+							<RefreshIcon />
+						</IconButton>
+					</>
+				) : (
+					<Button
+						hierarchy="tertiary"
+						density="compact"
+						iconStart={<ArrowBackIcon />}
+						onClick={notice ? reload : reset}
+					>
+						Back
+					</Button>
+				)}
+			</div>
+			{pending && (
+				<RowNote>
+					<span role="status">Working…</span>
+				</RowNote>
+			)}
+			{notice && <RowNote>{notice}</RowNote>}
+			<ErrorLine text={error} />
+			{repo &&
+				(listing ? (
+					<RowList>
+						{repo.rows.map((row) => {
+							const here =
+								current?.machine === machine && current.folder === `${row.root}/${repo.prefix}`.replace(/\/$/, "");
+							const status = [row.locked && "Locked", row.dirty && "Changes or status unavailable"]
+								.filter(Boolean)
+								.join(" · ");
+							return (
+								<ValueRow
+									key={row.root}
+									Icon={here ? CheckIcon : row.main ? FolderIcon : CallSplitIcon}
+									data={{ "data-worktree-branch": row.branch, "data-worktree-current": here ? "" : undefined }}
+									label={<bdi title={row.root}>{row.branch || `Detached · ${row.head.slice(0, 8)}`}</bdi>}
+									description={status || undefined}
+									value={row.inUse || here ? "In use" : undefined}
+									onChoose={here ? undefined : () => set({ kind: "select", row })}
+								/>
+							);
+						})}
+					</RowList>
+				) : selected ? (
+					<>
+						<RowList>
+							<ValueRow
+								Icon={CallSplitIcon}
+								label={selected.branch || "Detached HEAD"}
+								value={selected.head.slice(0, 8)}
+							/>
+							<TextRow whole text={selected.root} empty="" />
+						</RowList>
 						{screen.kind === "select" ? (
 							<>
-								<p>This folder is shared. Other conversations using it see your changes.</p>
-								<button onClick={submit}>{action}</button>
+								<RowNote>Changes are shared with other conversations using this folder.</RowNote>
+								<div className={styles.actions}>
+									{canRemove && (
+										<Button
+											hierarchy="tertiary"
+											semantic="negative"
+											iconStart={<DeleteIcon />}
+											onClick={() => set({ kind: "remove", row: selected })}
+										>
+											Remove…
+										</Button>
+									)}
+									<Button hierarchy="primary" onClick={submit}>
+										{action}
+									</Button>
+								</div>
 							</>
 						) : (
 							<>
-								<p>
-									Remove this folder, keeping the branch? Only this project’s live sessions and visible session archives
+								<RowNote>
+									Remove this folder and keep the branch? Only this project’s live sessions and visible session archives
 									are checked.
-								</p>
-								<label>
-									<input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} /> Nothing else
-									uses this folder.
-								</label>
-								<button disabled={!confirmed} onClick={submit}>
-									Remove worktree
-								</button>
+								</RowNote>
+								<RowList>
+									<CheckRow label="Nothing else uses this folder" checked={confirmed} onChange={confirm} />
+								</RowList>
+								<div className={styles.actions}>
+									<Button hierarchy="primary" semantic="negative" disabled={!confirmed} onClick={submit}>
+										Remove worktree
+									</Button>
+								</div>
 							</>
 						)}
 					</>
 				) : (
 					<>
-						<div className={styles.bar}>
-							<button
-								aria-pressed={!existing}
-								onClick={() => {
-									set({ kind: "new" });
+						<SegmentedControl.Root<"new" | "existing">
+							aria-label="Branch type"
+							density="compact"
+							value={[existing ? "existing" : "new"]}
+							onValueChange={([kind]) => {
+								if (kind && kind !== screen.kind) {
+									set({ kind });
 									name("");
-								}}
-							>
-								New branch
-							</button>
-							<button
-								aria-pressed={existing}
-								onClick={() => {
-									set({ kind: "existing" });
-									name("");
-								}}
-							>
-								Existing branch
-							</button>
+								}
+							}}
+						>
+							<SegmentedControl.Item value="new">New branch</SegmentedControl.Item>
+							<SegmentedControl.Item value="existing">Existing branch</SegmentedControl.Item>
+						</SegmentedControl.Root>
+						<RowList>
+							{existing ? (
+								<PickRow
+									label="Local branch"
+									value={branch}
+									onPick={available.length ? name : undefined}
+									placeholder={available.length ? "Choose a branch" : "All checked out"}
+									options={available.map((b) => ({ value: b.name, label: b.name }))}
+								/>
+							) : (
+								<>
+									<PickRow
+										label="Start from"
+										value={base || "HEAD"}
+										onPick={(v) => from(v === "HEAD" ? "" : v)}
+										options={[
+											{ value: "HEAD", label: `HEAD · ${repo.current}` },
+											...repo.branches.map((b) => ({ value: b.name, label: b.name })),
+										]}
+									/>
+									<InputRow label="Branch name" value={branch} onChange={name} data={{ "data-worktree-name": "" }} />
+								</>
+							)}
+						</RowList>
+						<RowNote>Uncommitted changes stay in the original folder.</RowNote>
+						<div className={styles.actions}>
+							<Button hierarchy="primary" disabled={!branch || !!notice} onClick={submit}>
+								{session ? "Create and move" : "Create and start session"}
+							</Button>
 						</div>
-						<label>
-							{existing ? "Local branch" : "Start from"}
-							<select value={existing ? branch : base} onChange={(e) => (existing ? name : from)(e.target.value)}>
-								<option value="">{existing ? "Choose a branch" : `HEAD · ${repo.current}`}</option>
-								{repo.branches.map((b) => (
-									<option key={b.name} value={b.name} disabled={existing && b.taken}>
-										{b.name}
-										{existing && b.taken ? " (checked out)" : ""}
-									</option>
-								))}
-							</select>
-						</label>
-						{!existing && (
-							<label>
-								Branch name
-								<input data-worktree-name="" value={branch} onChange={(e) => name(e.target.value)} />
-							</label>
-						)}
-						<p>Uncommitted changes stay in the original folder.</p>
-						<button disabled={!branch || !!notice} onClick={submit}>
-							{session ? "Create and move" : "Create and start session"}
-						</button>
 					</>
 				))}
 		</fieldset>

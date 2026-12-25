@@ -62,7 +62,7 @@ for (const viewport of [DESKTOP, PHONE])
 				await b.wait(`document.querySelector('[data-coding-more]')`);
 				await b.evaluate(`document.querySelector('[data-coding-more]').click()`);
 				await click("Worktrees");
-				await click("＋ New worktree");
+				await click("New worktree");
 				const branch = await b.evaluate<string>('document.querySelector("[data-worktree-name]").value');
 				await click("Create and start session");
 				await b.wait('document.querySelector("[data-coding-session]") && !document.querySelector("[data-worktrees]")');
@@ -70,13 +70,23 @@ for (const viewport of [DESKTOP, PHONE])
 				await b.click("[data-coding-add]");
 				await b.click('[data-coding-add-item="local.worktrees.worktrees"]');
 				await b.wait(`document.querySelector('[data-worktrees]')?.innerText.includes(${JSON.stringify(branch)})`);
-				await b.evaluate(
-					`Array.from(document.querySelectorAll('[data-worktrees] strong')).find(e=>e.innerText==='main').click()`,
-				);
+				await b.click('[data-worktree-branch="main"]');
 				await click("Move conversation");
+				await b.wait(`document.querySelector('[data-worktree-branch="main"][data-worktree-current]')`);
+				await b.click(`[data-worktree-branch="${branch}"]`);
+				await click("Remove…");
 				await b.wait(
-					`Array.from(document.querySelectorAll('[data-worktrees] strong')).find(e=>e.innerText==='main')?.closest('button')?.disabled`,
+					`document.querySelector('[data-worktrees] [role="checkbox"], [data-worktrees] input[type="checkbox"]')`,
 				);
+				await b.evaluate(
+					`document.querySelector('[data-worktrees] [role="checkbox"], [data-worktrees] input[type="checkbox"]').click()`,
+				);
+				await click("Remove worktree");
+				await b.wait(
+					`document.querySelector('[data-worktree-branch="main"]') && !document.querySelector('[data-worktree-branch="${branch}"]')`,
+				);
+				assert.equal(git("worktree", "list").trim().split("\n").length, 1);
+				assert.ok(git("branch", "--list", branch).includes(branch));
 			} catch (error) {
 				console.log(await b.evaluate("document.body.innerText.slice(-1000)"), page.server.pageErrors);
 				throw error;
