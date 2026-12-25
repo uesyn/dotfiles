@@ -15,6 +15,11 @@ export const messages = vcsPlugin.messages({
 	en: {
 		title: "Threads",
 		filesTab: "Files",
+		treeView: "Tree",
+		browseFolders: "Browse folders",
+		showHidden: "Show hidden files",
+		emptyFolder: "Empty folder",
+		folderUnavailable: "Folder unavailable",
 		changesTab: "Changes",
 		pickFile: "Choose another file",
 		finishEditor: "Save or cancel your comment before navigating.",

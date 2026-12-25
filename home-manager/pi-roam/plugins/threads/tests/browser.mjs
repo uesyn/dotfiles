@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
@@ -64,7 +64,9 @@ test(
 		);
 		t.after(() => ui.close(context));
 		const { browser: b, as: user, server } = ui;
-		await writeFile(join(server.home, "example.pdf"), example());
+		await writeFile(join(server.home, ".tree-hidden"), "hidden");
+		await mkdir(join(server.home, "nested"));
+		await writeFile(join(server.home, "nested", "example.pdf"), example());
 		await writeFile(join(server.home, "example.png"), "");
 		const { pi, machine } = await server.host.root(
 			async (ctx) => ({
@@ -77,6 +79,26 @@ test(
 		t.after(() => h.close(context));
 		const { session } = h;
 		await ui.open(`/w/${pi}/${session}/-/~side/local.threads.changes`);
+		const nested = '[data-threads-tree] button[title$="/nested"]';
+		await b.wait(`!!document.querySelector('${nested}')`);
+		assert.equal(await b.evaluate(`document.body.innerText.includes("example.pdf")`), false);
+		const hidden = `!!document.querySelector('[data-threads-tree] button[title$="/.tree-hidden"]')`;
+		assert.equal(await b.evaluate(hidden), false);
+		await b.click("[data-threads-hidden]");
+		await b.wait(hidden);
+		await b.reload();
+		await b.wait(hidden);
+		await b.click("[data-threads-hidden]");
+		await b.wait(`!(${hidden}) && !!document.querySelector('${nested}')`);
+		await b.click("[data-threads-switch-browser]");
+		await b.wait(`!document.querySelector('[data-threads-tree]') && document.body.innerText.includes('example.png')`);
+		await b.click("[data-threads-switch-browser]");
+		await b.wait(`!!document.querySelector('${nested}')`);
+		await b.click(nested);
+		await b.wait(`document.body.innerText.includes("example.pdf")`);
+		await b.click(nested);
+		await b.wait(`!document.body.innerText.includes("example.pdf")`);
+		await b.click(nested);
 		await b.wait(`document.body.innerText.includes("example.pdf")`);
 		await b.evaluate(
 			`[...document.querySelectorAll("*")].find(e=>e.childElementCount===0 && e.textContent==="example.pdf").click()`,
@@ -206,6 +228,7 @@ test(
 		const path = join(server.home, "example.png");
 		await writeFile(path, Buffer.from(png, "base64"));
 		await b.click('button[title$="example.pdf"]');
+		await b.wait(`!!document.querySelector('[data-threads-tree] [aria-current=page][title$="example.pdf"]')`);
 		await b.wait(`document.body.innerText.includes("example.png")`);
 		await b.evaluate(
 			`[...document.querySelectorAll("*")].find(e=>e.childElementCount===0 && e.textContent==="example.png").click()`,
@@ -287,3 +310,83 @@ test("Expand context in both layouts without losing a draft", { skip: BROWSER_SK
 	assert.equal(await b.evaluate(shown(line(36))), false);
 	assert.equal(await b.evaluate(shown(line(40))), true);
 });
+
+test(
+	"Files tree refresh, keyboard navigation, text drag and draft, scroll restoration",
+	{ skip: BROWSER_SKIP, timeout: 60000 },
+	async (t) => {
+		const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
+		t.after(() => ui.close(context));
+		const { browser: b, server } = ui;
+		const folder = join(server.home, "project");
+		const nested = join(folder, "nested");
+		await mkdir(nested, { recursive: true });
+		await writeFile(join(nested, "a.txt"), "first");
+		await symlink("missing.txt", join(folder, "broken-link"));
+		await symlink("nested/a.txt", join(folder, "file-link"));
+		const { pi, machine } = await server.host.root(
+			async (ctx) => ({
+				machine: (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
+				pi: await (await ctx.get(Things, {})).pi({}, ctx),
+			}),
+			context,
+		);
+		const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
+		t.after(() => h.close(context));
+		const { session } = h;
+		await ui.open(`/w/${pi}/${session}/-/~side/local.threads.changes`);
+		const tree = "[data-threads-tree]";
+		const row = (name) => `${tree} [role=treeitem][title$="/${name}"]`;
+		const shown = (selector) => `!!document.querySelector('${selector}')`;
+		const key = async (key) => {
+			for (const type of ["keyDown", "keyUp"]) await b.call("Input.dispatchKeyEvent", { type, key, code: key });
+		};
+		await b.wait(shown(row("nested")));
+		await b.click(row("broken-link"));
+		await b.wait(shown("[data-threads-link-error]"));
+		await b.evaluate(`document.querySelector('${row("nested")}').focus()`);
+		await key("ArrowRight");
+		await b.wait(shown(row("a.txt")));
+		assert.equal(await b.evaluate(shown("[data-threads-link-error]")), false);
+		await key("ArrowDown");
+		await b.wait(`document.activeElement.matches('${row("a.txt")}')`);
+		await key("ArrowLeft");
+		await b.wait(`document.activeElement.matches('${row("nested")}')`);
+		// Changes made outside the Files API need an explicit refresh of both levels.
+		await writeFile(join(folder, "updated.txt"), "root");
+		await Promise.all(
+			Array.from({ length: 55 }, (_, i) => writeFile(join(nested, `${i < 32 ? "b" : "z"}${i}.txt`), "filler")),
+		);
+		await writeFile(join(nested, "sample.txt"), "one\ntwo\nthree\nfour\nfive\n");
+		await b.click("[data-threads-refresh]");
+		await b.wait(shown(row("updated.txt")) + " && " + shown(row("sample.txt")));
+		await b.evaluate(`document.querySelector('${row("sample.txt")}').scrollIntoView({block:'center'})`);
+		const top = () => b.evaluate(`document.querySelector('${tree}').scrollTop`);
+		const before = await top();
+		assert.ok(before > 0);
+		await b.click(row("sample.txt"));
+		const line = (n) => `[data-vcs-line="new:${n}"]`;
+		await b.wait(shown(line(4)));
+		const r = await b.box(line(4));
+		await b.drag(line(2), r.x + r.width / 2, r.y + r.height / 2);
+		await b.type("[data-vcs-comment-text]", "Tree draft test");
+		assert.equal(await b.evaluate(`document.querySelector('button[title*="Save or cancel"]').disabled`), true);
+		await b.click("[data-vcs-comment-save]");
+		await b.wait(
+			`document.body.innerText.includes('Tree draft test') && !document.querySelector('[data-vcs-comment-text]')`,
+		);
+		const [draft] = await server.host.root(
+			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session }, ctx),
+			context,
+		);
+		assert.equal(draft.state, "draft");
+		assert.equal(draft.anchor.line, 2);
+		assert.equal(draft.anchor.endLine, 4);
+		assert.deepEqual(draft.anchor.quote, ["two", "three", "four"]);
+		await b.click('button[title$="sample.txt"]');
+		await b.wait(shown(row("sample.txt") + "[aria-current=page]"));
+		assert.equal(await top(), before);
+		await b.click(row("file-link"));
+		await b.wait(shown('button[title$="/a.txt"]') + " && " + shown(line(1)));
+	},
+);

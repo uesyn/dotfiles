@@ -1344,3 +1344,11 @@ button.number {
 .outline:focus-within {
 	outline: 3px solid #f59e0b;
 }
+
+.browseBar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+}

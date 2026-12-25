@@ -2,11 +2,10 @@ import { idOf, lastName, parentPath, appendedPath, type SessionId, type FolderPa
 import { Machine, ThisDevice, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Slot } from "./file-section.tsx";
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Text } from "@earendil-works/elanor-react";
 import { messages } from "./messages.ts";
 import {
 	useMessages,
-	useComponent,
 	ErrorLine,
 	NotAvailable,
 	createPortal,
@@ -16,9 +15,10 @@ import {
 	useHeld,
 } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
-import { FilePicker, type FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
+import type { FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { SourceBrowser } from "./source-tree.tsx";
 import { useLoad } from "./load.ts";
 import { Files } from "@earendil-works/pi-roam/v1/files";
 import { Vcs, QUOTE_LINES_MAX } from "./contract.ts";
@@ -113,32 +113,26 @@ export function FilesPane({ session, conversation }: Area) {
 type FileScope = { session: SessionId; machine: MachineId };
 function BrowseFiles({ folder, ...scope }: FileScope & { folder?: string }) {
 	const { t } = useMessages(messages);
-	const Picker = useComponent(FilePicker);
 	const [picked, setPicked] = useState<{ path: string; version: number; focus?: RegionFocus }>();
 	const path = picked?.path;
 	const name = path ? lastName(path) : "";
 	const [picking, setPicking] = useState(true);
 	const { register, blocked } = useEditors();
-	if (!Picker) return <NotAvailable />;
+	const pick = useCallback((next: string) => {
+		// Reopening the same file must also reload it and reset its selection.
+		setPicked((prev) => ({ path: next, version: (prev?.version ?? 0) + 1 }));
+		setPicking(false);
+	}, []);
 	return (
 		<>
-			{picking && (
-				<div className={styles.changes}>
-					{path && <Button onClick={() => setPicking(false)}>{t("cancel")}</Button>}
-					<Picker
-						frame="inline"
-						workspace={scope.session}
-						machine={scope.machine}
-						start={path ? parentPath(path) : folder}
-						onPick={(next) => {
-							// Reopening the same file must also reload it and reset its selection.
-							setPicked({ path: next, version: (picked?.version ?? 0) + 1 });
-							setPicking(false);
-						}}
-						onClose={() => setPicking(false)}
-					/>
-				</div>
-			)}
+			<SourceBrowser
+				{...scope}
+				folder={folder}
+				active={picking}
+				current={path}
+				onPick={pick}
+				onCancel={() => setPicking(false)}
+			/>
 			{path && (
 				<div className={styles.changes} hidden={picking} key={picked?.version}>
 					<button

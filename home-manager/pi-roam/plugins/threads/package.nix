@@ -37,6 +37,7 @@ let
       ./send.ts
       ./sent-row.tsx
       ./server.ts
+      ./source-tree.tsx
       ./source.tsx
       ./store.ts
       ./tools.ts
