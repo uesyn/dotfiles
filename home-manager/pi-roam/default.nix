@@ -17,6 +17,8 @@ in
       pkgs.callPackage ./plugins/gondolin-machine/package.nix { };
     xdg.configFile."pi/plugins/local.btw".source =
       pkgs.callPackage ./plugins/btw/package.nix { };
+    xdg.configFile."pi/plugins/local.worktrees".source =
+      pkgs.callPackage ./plugins/worktrees/package.nix { };
     xdg.configFile."pi/plugins/local.threads".source =
       pkgs.callPackage ./plugins/threads/package.nix { };
     xdg.configFile."pi/plugins/local.github".source =

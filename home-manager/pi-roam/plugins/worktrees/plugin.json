@@ -1,0 +1,9 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "local.worktrees",
+  "version": "0.1.0",
+  "title": "Worktrees",
+  "description": "Create and switch Git worktrees within a Coding project.",
+  "icon": "call_split",
+  "requires": ["pi.coding", "pi.sessions", "pi.files", "pi.environments", "pi.harness", "pi.transcript"]
+}

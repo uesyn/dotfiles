@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import { BACKGROUND_CONTEXT as ctx, type FolderPath } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { OneThing } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { owner, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
+import { Worktrees } from "../contract.ts";
+
+test("project filter and live/archived deletion guards", { timeout: 60000 }, async () => {
+	const server = await testServer({ plugins: [join(import.meta.dirname, "..")] }, ctx);
+	try {
+		const principal = await owner(server, ctx);
+		const by = { kind: "person" as const, person: principal.person };
+		const db = await thingsStore(server.host, ctx);
+		const machine = await server.host.root(
+			async (root) => (await root.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId,
+			ctx,
+		);
+		const folder = join(server.home, "demo") as FolderPath;
+		await mkdir(folder);
+		const git = (...args: string[]) =>
+			execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...args], {
+				cwd: folder,
+				encoding: "utf8",
+			});
+		git("init", "-qb", "main");
+		git("commit", "--allow-empty", "-qm", "initial");
+		const project = (name: string) =>
+			db.makeWorkspace({ workspace: db.pi, kind: Project.name, name, input: { folder }, by }, ctx);
+		const workspace = await project("First");
+		const other = await project("Second");
+		await server.host.root(
+			async (r) => {
+				const api = await r.get(Worktrees, { workspace, machine });
+				const second = await r.get(Worktrees, { workspace: other, machine });
+				const read = () => api.inspect({ folder }, r);
+				const repo = await read();
+				assert.equal(repo.rows.length, 1);
+				const branch = "feature/demo";
+				const root = await api.create(
+					{ folder, plan: { root: repo.root, mode: "new", base: "", commit: repo.head, branch } },
+					r,
+				);
+				assert.ok(root.startsWith(`${folder}.worktrees/${workspace}/`));
+				const target = { root, head: repo.head, branch };
+				assert.equal(await api.select({ folder, target }, r), root);
+				assert.equal((await second.inspect({ folder }, r)).rows.length, 1);
+				await assert.rejects(second.remove({ folder, target }, r));
+				const session = await db.makeWorkspace(
+					{
+						workspace,
+						kind: SessionWorkspace.name,
+						name: "Example",
+						by,
+						input: { location: { kind: "folder", location: { machine, folder: root } } },
+					},
+					ctx,
+				);
+				const used = async () => (await read()).rows.find((row) => row.root === root)?.inUse;
+				assert.equal(await used(), true);
+				await assert.rejects(api.remove({ folder, target }, r));
+				await db.setArchived({ parent: workspace, workspace: session, archived: true }, ctx);
+				assert.equal(await used(), true);
+				await assert.rejects(api.remove({ folder, target }, r));
+				await db.setArchived({ parent: workspace, workspace: session, archived: false }, ctx);
+				await db.removeWorkspace({ parent: workspace, workspace: session }, ctx);
+				assert.equal(await used(), false);
+				await api.remove({ folder, target }, r);
+				assert.ok(git("branch", "--list", branch).includes(branch));
+			},
+			ctx,
+			{ principal },
+		);
+		assert.deepEqual(server.errors, []);
+	} finally {
+		await server.close(ctx);
+	}
+});
