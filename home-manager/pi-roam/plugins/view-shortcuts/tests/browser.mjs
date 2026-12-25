@@ -26,6 +26,7 @@ for (const dock of [false, true]) {
       t.after(() => rmSync(copy, { recursive: true, force: true }));
       cpSync(root, copy, { recursive: true, filter: (path) => !path.endsWith("/node_modules") });
       const config = {
+        showOnMobile: false,
         showIcons: true,
         showLabels: false,
         defaultIcons: { "pi.files.pane": "📁" },
@@ -101,7 +102,28 @@ for (const dock of [false, true]) {
     await b.click(files);
     await b.wait(`!!document.querySelector('[data-coding-area="side:pi.files.pane"]')`);
     assert.equal(await b.evaluate(`document.querySelectorAll('[data-coding-add]').length`), groups);
+    await b.click('[data-pane-tab="transcript"]');
+    await b.wait(`!!document.querySelector('[data-coding-area="transcript"]')`);
     await b.size(PHONE);
-    await b.wait(`!document.querySelector('[data-view-shortcuts]')`);
+    await b.wait(`!!document.querySelector('[data-coding-strip-form]')`);
+    if (dock) {
+      // The custom configuration opts out only on narrow screens.
+      await b.wait(`!document.querySelector('[data-view-shortcuts]')`);
+      return;
+    }
+    await b.wait(`!!document.querySelector('[data-view-shortcuts][data-mobile]')`);
+    const point = await b.evaluate(`(() => {
+      const r = document.querySelector('${files}').getBoundingClientRect();
+      const strip = document.querySelector('[data-coding-strip-form]').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2,
+        fits: r.width >= 44 && r.height >= 44 && r.bottom <= strip.top };
+    })()`);
+    assert.ok(point.fits);
+    await b.call("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: point.x, y: point.y }],
+    });
+    await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await b.wait(`!!document.querySelector('[data-coding-strip-body="side:pi.files.pane"]')`);
   });
 }

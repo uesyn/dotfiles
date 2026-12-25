@@ -2,6 +2,7 @@ import { builtInIcons, type IconMap } from "./icons.ts";
 
 export type Settings = {
   defaultIcons: IconMap;
+  showOnMobile: boolean;
   showIcons: boolean;
   showLabels: boolean;
   items: readonly { part: string; icon?: string | null }[] | null;

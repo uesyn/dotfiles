@@ -1,14 +1,18 @@
 # View Shortcuts
 
 `local.view-shortcuts` adds a right-aligned, horizontally scrollable row above
-desktop session tabs. It lists menu-enabled side parts, not session things or
+desktop and mobile session tabs. It lists menu-enabled side parts, not session things or
 New…. Open views stay available. Buttons use the same translated titles and
 icons as the menu. Each button's `data-view-shortcut` is its part ID.
 
 Home Manager installs it with Pi Roam. Defaults: `enable = true`,
-`showIcons = true`, `showLabels = false`, `items = null` (all menu views).
+`showOnMobile = true`, `showIcons = true`, `showLabels = false`, `items = null` (all menu views).
 Each view supplies its native icon, including new plugins. Threads uses 💬
 because `local.threads.changes` and `pi.vcs.changes` share a native icon.
+
+On mobile, buttons have a minimum 44px touch target and open views in the
+native single-panel layout. To keep the bar on desktop only, set
+`dotfiles.pi-roam.view-shortcuts.showOnMobile = false;` in Home Manager.
 
 Set defaults without replacing the automatic list or changing its order:
 

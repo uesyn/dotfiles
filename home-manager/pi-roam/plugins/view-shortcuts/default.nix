@@ -7,7 +7,12 @@ let
 in
 {
   options.dotfiles.pi-roam.view-shortcuts = {
-    enable = lib.mkEnableOption "desktop Pi Roam view shortcuts" // { default = true; };
+    enable = lib.mkEnableOption "Pi Roam view shortcuts" // { default = true; };
+    showOnMobile = lib.mkOption {
+      type = lib.types.bool;
+      default = defaults.showOnMobile;
+      description = "Show shortcuts on narrow screens using Pi Roam's mobile layout.";
+    };
     showIcons = lib.mkOption {
       type = lib.types.bool;
       default = defaults.showIcons;
@@ -54,7 +59,7 @@ in
       }
     ];
     xdg.configFile."pi/plugins/local.view-shortcuts".source = pkgs.callPackage ./package.nix {
-      settings = { inherit (cfg) items showIcons showLabels defaultIcons; };
+      settings = { inherit (cfg) items showOnMobile showIcons showLabels defaultIcons; };
     };
   };
 }

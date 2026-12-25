@@ -9,6 +9,7 @@ const bar = { slot: "side", opens: "open", part: "local.view-shortcuts.bar" };
 const parts = [{ slot: "header", part: "info" }, files, bar, changes];
 
 test("default: menu views in registry order, native icons only", () => {
+  assert.equal(settings.showOnMobile, true);
   assert.equal(settings.showIcons, true);
   assert.equal(settings.showLabels, false);
   assert.deepEqual(selectShortcuts(parts, settings.items), [

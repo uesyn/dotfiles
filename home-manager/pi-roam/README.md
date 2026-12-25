@@ -70,7 +70,7 @@ the shared-root installation has not yet been verified end-to-end.
 
 ## View Shortcuts plugin
 
-`local.view-shortcuts` adds a right-aligned row above desktop session tabs
+`local.view-shortcuts` adds a right-aligned row above session tabs
 without patching Coding or replacing the + menu. Home Manager installs it by
 default. See [View Shortcuts](plugins/view-shortcuts/README.md) for icon,
 label and ordering options and how placement differs in multi-split layouts.
