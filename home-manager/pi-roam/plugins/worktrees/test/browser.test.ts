@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -18,7 +18,7 @@ import {
 
 for (const viewport of [DESKTOP, PHONE])
 	test(
-		`project menu starts an empty session; session pane moves it (${viewport.width})`,
+		`New session, project menu and session pane (${viewport.width})`,
 		{ skip: BROWSER_SKIP, timeout: 65000 },
 		async () => {
 			const page = await openPage(
@@ -52,17 +52,64 @@ for (const viewport of [DESKTOP, PHONE])
 					},
 					ctx,
 				);
-				await page.open("/at/w/" + project);
-				if (viewport === PHONE) await b.click("[data-coding-rail-open]");
-				const click = async (text: string) => {
-					const button = `Array.from(document.querySelectorAll('button,[role=menuitem]')).find(e => e.innerText.trim() === ${JSON.stringify(text)} && !e.disabled)`;
+				await page.open(`/at/w/${project}`);
+
+				const click = async (text: string, scope = "document") => {
+					const button = `Array.from(${scope}.querySelectorAll('button,[role=menuitem]')).find(e => e.innerText.trim() === ${JSON.stringify(text)} && !e.disabled)`;
 					await b.wait(`!!${button}`);
 					await b.evaluate(`${button}.click()`);
 				};
+				await b.wait(`document.querySelector('[data-start-branch]')`);
+				// A failed refresh must not silently switch an isolated session to Local.
+				const refresh = () => b.click('[aria-label="Refresh branches"]');
+				await rename(folder, `${folder}-away`);
+				await refresh();
+				await b.wait(
+					`!document.querySelector('[data-start-branch]') && !document.body.innerText.includes('Checking folder…')`,
+				);
+				assert.equal(
+					await b.evaluate(
+						`Array.from(document.querySelectorAll('button')).find(e => e.innerText.trim() === 'Start session').disabled`,
+					),
+					true,
+				);
+				await rename(`${folder}-away`, folder);
+				await refresh();
+				await b.wait(`document.querySelector('[data-start-branch]')`);
+				const startBranch = await b.evaluate<string>(`document.querySelector('[data-start-branch]').value`);
+				for (const type of ["keyDown", "keyUp"])
+					await b.call("Input.dispatchKeyEvent", {
+						type,
+						key: "Enter",
+						code: "Enter",
+						windowsVirtualKeyCode: 13,
+						modifiers: 2,
+					});
+				await b.wait(`document.querySelector('[data-coding-session]')`);
+				assert.equal(git("branch", "--show-current").trim(), "main");
+				assert.ok(git("branch", "--list", startBranch).includes(startBranch));
+				for (const type of ["keyDown", "keyUp"])
+					await b.call("Input.dispatchKeyEvent", {
+						type,
+						key: "k",
+						code: "KeyK",
+						windowsVirtualKeyCode: 75,
+						modifiers: 2,
+					});
+				await b.click('[data-command-row="New session"]');
+				await b.wait(`document.querySelector('[data-start-branch]')`);
+				await click("Local");
+				await b.wait(`!document.querySelector('[data-start-branch]')`);
+				await click("Start session");
+				await b.wait(`document.querySelector('[data-coding-session]')`);
+				assert.equal(git("worktree", "list").trim().split("\n").length, 2);
+				await page.open(`/at/w/${project}`);
+				if (viewport === PHONE) await b.click("[data-coding-rail-open]");
 				await b.wait(`document.querySelector('[data-coding-more]')`);
 				await b.evaluate(`document.querySelector('[data-coding-more]').click()`);
 				await click("Worktrees");
-				await click("New worktree");
+				await b.wait(`document.querySelector('[data-worktrees]')`);
+				await click("New worktree", `document.querySelector('[data-worktrees]')`);
 				const branch = await b.evaluate<string>('document.querySelector("[data-worktree-name]").value');
 				await click("Create and start session");
 				await b.wait('document.querySelector("[data-coding-session]") && !document.querySelector("[data-worktrees]")');
@@ -85,8 +132,30 @@ for (const viewport of [DESKTOP, PHONE])
 				await b.wait(
 					`document.querySelector('[data-worktree-branch="main"]') && !document.querySelector('[data-worktree-branch="${branch}"]')`,
 				);
-				assert.equal(git("worktree", "list").trim().split("\n").length, 1);
+				assert.equal(git("worktree", "list").trim().split("\n").length, 2);
 				assert.ok(git("branch", "--list", branch).includes(branch));
+
+				// Switching projects reloads defaults and rechecks the new folder.
+				const plain = join(page.server.home, "plain");
+				await mkdir(plain);
+				const other = await db.makeWorkspace(
+					{
+						workspace: db.pi,
+						kind: Project.name,
+						name: "Plain",
+						input: { folder: plain, model: { provider, model: "faux-thinking", thinking: "high" } },
+						by: { kind: "person", person: page.as.person },
+					},
+					ctx,
+				);
+				await page.open(`/at/w/${project}`);
+				await b.wait(`document.querySelector('[data-start-branch]')`);
+				await b.click("[data-start-project]");
+				await b.click(`[data-pick-option="${other}"]`);
+				await b.wait(
+					`document.body.innerText.includes('Local only') && document.body.innerText.includes('faux-thinking') && document.body.innerText.includes('high')`,
+				);
+				assert.equal(await b.evaluate(`!!document.querySelector('[data-start-branch]')`), false);
 			} catch (error) {
 				console.log(await b.evaluate("document.body.innerText.slice(-1000)"), page.server.pageErrors);
 				throw error;

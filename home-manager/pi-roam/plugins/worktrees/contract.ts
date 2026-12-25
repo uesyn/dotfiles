@@ -3,6 +3,7 @@ import {
 	bool,
 	FolderPath,
 	method,
+	nullable,
 	obj,
 	oneOf,
 	Server,
@@ -16,6 +17,7 @@ import { worktreesPlugin as worktrees } from "./plugin.ts";
 export const messages = worktrees.messages({
 	en: {
 		title: "Worktrees",
+		start: "Start session",
 		error: (reason: string) => `Worktrees: ${reason}`,
 	},
 });
@@ -23,12 +25,17 @@ export const messages = worktrees.messages({
 const identity = { root: FolderPath, branch: str(), head: str() };
 const Target = obj(identity);
 export type Target = Static<typeof Target>;
-const Repository = obj({
+const source = {
 	root: FolderPath,
 	prefix: str(),
 	current: str(),
 	head: str(),
 	branches: arr(obj({ name: str(), commit: str(), taken: bool() })),
+};
+const Source = obj(source);
+export type Source = Static<typeof Source>;
+const Repository = obj({
+	...source,
 	rows: arr(obj({ ...identity, main: bool(), locked: bool(), inUse: bool(), dirty: bool() })),
 });
 export type Repository = Static<typeof Repository>;
@@ -41,13 +48,14 @@ const Plan = obj({
 });
 export type Plan = Static<typeof Plan>;
 export const Worktrees = worktrees.remote("git", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
+		source: method(obj({ folder: FolderPath }), nullable(Source)),
 		inspect: method(obj({ folder: FolderPath }), Repository),
-		create: method(obj({ folder: FolderPath, plan: Plan }), FolderPath),
+		create: method(obj({ folder: FolderPath, plan: Plan }), obj({ folder: FolderPath, target: Target })),
 		select: method(obj({ folder: FolderPath, target: Target }), FolderPath),
 		remove: method(obj({ folder: FolderPath, target: Target })),
 	},

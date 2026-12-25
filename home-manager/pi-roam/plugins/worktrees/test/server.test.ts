@@ -39,16 +39,25 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 				const api = await r.get(Worktrees, { workspace, machine });
 				const second = await r.get(Worktrees, { workspace: other, machine });
 				const read = () => api.inspect({ folder }, r);
+				const plain = join(server.home, "plain") as FolderPath;
+				await assert.rejects(api.source({ folder: plain }, r));
+				await mkdir(plain);
+				assert.equal(await api.source({ folder: plain }, r), null);
 				const repo = await read();
+				assert.equal((await api.source({ folder }, r))?.head, repo.head);
 				assert.equal(repo.rows.length, 1);
 				const branch = "feature/demo";
-				const root = await api.create(
+				const { folder: root, target } = await api.create(
 					{ folder, plan: { root: repo.root, mode: "new", base: "", commit: repo.head, branch } },
 					r,
 				);
 				assert.ok(root.startsWith(`${folder}.worktrees/${workspace}/`));
-				const target = { root, head: repo.head, branch };
+				assert.deepEqual(target, { root, head: repo.head, branch });
 				assert.equal(await api.select({ folder, target }, r), root);
+				git("-C", root, "switch", "-q", "--detach");
+				await assert.rejects(api.select({ folder: root, target }, r));
+				git("-C", root, "switch", "-q", branch);
+				assert.equal(await api.select({ folder: root, target }, r), root);
 				assert.equal((await second.inspect({ folder }, r)).rows.length, 1);
 				await assert.rejects(second.remove({ folder, target }, r));
 				const session = await db.makeWorkspace(

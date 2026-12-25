@@ -23,7 +23,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages, Worktrees } from "./contract.ts";
 import { liveSessions, usage } from "./usage.ts";
 import { create, dirty, inspect, remove, select, type Run } from "./worktree-git.ts";
-import { runner } from "./worktree-runner.ts";
+import { NotRepository, runner } from "./worktree-runner.ts";
 
 export default defineFacet((host) => {
 	serveSelections(host, [liveSessions]);
@@ -76,6 +76,17 @@ export default defineFacet((host) => {
 				}
 			}
 			return {
+				// The start screen needs refs, not status and usage scans of every checkout.
+				source: ({ folder }, ctx) =>
+					request(folder, ctx, async (git) => {
+						try {
+							const { root, prefix, current, head, branches } = await inspect(git, workspace);
+							return { root: root as FolderPath, prefix, current, head, branches };
+						} catch (error) {
+							if (error instanceof NotRepository) return null;
+							throw error;
+						}
+					}),
 				inspect: ({ folder }, ctx) =>
 					request(folder, ctx, async (git) => {
 						const { parent: _, rows, ...repo } = await inspect(git, workspace);
@@ -95,7 +106,10 @@ export default defineFacet((host) => {
 						const repo = await inspect(git, workspace);
 						const target = await create(git, repo, plan);
 						select(await inspect(git, workspace), target);
-						return checkedFolder(git, resolve, target.root, repo.prefix);
+						return {
+							folder: await checkedFolder(git, resolve, target.root, repo.prefix),
+							target: { ...target, root: target.root as FolderPath },
+						};
 					}),
 				select: ({ folder, target }, ctx) =>
 					request(folder, ctx, async (git, resolve) => {

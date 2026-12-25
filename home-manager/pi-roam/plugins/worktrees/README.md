@@ -1,6 +1,11 @@
 # Worktrees
 
-In Coding, open **Worktrees** in a project's row menu to start a session, or in a session's **+** menu to move the displayed conversation. A main conversation move also changes the session default. Pick a machine and Git folder with the standard location picker. Only people with Machine Use in that project may run Git. Use trusted repositories: Git filters may execute during checkout. No fetch, stash, copying of uncommitted changes or post-checkout hooks.
+**New session** replaces Coding's `StartComposer` through the public component registry, including the project start screen and any other app embedding that token. No Pi Roam patch is needed. Pick a project or Global, a machine and a folder. On a project's own machine its folder is fixed; switching machines starts with the same path, which you can change. Check that it is the intended repository on that machine.
+
+- **New worktree** creates a new branch from HEAD or a local branch, even one in use, without switching the source checkout. The new branch names the session unless you enter a name. **Local** uses the selected folder directly (unnamed sessions take their name from the first message). Global and confirmed non-Git folders use Local only. A missing folder or failed Git probe blocks Start; correct the folder or machine and refresh. If a previously detected repository disappears, confirm Local explicitly.
+- **Start session** (Cmd/Ctrl+Enter) creates an empty session immediately. Model and thinking start from Session defaults and can be changed for this session; privacy follows the defaults. No settings are written back. An existing session keeps its own settings. If checkout succeeded but session creation failed, retry in the same form to reuse the checkout. Retry checks the registered root, branch, commit and project folder again. Returning to settings keeps the checkout on disk.
+
+For existing worktrees, open **Worktrees** in a project's row menu to start a session, or in a session's **+** menu to move the displayed conversation. A main conversation move also changes the session default. Pick a machine and Git folder with the standard location picker. Only people with Machine Use in that project may run Git. Use trusted repositories: Git filters may execute during checkout. No fetch, stash, copying of uncommitted changes or post-checkout hooks.
 
 ## Scope and safety
 
@@ -12,7 +17,7 @@ In Coding, open **Worktrees** in a project's row menu to start a session, or in 
 
 ## Design and review notes
 
-- The rail action opens a page-owned sheet, while the session side entry binds to the displayed conversation. Both render the same picker. The server receives a project workspace, not a client-provided directory namespace. It checks the workspace kind and Machine Use. Session creation and moves use the person's native Make and Configure capabilities. The plugin does not override model, privacy or project defaults.
+- The rail action opens a page-owned sheet, while the session side entry binds to the displayed conversation. Both render the same picker. The server receives a project workspace, not a client-provided directory namespace. It checks the workspace kind and Machine Use. Session creation and moves use the person's native Make and Configure capabilities. The plugin does not edit project defaults.
 - Derive the namespace from the first `git worktree list --porcelain -z` record, never the selected linked checkout. Compare the whole project path segment and a single generated leaf. Never offer another project's checkout via an existing branch; Git's branch occupancy is repository-wide. The server reconstructs the eligible set on selection, creation and removal, not just when drawing rows.
 - `usage.ts` combines a server selection of direct sessions and a caller-scoped archive list. It reads the Sessions source registered with `PlaceFolders` rather than the aggregate that treats failures as empty. This is a snapshot, not a lease. A positive match blocks removal; a negative result still requires human confirmation. A failed scan aborts the request.
-- Tests cover the Git filter and removal guards, archive lookup after restart, cross-project requests and both UI entry points at desktop and phone widths. See the parent Pi Roam README for commands.
+- Tests cover the Git filter and removal guards, archive lookup after restart, cross-project requests and the start screen and both management entry points at desktop and phone widths. See the parent Pi Roam README for commands.

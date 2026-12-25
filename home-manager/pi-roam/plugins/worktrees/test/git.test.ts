@@ -75,3 +75,16 @@ test("reject locked, changed, ignored, untracked, hidden and stale checkouts", a
 	await reject();
 	assert.equal(readFileSync(join(sub, "a"), "utf8"), "changed");
 });
+
+test("a checked-out base can seed a new branch without switching either working tree", async (t) => {
+	const { git, target, plan } = await setup(t);
+	await git("-C", target.root, "commit", "--allow-empty", "-qm", "base only");
+	const commit = await git("-C", target.root, "rev-parse", "HEAD");
+	assert.notEqual(commit, plan.commit);
+	const repo = await inspect(git, "project");
+	const child = await create(git, repo, { ...plan, branch: "child", base: plan.branch, commit });
+	assert.equal(await git("-C", child.root, "rev-parse", "HEAD"), commit);
+	assert.equal(await git("-C", child.root, "branch", "--show-current"), "child");
+	assert.equal(await git("-C", target.root, "branch", "--show-current"), plan.branch);
+	assert.equal(await git("branch", "--show-current"), "main");
+});

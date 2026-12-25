@@ -27,3 +27,9 @@
 .actions {
 	justify-content: flex-end;
 }
+
+.start {
+	inline-size: min(100%, 36rem);
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+}

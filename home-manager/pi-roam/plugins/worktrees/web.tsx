@@ -7,6 +7,9 @@ import {
 	AddIcon,
 	ArrowBackIcon,
 	CallSplitIcon,
+	Components,
+	componentOf,
+	command,
 	CheckIcon,
 	CheckRow,
 	DeleteIcon,
@@ -26,7 +29,7 @@ import {
 	useHeld,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailActions } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailActions, StartComposer } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import {
 	LocationPicker,
@@ -37,6 +40,7 @@ import {
 import { SessionParts, sidePart, type SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { messages, type Repository, type Target, Worktrees } from "./contract.ts";
+import { NewSession, startCommand } from "./new-session.tsx";
 import styles from "./worktrees.module.css";
 
 const token = plugin("local.worktrees").sidePart<undefined>("worktrees");
@@ -49,6 +53,8 @@ type Pick = (location: Location, context: Context) => Promise<void>;
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	command(self, startCommand);
+	self.contribute(Components, [componentOf(StartComposer, NewSession, { replaces: true })]);
 	// A rail menu is unmounted after its action. Keep the sheet in the page.
 	let show: ((start: Start) => void) | undefined;
 	pageHold(self, function Sheets() {
@@ -200,7 +206,7 @@ function List({ project, location, session, current, pick }: Props & { location:
 	const submit = () =>
 		void run(async (ctx) => {
 			if (!repo || screen.kind === "list") return;
-			let destination;
+			let destination: Location["folder"];
 			if ("row" in screen) {
 				const { root, branch, head } = screen.row;
 				const target: Target = { root, branch, head };
@@ -214,10 +220,11 @@ function List({ project, location, session, current, pick }: Props & { location:
 				const ref = existing ? branch : base;
 				const commit = ref ? repo.branches.find((b) => b.name === ref)?.commit : repo.head;
 				if (!commit) return;
-				destination = await api.create(
+				const checkout = await api.create(
 					{ folder, plan: { mode: existing ? "existing" : "new", branch, base, root: repo.root, commit } },
 					ctx,
 				);
+				destination = checkout.folder;
 				tell(`Created ${destination}. If opening fails, refresh and select this checkout.`);
 			}
 			await pick({ machine, folder: destination }, ctx);

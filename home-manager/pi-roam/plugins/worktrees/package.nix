@@ -10,6 +10,7 @@ lib.fileset.toSource {
     ./plugin.ts
     ./server.ts
     ./usage.ts
+    ./new-session.tsx
     ./web.tsx
     ./worktree-git.ts
     ./worktree-runner.ts
