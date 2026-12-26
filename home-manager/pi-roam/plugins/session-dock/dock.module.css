@@ -1,0 +1,118 @@
+.right,
+.dock {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-block-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+.right[hidden],
+.dock[hidden] {
+  display: none;
+}
+.bar {
+  display: flex;
+  block-size: 26px;
+  flex: none;
+}
+.bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  border: 0;
+  padding-inline: 12px;
+  cursor: pointer;
+}
+.grip {
+  flex: 1;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.grip::after {
+  content: "";
+  display: block;
+  margin: 11px auto;
+  width: 44px;
+  height: 3px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.3;
+}
+.grip:hover::after {
+  opacity: 0.8;
+}
+.content:not([hidden]) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Keep Coding's column layout and the terminal's percentage height. The
+   frame is already an inline-size query container, so cqi refers to it. */
+[data-coding-session]:has(> .right:not([hidden])) {
+  position: relative;
+}
+[data-coding-session]:has(> .right:not([hidden])) > :is([data-coding-area], [data-view-shortcuts], .dock) {
+  margin-inline-end: var(--session-dock-width);
+}
+.right {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--session-dock-width);
+  box-sizing: border-box;
+  padding-inline-start: 7px;
+  border-block-start: none;
+  border-inline-start: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+.right[data-folded] {
+  padding-inline-start: 0;
+}
+.right[data-folded] .bar {
+  block-size: 100%;
+}
+.tabs {
+  display: flex;
+  overflow: auto;
+  scrollbar-width: thin;
+  min-inline-size: 0;
+}
+.tabs button {
+  flex: none;
+  white-space: nowrap;
+}
+.tabs button:hover,
+.tabs button[aria-expanded="true"] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.tabs button[aria-expanded="true"] {
+  box-shadow: inset 0 -2px currentColor;
+}
+.right[data-folded] .tabs {
+  writing-mode: vertical-rl;
+  width: 100%;
+}
+.dock .grip {
+  min-width: 48px;
+}
+.right > .grip {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 7px;
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+}
+.right > .grip::after {
+  margin: 0;
+  width: 3px;
+  height: 44px;
+}

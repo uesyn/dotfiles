@@ -68,22 +68,17 @@ Pi-specific copy of `local.btw`, remove it before switching: a Pi-specific copy
 takes precedence over the shared one. Verify the loaded copy after switching;
 the shared-root installation has not yet been verified end-to-end.
 
-## View Shortcuts plugin
+## Session Dock plugin
 
-`local.view-shortcuts` adds a right-aligned row above session tabs
-without patching Coding or replacing the + menu. Home Manager installs it by
-default. See [View Shortcuts](plugins/view-shortcuts/README.md) for icon,
-label and ordering options and how placement differs in multi-split layouts.
+[Session Dock](plugins/session-dock/README.md) (`local.session-dock`) combines
+view shortcuts with tabbed right and bottom docks. See its README for the
+`dotfiles.pi-roam.session-dock` options. Move old `dotfiles.pi-roam.view-shortcuts`
+settings to `dotfiles.pi-roam.session-dock.shortcuts` (the old path warns).
 
-## Terminal Dock plugin
-
-`plugins/terminal-dock/` provides `local.terminal-dock`, installed in the shared
-plugin root when Pi Roam is enabled. It adds a resizable desktop terminal below
-coding sessions; see its README for usage and limitations. Stop Pi Roam before
-switching. If a Pi already has a source or Pi-specific copy of
-`local.terminal-dock`, remove it before switching: a Pi-specific copy takes
-precedence over the shared one. Verify the loaded copy and dock after switching.
-The shared-root installation has not yet been verified end-to-end.
+Stop Pi Roam before switching. Home Manager replaces its old `local.terminal-dock`
+and `local.view-shortcuts` links. Remove separately installed copies of either
+plugin before restarting to avoid competing layouts or duplicate toolbars.
+The new ID starts with default terminal height and fold state.
 
 ## GitHub read-only plugin
 

@@ -1,39 +1,18 @@
-import { defineFacet } from "@earendil-works/pi-roam/v1";
-import {
-  AddIcon,
-  plugin,
-  useMessageText,
-  useNarrowViewport,
-  useRegistry,
-} from "@earendil-works/pi-roam/v1/web";
-import { SessionParts, sidePart, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useMessageText, useNarrowViewport, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { SessionParts, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useMemo } from "react";
-import { shortcuts } from "./plugin.ts";
+import { dock } from "./plugin.ts";
 import { settings } from "./settings.ts";
 import { selectShortcuts } from "./shortcuts.ts";
 import styles from "./shortcuts.module.css";
 
-const web = plugin("local.view-shortcuts");
-const messages = shortcuts.messages({ en: { title: "View shortcuts" } });
-const title = messages.message("title");
+const title = dock.messages({ en: { title: "View shortcuts" } }).message("title");
 
-export default defineFacet((_host, self) => {
-  // Pi Roam 1.11 has no session toolbar slot. Both SessionCommands and
-  // local.terminal-dock currently render commands as direct frame children.
-  // This is not guaranteed by the commands API; tests/browser.mjs checks both.
-  self.contribute(SessionParts, [
-    sidePart({
-      token: web.sidePart<undefined>("bar"),
-      title,
-      icon: AddIcon,
-      opens: "open",
-      component: () => null,
-      commands: Shortcuts,
-    }),
-  ]);
-});
-
-function Shortcuts() {
+export function Toolbar({
+  docks,
+}: {
+  docks: readonly { part: string; active: boolean; toggle: () => void }[];
+}) {
   const parts = useRegistry(SessionParts);
   const side = useSessionSide();
   const narrow = useNarrowViewport();
@@ -55,6 +34,7 @@ function Shortcuts() {
       {buttons.map(({ entry, icon }) => {
         if (entry.slot !== "side") return null;
         const label = text(entry.title);
+        const panel = docks.find((d) => d.part === entry.part);
         return (
           <button
             key={entry.part}
@@ -62,7 +42,8 @@ function Shortcuts() {
             title={label}
             aria-label={label}
             data-view-shortcut={entry.part}
-            onClick={() => side.open({ part: entry.part })}
+            aria-pressed={panel?.active}
+            onClick={() => (panel ? panel.toggle() : side.open({ part: entry.part }))}
           >
             {settings.showIcons && <span aria-hidden="true">{icon ?? <entry.icon />}</span>}
             {settings.showLabels && label}

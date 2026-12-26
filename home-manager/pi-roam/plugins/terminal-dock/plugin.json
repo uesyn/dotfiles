@@ -1,7 +1,0 @@
-{
-  "name": "local.terminal-dock",
-  "version": "0.1.0",
-  "title": "Terminal Dock",
-  "description": "A resizable session terminal below the desktop coding grid.",
-  "requires": ["pi.coding", "pi.transcript", "pi.terminals"]
-}

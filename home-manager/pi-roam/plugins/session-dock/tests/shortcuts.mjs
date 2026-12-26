@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { test } from "node:test";
@@ -18,27 +18,30 @@ import {
 
 const root = resolve(import.meta.dirname, "..");
 for (const dock of [false, true]) {
-  test(`shortcuts above Chat, terminal dock: ${dock}`, { skip: BROWSER_SKIP, timeout: 60000 }, async (t) => {
-    const plugins = [root];
+  test(`shortcuts above Chat, session dock: ${dock}`, { skip: BROWSER_SKIP, timeout: 60000 }, async (t) => {
+    // Exercise the Home Manager settings file without modifying the checkout.
+    const copy = mkdtempSync(resolve(tmpdir(), "pi-view-shortcuts-"));
+    t.after(() => rmSync(copy, { recursive: true, force: true }));
+    cpSync(root, copy, { recursive: true, filter: (path) => !path.endsWith("/node_modules") });
+    const shortcuts = {
+      enable: true,
+      showOnMobile: false,
+      showIcons: true,
+      showLabels: false,
+      defaultIcons: { "pi.files.pane": "📁" },
+      items: [{ part: "pi.files.pane" }, { part: "pi.terminals.pane" }],
+    };
+    const config = JSON.parse(readFileSync(resolve(root, "settings.json")));
+    config.right.enable = false;
+    config.bottom.enable = dock;
     if (dock) {
-      // Exercise the Home Manager settings file without modifying the checkout.
-      const copy = mkdtempSync(resolve(tmpdir(), "pi-view-shortcuts-"));
-      t.after(() => rmSync(copy, { recursive: true, force: true }));
-      cpSync(root, copy, { recursive: true, filter: (path) => !path.endsWith("/node_modules") });
-      const config = {
-        showOnMobile: false,
-        showIcons: true,
-        showLabels: false,
-        defaultIcons: { "pi.files.pane": "📁" },
-        items: [{ part: "pi.files.pane" }, { part: "pi.terminals.pane" }],
-      };
-      writeFileSync(resolve(copy, "settings.json"), JSON.stringify(config));
-      plugins.splice(0, 1, copy, resolve(root, "../terminal-dock"));
+      config.shortcuts = shortcuts;
+      config.bottom.defaultHeight = 38;
+      config.bottom.items = ["pi.vcs.changes", "pi.terminals.pane"];
     }
-    const ui = await openPage(
-      { plugins: [...plugins, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP },
-      ctx,
-    );
+    writeFileSync(resolve(copy, "settings.json"), JSON.stringify(config));
+
+    const ui = await openPage({ plugins: [copy, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, ctx);
     t.after(() => ui.close(ctx));
     const { server, browser: b } = ui;
     const { pi, machine } = await server.host.root(
@@ -71,6 +74,13 @@ for (const dock of [false, true]) {
         await b.evaluate(`!!document.querySelector('[data-coding-session] > section button[aria-expanded]')`),
       );
       assert.ok(await b.evaluate(`!!document.querySelector('[data-view-shortcut="pi.terminals.pane"] svg')`));
+    }
+    if (dock) {
+      await b.click('[data-view-shortcut="pi.terminals.pane"]');
+      await b.wait(`!!document.querySelector('[aria-label="Terminal height"][aria-valuenow="38"]')`);
+      await b.click('[data-dock-part="pi.vcs.changes"]');
+      await b.wait(`!!document.querySelector('[data-dock-body="pi.vcs.changes"]:not([hidden])')`);
+      await b.click('[data-dock-part="pi.vcs.changes"]');
     }
     await b.click("[data-coding-add]");
     await b.wait(`!!document.querySelector('[data-coding-add-item="pi.files.pane"]')`);

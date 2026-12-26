@@ -4,6 +4,8 @@ let
     root = ./.;
     fileset = lib.fileset.unions [
       ./icons.ts
+      ./dock.module.css
+      ./toolbar.tsx
       ./settings.ts
       ./package.json
       ./plugin.json
@@ -15,7 +17,7 @@ let
     ];
   };
 in
-runCommand "pi-view-shortcuts" { settingsJSON = builtins.toJSON settings; } ''
+runCommand "pi-session-dock" { settingsJSON = builtins.toJSON settings; } ''
   mkdir -p "$out"
   cp ${src}/* "$out/"
   printf '%s\n' "$settingsJSON" > "$out/settings.json"

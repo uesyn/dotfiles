@@ -3,7 +3,7 @@ let
   cfg = config.dotfiles.pi-roam;
 in
 {
-  imports = [ ./plugins/view-shortcuts ];
+  imports = [ ./plugins/session-dock ];
 
   options.dotfiles.pi-roam.enable = lib.mkEnableOption "the experimental npm-based Pi Roam package" // {
     default = true;
@@ -23,7 +23,5 @@ in
       pkgs.callPackage ./plugins/threads/package.nix { };
     xdg.configFile."pi/plugins/local.github".source =
       pkgs.callPackage ./plugins/github-read/package.nix { };
-    xdg.configFile."pi/plugins/local.terminal-dock".source =
-      pkgs.callPackage ./plugins/terminal-dock/package.nix { };
   };
 }

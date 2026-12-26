@@ -1,0 +1,7 @@
+{
+  "name": "local.session-dock",
+  "version": "0.1.0",
+  "title": "Session Dock",
+  "description": "Session shortcuts and resizable, tabbed right and bottom docks.",
+  "requires": ["pi.coding", "pi.layout", "pi.transcript", "pi.terminals"]
+}

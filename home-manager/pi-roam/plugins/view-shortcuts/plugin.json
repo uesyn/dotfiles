@@ -1,7 +1,0 @@
-{
-  "name": "local.view-shortcuts",
-  "version": "0.1.0",
-  "title": "View Shortcuts",
-  "description": "Right-aligned shortcuts above the session tabs.",
-  "requires": ["pi.coding", "pi.transcript"]
-}

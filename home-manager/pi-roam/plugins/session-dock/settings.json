@@ -1,0 +1,12 @@
+{
+  "shortcuts": {
+    "enable": true,
+    "showOnMobile": true,
+    "showIcons": true,
+    "showLabels": false,
+    "defaultIcons": {},
+    "items": null
+  },
+  "right": { "enable": true, "items": ["local.threads.changes", "pi.files.pane", "pi.vcs.changes"], "defaultWidth": 42 },
+  "bottom": { "enable": true, "items": ["pi.terminals.pane"], "defaultHeight": 32 }
+}
