@@ -4,7 +4,7 @@ Review source files, Git changes, images and PDFs with the session's main agent.
 
 ## セットアップ
 
-Pi Roam 1.11.0 用のローカルプラグインです。このリポジトリでは Home Manager が共有プラグインとしてインストールします。切り替え時の注意は `home-manager/pi-roam/README.md` を参照してください。
+Pi Roam 1.12.0 用のローカルプラグインです。このリポジトリでは Home Manager が共有プラグインとしてインストールします。切り替え時の注意は `home-manager/pi-roam/README.md` を参照してください。
 
 `pi.vcs` は必須です。Git 差分には `pi.git` と作業マシンの Git も必要です。Threads は `pi.vcs` が提供する `VcsBackends` レジストリ経由で標準の Git 実装を利用します。`pi.vcs` は有効のままにしてください。`pi.git` がなくても、通常ファイルのコメントや保存済みの下書き一覧は利用できます。
 

@@ -1,10 +1,10 @@
 # ちょっと質問
 
-Pi Roam 1.11.0. Open the Main composer footer button or type `/btw ` to start a side question. Submit inside the dialog. Each thread takes a snapshot at first send. Only the standard read registration can execute, in the current working directory. No durable history. Closing retains the thread until the composer is unmounted. Main must have run on this worker since the plugin loaded.
+Pi Roam 1.12.0. Open the Main composer footer button or type `/btw ` to start a side question. Submit inside the dialog. Each thread takes a snapshot at first send. Only the standard read registration can execute, in the current working directory. No durable history. Closing retains the thread until the composer is unmounted. Main must have run on this worker since the plugin loaded.
 
 ## 導入
 
-Pi Roam 1.11.0 用のローカルプラグインです。このリポジトリでは Home Manager が共有プラグインとしてインストールします。詳細は `home-manager/pi-roam/README.md` を参照してください。開発時は `npm ci` 後に `npm run check` と `npm test` を実行します。
+Pi Roam 1.12.0 用のローカルプラグインです。このリポジトリでは Home Manager が共有プラグインとしてインストールします。詳細は `home-manager/pi-roam/README.md` を参照してください。開発時は `npm ci` 後に `npm run check` と `npm test` を実行します。
 
 Main の入力欄の吹き出しアイコン「ちょっと質問」、または `/btw ` で開きます。通常のメッセージと混ぜず、横質問の入力欄で送信してください。PC は Enter で送信、Shift+Enter で改行、Esc で閉じます。タッチ端末では Enter で改行し、送信ボタンで送信します。「＋ 新しい質問」は最新の Main から作り直し、選択メニューで元の質問に戻れます。履歴と下書きは一時的です。ページの再読み込み、セッション切替、ワーカーの再起動で失われる場合があります。
 

@@ -8,13 +8,13 @@
 		"check": "tsc --noEmit && pi-roam plugin check"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-roam": "1.11.0",
+		"@earendil-works/pi-roam": "1.12.0",
 		"@types/node": "^22.19.19",
 		"@types/react": "^19",
 		"typescript": "^5.9.3"
 	},
 	"peerDependencies": {
-		"@earendil-works/pi-roam": "^1.11.0"
+		"@earendil-works/pi-roam": "^1.12.0"
 	},
 	"exports": {
 		"./contract": "./contract.ts"
