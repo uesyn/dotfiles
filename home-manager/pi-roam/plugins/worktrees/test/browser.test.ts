@@ -60,7 +60,16 @@ for (const viewport of [DESKTOP, PHONE])
 					await b.wait(`!!${button}`);
 					await b.evaluate(`${button}.click()`);
 				};
-				await b.wait(`document.querySelector('[data-start-branch]')`);
+				const openStart = async () => {
+					await b.wait(`!!document.querySelector('[data-coding-start-composer]')`);
+					if (viewport === PHONE) await b.click("[data-coding-rail-open]");
+					const menu = `document.querySelector('[data-coding-more][aria-label="Actions for Demo"]')`;
+					await b.wait(menu);
+					await b.evaluate(`${menu}.click()`);
+					await click("New session with worktree…");
+					await b.wait(`!!document.querySelector('[data-start-branch]')`);
+				};
+				await openStart();
 				// A failed refresh must not silently switch an isolated session to Local.
 				const refresh = () => b.click('[aria-label="Refresh branches"]');
 				await rename(folder, `${folder}-away`);
@@ -89,16 +98,8 @@ for (const viewport of [DESKTOP, PHONE])
 				await b.wait(`document.querySelector('[data-coding-session]')`);
 				assert.equal(git("branch", "--show-current").trim(), "main");
 				assert.ok(git("branch", "--list", startBranch).includes(startBranch));
-				for (const type of ["keyDown", "keyUp"])
-					await b.call("Input.dispatchKeyEvent", {
-						type,
-						key: "k",
-						code: "KeyK",
-						windowsVirtualKeyCode: 75,
-						modifiers: 2,
-					});
-				await b.click('[data-command-row="New session"]');
-				await b.wait(`document.querySelector('[data-start-branch]')`);
+				await page.open(`/at/w/${project}`);
+				await openStart();
 				await click("Local");
 				await b.wait(`!document.querySelector('[data-start-branch]')`);
 				await click("Start session");
@@ -173,7 +174,7 @@ for (const viewport of [DESKTOP, PHONE])
 					ctx,
 				);
 				await page.open(`/at/w/${project}`);
-				await b.wait(`document.querySelector('[data-start-branch]')`);
+				await openStart();
 				await b.click("[data-start-project]");
 				await b.click(`[data-pick-option="${other}"]`);
 				await b.wait(

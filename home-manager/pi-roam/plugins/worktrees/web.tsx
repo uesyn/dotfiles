@@ -7,8 +7,6 @@ import {
 	AddIcon,
 	ArrowBackIcon,
 	CallSplitIcon,
-	Components,
-	componentOf,
 	command,
 	CheckIcon,
 	CheckRow,
@@ -29,7 +27,7 @@ import {
 	useHeld,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailActions, StartComposer } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailActions, type RailAction } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import {
 	LocationPicker,
@@ -50,7 +48,7 @@ const info = ["info"] as const;
 const none = [] as const;
 
 type Start = { project: WorkspaceId; open: (id: WorkspaceId) => void };
-type Sheet = Start | { session: WorkspaceId; project: WorkspaceId; name: string };
+type Sheet = (Start & { create: boolean }) | { session: WorkspaceId; project: WorkspaceId; name: string };
 type Pick = (location: Location, context: Context) => Promise<void>;
 
 type SheetChannel = { show: ((start: Sheet) => void) | undefined };
@@ -72,8 +70,23 @@ function Sheets({ channel }: { channel: SheetChannel }) {
 			</RowSheet>
 		);
 	return (
-		<RowSheet Icon={CallSplitIcon} title="Worktrees" line={null} onClose={() => set(undefined)}>
-			{() => <StartSession {...start} />}
+		<RowSheet
+			Icon={CallSplitIcon}
+			title={start.create ? "New session with worktree" : "Worktrees"}
+			line={null}
+			onClose={() => set(undefined)}
+		>
+			{({ close }) => {
+				const open = (id: WorkspaceId) => {
+					close();
+					start.open(id);
+				};
+				return start.create ? (
+					<NewSession place={start.project} onStarted={open} />
+				) : (
+					<StartSession project={start.project} open={open} />
+				);
+			}}
 		</RowSheet>
 	);
 }
@@ -81,7 +94,6 @@ function Sheets({ channel }: { channel: SheetChannel }) {
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, startCommand);
-	self.contribute(Components, [componentOf(StartComposer, NewSession, { replaces: true })]);
 	// A rail menu is unmounted after its action. Keep the sheet in the page.
 	const channel: SheetChannel = { show: undefined };
 	pageHold(self, () => <Sheets channel={channel} />);
@@ -102,24 +114,24 @@ export default defineFacet((_host, self) => {
 					requestAnimationFrame(() => channel.show?.({ project, session: row.workspace, name: row.name }));
 			},
 		},
-		{
-			id: "local.worktrees.open",
-			order: 21,
-			title,
+		...[true, false].map((create): RailAction => ({
+			id: create ? "local.worktrees.new-session" : "local.worktrees.open",
+			order: create ? 21 : 22,
+			title: create ? messages.message("newSession") : title,
 			icon: CallSplitIcon,
 			appliesTo: (row) =>
 				row.kind === "workspace" && row.workspaceKind === Project.name && row.presence.kind === "present",
 			async run(row, _ctx, links) {
-				// On phones the rail action closes its own sheet (and any sheets above it)
-				// when run resolves. Open ours after that close, not on top of it.
+				// Let the rail menu finish closing before opening another sheet on phones.
 				requestAnimationFrame(() =>
 					channel.show?.({
+						create,
 						project: row.workspace,
 						open: (workspace) => links.open({ kind: "workspace", workspace }),
 					}),
 				);
 			},
-		},
+		})),
 	]);
 	self.contribute(SessionParts, [sidePart({ token, title, icon: CallSplitIcon, component: SessionPane })]);
 });

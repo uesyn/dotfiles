@@ -18,6 +18,7 @@ import { worktreesPlugin as worktrees } from "./plugin.ts";
 export const messages = worktrees.messages({
 	en: {
 		title: "Worktrees",
+		newSession: "New session with worktree…",
 		start: "Start session",
 		deleteSession: "Delete with worktree…",
 		error: (reason: string) => `Worktrees: ${reason}`,

@@ -1,5 +1,5 @@
 import { Button, Heading, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
-import { mayMake, PI_WORKSPACE, Pi, sessionOf, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { mayMake, PI_WORKSPACE, Pi, type SessionId, sessionOf, withAbortSignal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
@@ -15,12 +15,10 @@ import {
 	useAction,
 	useCommand,
 	useHeld,
-	useLinks,
 	useRolePlaces,
 	useThings,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import type { StartComposerProps } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { firstOffered, ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { FirstLogin, LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -37,11 +35,13 @@ function randomBranch() {
 	return `pi/${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(16).padStart(8, "0")}`;
 }
 
-export function NewSession(props: StartComposerProps) {
+type StartProps = { place: WorkspaceId; onStarted: (session: SessionId) => void };
+
+export function NewSession(props: StartProps) {
 	return <Start key={props.place} {...props} />;
 }
 
-function Start({ place, onStarted }: StartComposerProps) {
+function Start({ place, onStarted }: StartProps) {
 	const [project, choose] = useState(place);
 	const [name, rename] = useState("");
 	const places = useRolePlaces(PI_WORKSPACE, makes);
@@ -80,13 +80,12 @@ function Start({ place, onStarted }: StartComposerProps) {
 	);
 }
 
-type SettingsProps = StartComposerProps & { name: string; action: ReturnType<typeof useAction> };
+type SettingsProps = StartProps & { name: string; action: ReturnType<typeof useAction> };
 function Settings({ place, name, onStarted, action }: SettingsProps) {
 	const workspace = useWorkspace(place, read);
 	const nearest = useNearestDefaults(place);
 	const machines = useMachines(place);
 	const offered = useSessionModels(place, "new");
-	const links = useLinks();
 	const [picked, pick] = useState<LocationChoice>();
 	const [override, changeModel] = useState<ModelChoice>();
 	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
@@ -118,21 +117,18 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 	const { overlap } = useAction();
 	const [revision, refresh] = useState(0);
 	const [scan, scanned] = useState<{ key: string; source?: Source | null; error?: string }>();
-	const pathKey = JSON.stringify([machine, folder]);
-	const [lastRepo, setLastRepo] = useState<string>();
-	const key = JSON.stringify([pathKey, revision]);
+	const key = JSON.stringify([machine, folder, revision]);
 	useEffect(() => {
 		if (created || !api || !folder) return;
 		let live = true;
 		void overlap((ctx) => api.source({ folder }, ctx)).then((result) => {
 			if (!live) return;
-			if (result.kind === "done" && result.value) setLastRepo(pathKey);
 			scanned(result.kind === "done" ? { key, source: result.value } : { key, error: result.error });
 		});
 		return () => {
 			live = false;
 		};
-	}, [api, created, folder, key, overlap, pathKey]);
+	}, [api, created, folder, key, overlap]);
 	const result = api && scan?.key === key ? scan : undefined;
 	const repo = result?.source;
 	const [local, setLocal] = useState(false);
@@ -146,8 +142,8 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 		life.current = controller;
 		return () => controller.abort();
 	}, []);
-	// A repository disappearing during refresh must not change the user's choice to Local.
-	const confirmLocal = result?.source === null && lastRepo === pathKey && !local;
+	// An unavailable worktree must never silently switch the user to Local.
+	const confirmLocal = (!git || result?.source === null) && !local;
 	const newTree = !!repo && !local;
 	const commit = base ? repo?.branches.find((b) => b.name === base)?.commit : repo?.head;
 	const duplicate = repo?.branches.some((b) => b.name === branch);
@@ -163,7 +159,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 		ready &&
 		valid &&
 		nearest.kind === "ready" &&
-		(created ? !!api : !git || (result?.source !== undefined && !confirmLocal)) &&
+		(created ? !!api : !confirmLocal && (!git || result?.source !== undefined)) &&
 		!action.pending &&
 		(created || !newTree || (commit && branch.trim() && !duplicate));
 	function move(to: LocationChoice) {
@@ -218,8 +214,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 				ctx,
 			);
 			if (ctx.abortSignal?.aborted) return;
-			if (onStarted) onStarted(sessionOf(workspace));
-			else links.open({ kind: "workspace", workspace });
+			onStarted(sessionOf(workspace));
 		});
 	}
 	useCommand(startCommand, canStart ? start : undefined);
@@ -298,6 +293,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 					)}
 					{waiting && <RowNote>Checking folder…</RowNote>}
 					{result?.source === null && <RowNote>Not a Git repository. Local only.</RowNote>}
+					{!git && <RowNote>No project repository selected. Local only.</RowNote>}
 					{confirmLocal && (
 						<Button hierarchy="secondary" onClick={() => setLocal(true)}>
 							Use Local
