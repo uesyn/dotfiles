@@ -21,12 +21,6 @@ in
     default = true;
   };
 
-  options.dotfiles.pi-roam.studio.startApp = lib.mkOption {
-    type = lib.types.bool;
-    default = true;
-    description = "Set Studio as the default Pi's shared Start app when an owner loads a page. Disable for manual selection in Preferences.";
-  };
-
   options.dotfiles.pi-roam.settings = lib.mkOption {
     type = lib.types.attrsOf json.type;
     default = { };
@@ -46,11 +40,6 @@ in
     xdg.configFile."pi/plugins/local.studio" = lib.mkIf cfg.studio.enable {
       source = pkgs.callPackage ./plugins/studio/package.nix { };
     };
-    xdg.configFile."pi/server/default/plugins/local.studio-start" =
-      lib.mkIf (cfg.studio.enable && cfg.studio.startApp)
-        {
-          source = ./plugins/studio-start;
-        };
     xdg.configFile."pi/plugins/local.worktrees".source =
       pkgs.callPackage ./plugins/worktrees/package.nix
         { };

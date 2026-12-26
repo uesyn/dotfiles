@@ -65,13 +65,12 @@ changes, Studio won't retry in an arbitrary group. Without `SessionTabs`,
 only the standard open action is available and placement isn't guaranteed.
 CSS hiding doesn't suspend background work or change native visibility.
 
-Studio does not require other local plugins. The optional `local.studio-start`
-integration manages the Start app separately for the default Pi.
+Studio does not require other local plugins. An owner can choose Studio under
+**Preferences → This Pi → Start app** to make it the default at `/`.
 
 ## Tests
 
 Install development dependencies with `npm install --ignore-scripts`, then run
 `npm run typecheck`. Set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` before
 `npm test`. Set `STUDIO_WORKTREES` to a Worktrees plugin directory to also run
-the optional integration test. Set `STUDIO_START` to the adjacent `studio-start` directory as well to
-verify managed Home navigation without an app query.
+the optional integration test.

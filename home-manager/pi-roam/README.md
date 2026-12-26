@@ -89,18 +89,12 @@ the shared-root installation has not yet been verified end-to-end.
 
 ## Studio app
 
-[Studio](plugins/studio/README.md) (`local.studio`) is the managed default
-Pi's **Start app**. On an owner's page load, the Pi-specific `local.studio-start`
-uses the public `DefaultApp` preference to set Studio for everyone on that Pi.
-It only writes on a mismatch. The first page keeps its current app; open
-`/` again without an app query to use Studio. Other named Pis, explicit `?app=` links and
-workspace **Opens with** settings are unaffected. Use the app switcher to
-visit Coding, or **Opens with → Studio** for direct project links.
-
-Set `dotfiles.pi-roam.studio.startApp = false;` to stop managing this choice,
-then pick **Preferences → This Pi → Start app**. Disabling management alone
-does not undo the saved choice. `dotfiles.pi-roam.studio.enable = false;`
-omits both plugins. A missing Start app is skipped by Pi Roam.
+Home Manager installs [Studio](plugins/studio/README.md) (`local.studio`)
+without changing the Start app. Set `dotfiles.pi-roam.studio.enable = false;`
+to omit Studio. To use it at `/`, an owner can select **Preferences → This Pi
+→ Start app → Studio** for everyone on this Pi. Explicit `?app=` links and
+workspace **Opens with** settings remain independent. Removing automatic
+management does not reset a previously saved choice.
 
 Session Dock has been retired. Remove any `dotfiles.pi-roam.session-dock`
 or `dotfiles.pi-roam.view-shortcuts` declarations before switching. Stop Pi

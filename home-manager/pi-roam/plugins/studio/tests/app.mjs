@@ -25,15 +25,12 @@ for (const withWorktrees of [false, true]) {
       timeout: 100000,
     },
     async (t) => {
-      const managed = withWorktrees && !!process.env.STUDIO_START;
       const plugins = [root, TEST_MODEL_PROVIDER];
       if (withWorktrees) plugins.push(resolve(process.env.STUDIO_WORKTREES));
-      if (managed) plugins.push(resolve(process.env.STUDIO_START));
       const page = await openPage({ plugins, viewport: DESKTOP, as: owner }, ctx);
       t.after(() => page.close(ctx));
       const b = page.browser;
       const db = await thingsStore(page.server.host, ctx);
-      if (managed) await db.setDefaultApp({ app: "pi.home.app" }, ctx);
       const provider = await testModelProvider(
         page.server,
         { workspace: db.pi, by: page.as, script: ["reply"] },
@@ -51,10 +48,10 @@ for (const withWorktrees of [false, true]) {
         ctx,
       );
       const wait = (selector) => b.wait(`!!document.querySelector('${selector}')`);
-      if (managed) {
-        // The first owner page updates the preference without redirecting
-        // an explicit app URL. The next bare Home visit is checked below.
-        await page.open("/?app=pi.coding.app");
+      if (withWorktrees) {
+        // Studio must respect the owner's choice of another Start app.
+        await db.setDefaultApp({ app: "pi.coding.app" }, ctx);
+        await page.open("/");
         await wait("[data-coding-rail-foot]");
         assert.equal(await b.evaluate(`!!document.querySelector('[data-studio]')`), false);
       }
@@ -267,8 +264,9 @@ for (const withWorktrees of [false, true]) {
       await b.wait(
         `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() === false`,
       );
-      // A managed owner page sets the real Start app. No app query on Home.
-      await page.open(managed ? "/" : `/${app}`);
+      // Simulate the owner choosing Studio in Preferences.
+      await db.setDefaultApp({ app: "local.studio.app" }, ctx);
+      await page.open("/");
       await b.wait(`document.querySelector('[data-studio-sidebar]').getBoundingClientRect().width > 300`);
       await wait(`[data-studio-tab="${id}"][aria-current]`);
       await b.wait(
