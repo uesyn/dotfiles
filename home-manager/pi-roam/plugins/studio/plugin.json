@@ -1,0 +1,8 @@
+{
+  "name": "local.studio",
+  "version": "0.1.0",
+  "title": "Studio",
+  "description": "A session workspace with a project list, session tabs and native panes.",
+  "icon": "code",
+  "requires": ["pi.coding", "pi.sessions", "pi.transcript"]
+}

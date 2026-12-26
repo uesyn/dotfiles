@@ -1,0 +1,740 @@
+/* Only style Studio-owned controls. SessionFrame, the command menu and all
+   contributed panes keep their own Elanor theme and native interaction. */
+.shell {
+  --paper: var(--semantic-color-background-canvas);
+  --ink: var(--semantic-color-text-primary);
+  --muted: var(--semantic-color-text-secondary);
+  --accent: var(--semantic-color-text-link);
+  --edge: color-mix(in srgb, var(--ink) 11%, transparent);
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --wash: color-mix(in srgb, var(--accent) 13%, transparent);
+  --panel: color-mix(in srgb, var(--paper) 96%, var(--ink));
+  position: relative;
+  box-sizing: border-box;
+  isolation: isolate;
+  --row: 38px;
+  display: flex;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+.mark {
+  display: block;
+  width: 22px;
+  height: 22px;
+  color: light-dark(#7355dd, #b9a6ff);
+}
+.rail button,
+.tree button,
+.tabs button,
+.intro button,
+.picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  min-inline-size: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+.rail button:hover,
+.tree button:hover,
+.tabs button:hover,
+.picker:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rail button:focus-visible,
+.tree button:focus-visible,
+.picker:focus-within,
+.tabs button:focus-visible,
+.intro button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tree button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.rail button svg,
+.tree svg,
+.picker svg,
+.tabs svg,
+.status svg,
+.intro button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.rail,
+.actions,
+.tools {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+}
+.rail {
+  background: color-mix(in srgb, var(--paper) 90%, #7974ac);
+  border-inline-end: 1px solid var(--edge);
+  flex: none;
+  width: 50px;
+  color: var(--muted);
+  padding-bottom: 7px;
+}
+.brand {
+  display: grid;
+  place-items: center;
+  height: var(--row);
+  margin-bottom: 4px;
+  flex: none;
+}
+.rail button,
+.rail .picker {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  position: relative;
+}
+.rail button svg {
+  width: 21px;
+  height: 21px;
+}
+.rail button[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--accent);
+}
+.rail button[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -7px;
+  width: 3px;
+  height: 19px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+.actions {
+  flex: 1;
+  width: 100%;
+}
+.tools {
+  width: 100%;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.tools:not(:empty)::before {
+  content: "";
+  width: 22px;
+  height: 1px;
+  background: var(--edge);
+  flex: none;
+  margin: 4px 0;
+}
+.rail .picker {
+  height: 24px;
+}
+.picker {
+  position: relative;
+  color: var(--muted);
+}
+.picker select {
+  cursor: pointer;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.sidebar {
+  position: relative;
+  width: var(--sidebar);
+  background: var(--panel);
+  border-inline-end: 1px solid var(--edge);
+  flex: none;
+}
+.sessions,
+.editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  min-width: 0;
+}
+.heading,
+.tabs,
+.welcome {
+  display: flex;
+  align-items: center;
+  height: var(--row);
+  flex: none;
+}
+.heading {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--edge);
+  padding-inline: 16px 6px;
+  gap: 4px;
+}
+.heading strong {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.105em;
+  font-weight: 650;
+  color: var(--muted);
+}
+.tree {
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 10px 9px;
+  font-size: 13px;
+}
+.tree ul {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.tree ul ul .folder {
+  margin-inline-start: 10px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--edge);
+}
+.folder {
+  margin-top: 5px;
+}
+.project {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1px;
+  min-height: 34px;
+}
+.project .name {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 610;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+}
+.name svg {
+  color: var(--muted);
+}
+.name[aria-expanded="true"] svg:last-of-type {
+  color: var(--accent);
+}
+.label,
+.name span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project .add,
+.project .picker {
+  width: 24px;
+  height: 26px;
+  color: var(--muted);
+}
+.project .picker[data-custom] {
+  color: var(--accent);
+  background: var(--wash);
+}
+.project .add:hover {
+  color: var(--accent);
+  background: var(--wash);
+}
+.tree .session {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 9px 8px 16px;
+  margin: 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: start;
+}
+.session .label,
+.status .label {
+  flex: 1;
+}
+.tree .session[aria-current] {
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 550;
+}
+.time {
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.dot {
+  flex: none;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 70%, transparent);
+}
+.session[aria-current] .dot {
+  background: currentColor;
+}
+.session .dot[data-status="working"] {
+  background: #30bd96;
+  box-shadow: 0 0 0 3px #30bd9622;
+}
+.session .dot[data-status="needs-you"] {
+  background: #efa647;
+  box-shadow: 0 0 0 3px #efa64722;
+}
+.session .dot[data-status="failed"] {
+  background: #ed667e;
+  box-shadow: 0 0 0 3px #ed667e22;
+}
+.editor {
+  flex: 1;
+}
+.frame {
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+.tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--panel);
+  box-shadow: inset 0 -1px var(--edge);
+  font-size: 13px;
+  color: var(--muted);
+}
+.tab,
+.welcome {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  gap: 6px;
+  padding-inline: 10px 7px;
+  border-inline-end: 1px solid var(--edge);
+  max-width: min(240px, 60vw);
+}
+.tab[data-active],
+.welcome {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 2px var(--accent);
+}
+.tab[data-active] svg {
+  color: var(--accent);
+}
+.tabs .tab button:first-child {
+  padding-inline: 4px;
+  gap: 8px;
+  height: 100%;
+  border-radius: 0;
+}
+.tabs .tab button:last-child {
+  width: 23px;
+  height: 23px;
+  flex: none;
+}
+.tab button:last-child svg {
+  width: 14px;
+  height: 14px;
+}
+.welcome {
+  padding-inline: 16px;
+  gap: 9px;
+  font-weight: 560;
+}
+.status {
+  display: flex;
+  gap: 13px;
+  padding: 0 13px;
+  flex: none;
+  min-height: 25px;
+  color: var(--muted);
+  font-size: 11px;
+  background: var(--panel);
+  border-block-start: 1px solid var(--edge);
+}
+.status span:not(.label) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.status .label {
+  align-self: center;
+}
+.status svg {
+  width: 13px;
+  height: 13px;
+}
+.empty {
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  background: radial-gradient(ellipse at 48% 104%, var(--wash), transparent 70%), var(--paper);
+}
+.contours {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  width: 100%;
+  height: 43%;
+  stroke: var(--accent);
+  stroke-width: 1;
+  fill: none;
+  opacity: 0.22;
+  z-index: -1;
+}
+.intro {
+  text-align: center;
+  padding: 20px;
+  margin-block-end: 10%;
+  max-width: 345px;
+}
+.intro .mark {
+  width: 55px;
+  height: 55px;
+  margin: 0 auto 16px;
+  filter: drop-shadow(0 5px 18px color-mix(in srgb, var(--accent) 28%, transparent));
+}
+.intro h1 {
+  margin: 0;
+  font-size: clamp(30px, 3vw, 45px);
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.055em;
+}
+.intro p {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 12px 0;
+  color: var(--muted);
+}
+.intro button {
+  padding: 8px 12px;
+  gap: 7px;
+  background: var(--wash);
+  color: var(--accent);
+}
+.shell[data-phone] {
+  flex-direction: column;
+}
+.shell[data-phone] .rail {
+  flex-direction: row;
+  gap: 3px;
+  width: 100%;
+  padding: 0 6px;
+  height: 42px;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+}
+.shell[data-phone] .brand,
+.shell[data-phone] .rail button::before,
+.shell[data-phone] .tools::before,
+.shell[data-phone] .status {
+  display: none;
+}
+.shell[data-phone] .actions,
+.shell[data-phone] .tools {
+  flex-direction: row;
+  min-width: 0;
+  gap: 2px;
+}
+.shell[data-phone] .rail button,
+.shell[data-phone] .picker {
+  width: 40px;
+  height: 40px;
+}
+.shell[data-phone] .sidebar {
+  position: absolute;
+  top: 42px;
+  bottom: 0;
+  left: 0;
+  width: min(88%, 340px);
+  z-index: 4;
+  box-shadow: 4px 0 22px #0002;
+  overflow: auto;
+  border: 0;
+  border-right: 1px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+}
+.sidebar[hidden],
+.shell[data-phone] .sidebar[hidden] {
+  display: none;
+}
+.shell[data-phone] .sessions {
+  height: 100%;
+}
+.shell[data-phone] .project .add,
+.shell[data-phone] .project .picker {
+  width: 40px;
+  height: 40px;
+}
+.shell[data-phone] .tree .session {
+  min-height: 40px;
+}
+.shell[data-phone] .intro .mark {
+  width: 34px;
+  height: 34px;
+}
+@media (max-height: 540px) {
+  .intro .mark {
+    display: none;
+  }
+  .intro {
+    margin: 0;
+    padding: 5px;
+  }
+  .intro h1 {
+    font-size: 22px;
+  }
+}
+.branch bdi,
+.status button bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status button:focus-visible,
+.panels button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.shell[data-row="below"] {
+  padding-top: var(--title-row-block-size, 0px);
+}
+.shell[data-row="shared"] {
+  --row: var(--title-row-block-size, 40px);
+}
+.grip {
+  position: absolute;
+  inset-block: 0;
+  right: -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.grip:hover,
+.grip:focus-visible,
+.grip:active {
+  background: linear-gradient(90deg, transparent 35%, var(--accent) 35% 65%, transparent 65%);
+}
+.band,
+.panels,
+.panels > div,
+.panels button,
+.status button,
+.preferences > div,
+.preferences label,
+.branch {
+  display: flex;
+  align-items: center;
+}
+.band {
+  flex: none;
+  min-width: 0;
+  background: var(--panel);
+  box-shadow: inset 0 -1px var(--edge);
+  margin-right: var(--reserved);
+  --app-region: drag;
+}
+.tabs {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.panels {
+  padding-inline: 4px;
+  gap: 0;
+  --app-region: no-drag;
+}
+.tab,
+.heading,
+.grip {
+  --app-region: no-drag;
+}
+.panels button,
+.status button {
+  font: inherit;
+  border: 0;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  gap: 6px;
+  border-radius: 5px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.panels button {
+  width: 30px;
+  height: 30px;
+  justify-content: center;
+  padding: 0;
+}
+.panels svg {
+  width: 18px;
+  height: 18px;
+}
+.panels button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.panels button:enabled:hover,
+.status button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.panels button[aria-pressed="true"],
+.rail button[data-focused] {
+  color: var(--accent);
+  background: var(--wash);
+}
+.rail button[aria-pressed="true"]:not([data-focused]):not([data-studio-toggle]) {
+  background: none;
+}
+.tools button[aria-pressed="true"]::before {
+  inset-inline-start: 0;
+  width: 2px;
+  height: 15px;
+}
+.status button {
+  max-width: 45%;
+  padding: 3px 6px;
+  justify-content: flex-start;
+}
+.status button svg {
+  flex: none;
+}
+.status .label {
+  min-width: 28px;
+}
+.branch {
+  font-size: 11px;
+  gap: 5px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--muted);
+  overflow: hidden;
+}
+.branch svg {
+  width: 12px;
+  height: 12px;
+}
+.tab[data-drop] {
+  box-shadow: inset 0 -3px var(--accent);
+  background: var(--wash);
+}
+.preferences {
+  position: fixed;
+  margin: auto;
+  inset: 0;
+  width: min(360px, 90vw);
+  box-sizing: border-box;
+  max-height: 75dvh;
+  overflow: auto;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 14px 60px #0003;
+  border: 1px solid var(--edge);
+  padding: 16px;
+  font-size: 13px;
+}
+.preferences::backdrop {
+  background: #0003;
+}
+.preferences > div,
+.preferences > label {
+  border-top: 1px solid var(--edge);
+  gap: 5px;
+  padding: 6px 0;
+}
+.preferences > label {
+  margin-top: 12px;
+  justify-content: space-between;
+}
+.preferences label {
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.preferences select {
+  max-width: 43%;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  padding: 4px;
+}
+.rail .preferences button {
+  width: 27px;
+  height: 30px;
+}
+.preferences button:disabled {
+  opacity: 0.3;
+}
+.backdrop {
+  position: absolute;
+  inset: 42px 0 0;
+  z-index: 3;
+  background: #0004;
+  border: none;
+}
+.shell[data-phone] .panels {
+  display: none;
+}
+.shell[data-phone] .band {
+  --row: 36px;
+}
+
+.shell[data-phone] .tools {
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-height: 40px;
+}
+.shell[data-phone] .tab {
+  max-width: 52vw;
+  gap: 2px;
+  padding-inline: 6px;
+}
+.shell[data-phone] .tabs .tab button:last-child {
+  height: 32px;
+  width: 30px;
+}
+
+.shell[data-phone] .rail .preferences button {
+  width: 30px;
+  height: 38px;
+}
+/* Scoped to the Studio frame; override native inline flex shares only while folded. */
+.frame .folded {
+  display: none !important;
+}
+.frame .stretched {
+  flex-grow: 1 !important;
+}
