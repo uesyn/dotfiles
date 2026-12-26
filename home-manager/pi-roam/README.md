@@ -119,10 +119,20 @@ saved thread data.
 ## Worktree sessions
 
 Home Manager installs [local.worktrees](plugins/worktrees/README.md) without
-patching Coding or Sessions. Open **Worktrees** from a project's `⋯` menu to
-start a session, or the session's `+` menu to move a conversation. Select a
-machine and repository with the folder picker. A checkout is created on
-confirmation, before the first message. Session deletion never removes files.
+patching Coding or Sessions. In **New session**, choose a project, machine and
+folder. **New worktree** creates a branch and checkout from HEAD or a local
+branch; **Local** uses the selected folder. **Start session** (Cmd/Ctrl+Enter)
+opens an empty session without sending a prompt.
+
+Open **Worktrees** from a project's `⋯` menu to start in an existing checkout,
+or from the session's `+` menu to move a conversation. Use **Remove…** for one
+unused checkout or **Clean up…** for several. Branches are kept by default;
+only verified merged local branches can be deleted with explicit confirmation.
+Standard **Archive** and **Delete…** never remove a checkout or branch.
+For a combined operation, use the session's `⋯` → **Delete with worktree…**.
+Git cleanup is opt-in and blocked if another session or visible archive uses
+the folder. Only this dialog allows discarding uncommitted changes by typing
+the branch name. See the [safety limits](plugins/worktrees/README.md#delete-a-session-with-its-worktree).
 
 Old `.pi-…` folders are neither migrated nor removed. Use `git worktree list`
 to find them and the normal Change location command to keep using them.

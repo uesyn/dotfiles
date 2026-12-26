@@ -14,7 +14,7 @@ import { worktreesPlugin as worktrees } from "./plugin.ts";
 export const liveSessions = worktrees.selection("sessions", { kinds: [SessionWorkspace], depth: "here", sort: [] });
 
 // The archive only admits people/agents. Never ask as another person. Live
-// sessions are enumerated on the server; only usage booleans leave this facet.
+// sessions are enumerated on the server; never expose these IDs or server-side names to the page.
 export async function usage(
 	host: Host<PiRoamPrincipal>,
 	principal: PiRoamPrincipal,
@@ -25,6 +25,7 @@ export async function usage(
 ) {
 	if (!source) throw Error("Session folders unavailable");
 	const ids = new Set<WorkspaceId>();
+	const archives = new Map<WorkspaceId, string>();
 	const screen = crypto.randomUUID();
 	await host.root(
 		async (ctx) => {
@@ -34,7 +35,10 @@ export async function usage(
 				watch.start(async () => {});
 				while (archive.list.value.moreAfter) await archive.more(ctx);
 				for (const row of archive.list.value.rows)
-					if (row.parent === workspace && row.kind === SessionWorkspace.name) ids.add(row.workspace);
+					if (row.parent === workspace && row.kind === SessionWorkspace.name) {
+						ids.add(row.workspace);
+						archives.set(row.workspace, row.name);
+					}
 			} finally {
 				await watch.stop();
 			}
@@ -54,13 +58,15 @@ export async function usage(
 		}
 		// Read the registered source directly. The Files aggregate deliberately
 		// treats a failed source as empty, which is unsafe for a deletion check.
-		const folders = new Set<string>();
+		const folders: { session: WorkspaceId; folder: string; archive?: string }[] = [];
 		for (const session of ids) {
 			const ref = await ctx.get(source, { workspace: session, machine });
 			try {
 				const held = await ref.folders.watch(ctx);
 				try {
-					for (const folder of ref.folders.value) folders.add(folder);
+					const archive = archives.get(session);
+					for (const folder of ref.folders.value)
+						folders.push({ session, folder, ...(archive === undefined ? {} : { archive }) });
 				} finally {
 					await held.stop();
 				}
@@ -68,6 +74,6 @@ export async function usage(
 				ref.release();
 			}
 		}
-		return [...folders];
+		return folders;
 	}, context);
 }

@@ -6,6 +6,7 @@ import {
 	nullable,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	type Static,
 	str,
@@ -18,6 +19,7 @@ export const messages = worktrees.messages({
 	en: {
 		title: "Worktrees",
 		start: "Start session",
+		deleteSession: "Delete with worktree…",
 		error: (reason: string) => `Worktrees: ${reason}`,
 	},
 });
@@ -36,7 +38,9 @@ const Source = obj(source);
 export type Source = Static<typeof Source>;
 const Repository = obj({
 	...source,
-	rows: arr(obj({ ...identity, main: bool(), locked: bool(), inUse: bool(), dirty: bool() })),
+	rows: arr(
+		obj({ ...identity, main: bool(), locked: bool(), inUse: bool(), dirty: bool(), mergedInto: nullable(str()) }),
+	),
 });
 export type Repository = Static<typeof Repository>;
 const Plan = obj({
@@ -47,16 +51,40 @@ const Plan = obj({
 	root: FolderPath,
 });
 export type Plan = Static<typeof Plan>;
+const sessionFolder = { session: WorkspaceId, folder: FolderPath };
+const Impact = obj({
+	target: Target,
+	main: FolderPath,
+	mergedInto: nullable(str()),
+	changes: arr(str()),
+	snapshot: str(),
+	inUse: bool(),
+	sessions: arr(str()),
+	archives: arr(str()),
+});
+export type Impact = Static<typeof Impact>;
 export const Worktrees = worktrees.remote("git", {
-	version: 2,
+	version: 4,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
+		impact: method(obj(sessionFolder), Impact),
+		deleteWithTree: method(
+			obj({
+				...sessionFolder,
+				target: Target,
+				main: FolderPath,
+				snapshot: str(),
+				discard: opt(str()),
+				deleteMergedInto: opt(str({ min: 1 })),
+			}),
+			nullable(str()),
+		),
 		source: method(obj({ folder: FolderPath }), nullable(Source)),
 		inspect: method(obj({ folder: FolderPath }), Repository),
 		create: method(obj({ folder: FolderPath, plan: Plan }), obj({ folder: FolderPath, target: Target })),
 		select: method(obj({ folder: FolderPath, target: Target }), FolderPath),
-		remove: method(obj({ folder: FolderPath, target: Target })),
+		remove: method(obj({ folder: FolderPath, target: Target, deleteMergedInto: opt(str({ min: 1 })) })),
 	},
 });

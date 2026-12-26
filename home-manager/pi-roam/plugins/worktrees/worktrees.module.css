@@ -33,3 +33,14 @@
 	margin-inline: auto;
 	padding: var(--semantic-dimension-space-padding-medium);
 }
+.warning {
+	color: var(--semantic-color-text-negative);
+	border-inline-start: 3px solid currentColor;
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+.files {
+	max-block-size: 9rem;
+	overflow: auto;
+	white-space: pre-wrap;
+	font-size: 0.85em;
+}

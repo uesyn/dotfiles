@@ -40,6 +40,7 @@ import {
 import { SessionParts, sidePart, type SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { messages, type Repository, type Target, Worktrees } from "./contract.ts";
+import { DeleteSession } from "./delete-session.tsx";
 import { NewSession, startCommand } from "./new-session.tsx";
 import styles from "./worktrees.module.css";
 
@@ -49,30 +50,58 @@ const info = ["info"] as const;
 const none = [] as const;
 
 type Start = { project: WorkspaceId; open: (id: WorkspaceId) => void };
+type Sheet = Start | { session: WorkspaceId; project: WorkspaceId; name: string };
 type Pick = (location: Location, context: Context) => Promise<void>;
+
+type SheetChannel = { show: ((start: Sheet) => void) | undefined };
+function Sheets({ channel }: { channel: SheetChannel }) {
+	const [start, set] = useState<Sheet>();
+	useEffect(() => {
+		channel.show = set;
+		return () => {
+			channel.show = undefined;
+		};
+	}, [channel]);
+	if (!start) return null;
+	if ("session" in start)
+		return (
+			<RowSheet Icon={DeleteIcon} title="Delete session" line={start.name} onClose={() => set(undefined)}>
+				{({ close }) => (
+					<DeleteSession key={start.session} project={start.project} session={start.session} close={close} />
+				)}
+			</RowSheet>
+		);
+	return (
+		<RowSheet Icon={CallSplitIcon} title="Worktrees" line={null} onClose={() => set(undefined)}>
+			{() => <StartSession {...start} />}
+		</RowSheet>
+	);
+}
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, startCommand);
 	self.contribute(Components, [componentOf(StartComposer, NewSession, { replaces: true })]);
 	// A rail menu is unmounted after its action. Keep the sheet in the page.
-	let show: ((start: Start) => void) | undefined;
-	pageHold(self, function Sheets() {
-		const [start, set] = useState<Start>();
-		useEffect(() => {
-			show = set;
-			return () => {
-				show = undefined;
-			};
-		}, []);
-		if (!start) return null;
-		return (
-			<RowSheet Icon={CallSplitIcon} title="Worktrees" line={null} onClose={() => set(undefined)}>
-				{() => <StartSession {...start} />}
-			</RowSheet>
-		);
-	});
+	const channel: SheetChannel = { show: undefined };
+	pageHold(self, () => <Sheets channel={channel} />);
 	self.contribute(CodingRailActions, [
+		{
+			id: "local.worktrees.delete-session",
+			order: 80,
+			title: messages.message("deleteSession"),
+			icon: CallSplitIcon,
+			appliesTo: (row) =>
+				row.kind === "workspace" &&
+				row.workspaceKind === SessionWorkspace.name &&
+				row.presence.kind === "present" &&
+				row.path.length > 1,
+			async run(row) {
+				const project = row.path.at(-2);
+				if (project)
+					requestAnimationFrame(() => channel.show?.({ project, session: row.workspace, name: row.name }));
+			},
+		},
 		{
 			id: "local.worktrees.open",
 			order: 21,
@@ -84,7 +113,10 @@ export default defineFacet((_host, self) => {
 				// On phones the rail action closes its own sheet (and any sheets above it)
 				// when run resolves. Open ours after that close, not on top of it.
 				requestAnimationFrame(() =>
-					show?.({ project: row.workspace, open: (workspace) => links.open({ kind: "workspace", workspace }) }),
+					channel.show?.({
+						project: row.workspace,
+						open: (workspace) => links.open({ kind: "workspace", workspace }),
+					}),
 				);
 			},
 		},
@@ -167,26 +199,44 @@ function Picker(props: Props) {
 }
 
 type Row = Repository["rows"][number];
-type Screen = { kind: "list" | "new" | "existing" } | { kind: "select" | "remove"; row: Row };
+type Screen =
+	| { kind: "list" | "new" | "existing" }
+	| { kind: "cleanup" }
+	| { kind: "select"; row: Row }
+	| { kind: "remove"; row: Row };
+
+function removable(row: Row, source: string) {
+	return !row.main && !row.inUse && !row.locked && !row.dirty && !!row.branch && row.root !== source;
+}
+function retention(row: Row) {
+	return row.mergedInto ? `Merged into ${row.mergedInto}` : "Keep branch · merge not verified";
+}
 function List({ project, location, session, current, pick }: Props & { location: Location }) {
 	const { machine, folder } = location;
 	const hold = useHeld(Worktrees, { workspace: project, machine }, none);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const api = held?.plain;
 	const { run, pending, error, overlap } = useAction(held);
-	const [repo, setRepo] = useState<Repository>();
+	const [snapshot, setSnapshot] = useState<{ revision: number; repo: Repository }>();
 	const [revision, refresh] = useState(0);
+	const repo = snapshot?.revision === revision ? snapshot.repo : undefined;
 	const [screen, set] = useState<Screen>({ kind: "list" });
 	const [branch, name] = useState("");
 	const [base, from] = useState("");
 	const [confirmed, confirm] = useState(false);
+	const [chosen, choose] = useState<Set<string>>(new Set());
+	const [deleteBranches, setDeleteBranches] = useState(false);
 	const [notice, tell] = useState("");
 	useEffect(() => {
 		if (!api) return;
 		let live = true;
-		setRepo(undefined);
+		setSnapshot(undefined);
+		// A refreshed snapshot must never inherit consent to delete an earlier selection.
+		choose(new Set());
+		confirm(false);
+		setDeleteBranches(false);
 		void overlap((ctx) => api.inspect({ folder }, ctx)).then((answer) => {
-			if (live && answer.kind === "done") setRepo(answer.value);
+			if (live && answer.kind === "done") setSnapshot({ revision, repo: answer.value });
 		});
 		return () => {
 			live = false;
@@ -196,6 +246,8 @@ function List({ project, location, session, current, pick }: Props & { location:
 	const reset = () => {
 		set({ kind: "list" });
 		confirm(false);
+		choose(new Set());
+		setDeleteBranches(false);
 		tell("");
 	};
 	const reload = () => {
@@ -203,18 +255,40 @@ function List({ project, location, session, current, pick }: Props & { location:
 		refresh((n) => n + 1);
 	};
 	const existing = screen.kind === "existing";
+	const candidates = repo?.rows.filter((row) => removable(row, repo.root)) ?? [];
+	const removing = screen.kind === "remove" || screen.kind === "cleanup";
+	const targets = screen.kind === "remove" ? [screen.row] : candidates.filter((row) => chosen.has(row.root));
+	const merged = targets.filter((row) => row.mergedInto);
+	const clean = () =>
+		void run(async (ctx) => {
+			if (!confirmed || !removing || !targets.length || notice) return;
+			let done = 0;
+			for (const row of targets) {
+				const { root, branch, head } = row;
+				try {
+					await api.remove(
+						{
+							folder,
+							target: { root, branch, head },
+							...(deleteBranches && row.mergedInto ? { deleteMergedInto: row.mergedInto } : {}),
+						},
+						ctx,
+					);
+					done++;
+				} catch (error) {
+					tell(`Stopped at ${branch}. Completed ${done} of ${targets.length}. Go back to refresh.`);
+					throw error;
+				}
+			}
+			reload();
+		});
 	const submit = () =>
 		void run(async (ctx) => {
-			if (!repo || screen.kind === "list") return;
+			if (!repo || screen.kind === "list" || removing) return;
 			let destination: Location["folder"];
 			if ("row" in screen) {
 				const { root, branch, head } = screen.row;
 				const target: Target = { root, branch, head };
-				if (screen.kind === "remove") {
-					if (confirmed) await api.remove({ folder, target }, ctx);
-					reload();
-					return;
-				}
 				destination = await api.select({ folder, target }, ctx);
 			} else {
 				const ref = existing ? branch : base;
@@ -234,14 +308,7 @@ function List({ project, location, session, current, pick }: Props & { location:
 	const selected = "row" in screen ? screen.row : undefined;
 	const listing = screen.kind === "list";
 	const available = repo?.branches.filter((b) => !b.taken) ?? [];
-	const canRemove =
-		selected &&
-		!selected.main &&
-		!selected.inUse &&
-		!selected.locked &&
-		!selected.dirty &&
-		selected.branch &&
-		selected.root !== repo?.root;
+	const canRemove = selected && repo && removable(selected, repo.root);
 	return (
 		<fieldset disabled={pending} aria-busy={pending}>
 			<div className={styles.bar}>
@@ -260,6 +327,11 @@ function List({ project, location, session, current, pick }: Props & { location:
 						>
 							New worktree
 						</Button>
+						{candidates.length > 0 && (
+							<Button hierarchy="tertiary" density="compact" onClick={() => set({ kind: "cleanup" })}>
+								Clean up…
+							</Button>
+						)}
 						<IconButton aria-label="Refresh" hierarchy="tertiary" density="compact" onClick={reload}>
 							<RefreshIcon />
 						</IconButton>
@@ -287,8 +359,13 @@ function List({ project, location, session, current, pick }: Props & { location:
 					<RowList>
 						{repo.rows.map((row) => {
 							const here =
-								current?.machine === machine && current.folder === `${row.root}/${repo.prefix}`.replace(/\/$/, "");
-							const status = [row.locked && "Locked", row.dirty && "Changes or status unavailable"]
+								current?.machine === machine &&
+								current.folder === `${row.root}/${repo.prefix}`.replace(/\/$/, "");
+							const status = [
+								row.locked && "Locked",
+								row.dirty && "Changes or status unavailable",
+								removable(row, repo.root) && retention(row),
+							]
 								.filter(Boolean)
 								.join(" · ");
 							return (
@@ -298,12 +375,88 @@ function List({ project, location, session, current, pick }: Props & { location:
 									data={{ "data-worktree-branch": row.branch, "data-worktree-current": here ? "" : undefined }}
 									label={<bdi title={row.root}>{row.branch || `Detached · ${row.head.slice(0, 8)}`}</bdi>}
 									description={status || undefined}
-									value={row.inUse || here ? "In use" : undefined}
+									value={row.inUse || here ? "In use" : removable(row, repo.root) ? "Unused" : undefined}
 									onChoose={here ? undefined : () => set({ kind: "select", row })}
 								/>
 							);
 						})}
 					</RowList>
+				) : removing ? (
+					<>
+						{screen.kind === "cleanup" ? (
+							<>
+								<RowNote>Select unused worktrees to remove. Each is checked again before removal.</RowNote>
+								<RowList>
+									{candidates.map((row) => (
+										<CheckRow
+											key={row.root}
+											label={row.branch}
+											description={`${retention(row)} · ${row.root}`}
+											data={{ "data-clean-root": row.root }}
+											checked={chosen.has(row.root)}
+											onChange={(on) => {
+												const next = new Set(chosen);
+												if (on) next.add(row.root);
+												else next.delete(row.root);
+												choose(next);
+												setDeleteBranches(false);
+												confirm(false);
+											}}
+										/>
+									))}
+								</RowList>
+							</>
+						) : (
+							<RowList>
+								<ValueRow
+									label={screen.row.branch}
+									description={retention(screen.row)}
+									value={screen.row.head.slice(0, 8)}
+								/>
+								<TextRow whole text={screen.row.root} empty="" />
+							</RowList>
+						)}
+						<RowNote>
+							Only this project’s live sessions and visible session archives are checked. Stop other editors and
+							shells first.
+						</RowNote>
+						<RowList>
+							<CheckRow
+								label="Nothing else uses these folders"
+								data={{ "data-clean-confirm": "" }}
+								checked={confirmed}
+								disabled={!targets.length}
+								onChange={confirm}
+							/>
+							{merged.length > 0 && (
+								<CheckRow
+									label={`Delete merged local branches (${merged.length})`}
+									description={merged.map((row) => row.branch).join(", ")}
+									checked={deleteBranches}
+									data={{ "data-clean-branches": "" }}
+									onChange={setDeleteBranches}
+								/>
+							)}
+						</RowList>
+						<RowNote>
+							Worktrees to remove: {targets.length} · Local branches to delete:{" "}
+							{deleteBranches ? merged.length : 0}. This cannot be undone.
+						</RowNote>
+						<div className={styles.actions}>
+							<Button
+								hierarchy="primary"
+								semantic="negative"
+								disabled={!confirmed || !targets.length || !!notice}
+								onClick={clean}
+							>
+								{screen.kind === "cleanup"
+									? "Clean up"
+									: deleteBranches
+										? "Remove worktree and branch"
+										: "Remove worktree"}
+							</Button>
+						</div>
+					</>
 				) : selected ? (
 					<>
 						<RowList>
@@ -314,41 +467,23 @@ function List({ project, location, session, current, pick }: Props & { location:
 							/>
 							<TextRow whole text={selected.root} empty="" />
 						</RowList>
-						{screen.kind === "select" ? (
-							<>
-								<RowNote>Changes are shared with other conversations using this folder.</RowNote>
-								<div className={styles.actions}>
-									{canRemove && (
-										<Button
-											hierarchy="tertiary"
-											semantic="negative"
-											iconStart={<DeleteIcon />}
-											onClick={() => set({ kind: "remove", row: selected })}
-										>
-											Remove…
-										</Button>
-									)}
-									<Button hierarchy="primary" onClick={submit}>
-										{action}
-									</Button>
-								</div>
-							</>
-						) : (
-							<>
-								<RowNote>
-									Remove this folder and keep the branch? Only this project’s live sessions and visible session archives
-									are checked.
-								</RowNote>
-								<RowList>
-									<CheckRow label="Nothing else uses this folder" checked={confirmed} onChange={confirm} />
-								</RowList>
-								<div className={styles.actions}>
-									<Button hierarchy="primary" semantic="negative" disabled={!confirmed} onClick={submit}>
-										Remove worktree
-									</Button>
-								</div>
-							</>
-						)}
+
+						<RowNote>Changes are shared with other conversations using this folder.</RowNote>
+						<div className={styles.actions}>
+							{canRemove && (
+								<Button
+									hierarchy="tertiary"
+									semantic="negative"
+									iconStart={<DeleteIcon />}
+									onClick={() => set({ kind: "remove", row: selected })}
+								>
+									Remove…
+								</Button>
+							)}
+							<Button hierarchy="primary" onClick={submit}>
+								{action}
+							</Button>
+						</div>
 					</>
 				) : (
 					<>
@@ -386,7 +521,12 @@ function List({ project, location, session, current, pick }: Props & { location:
 											...repo.branches.map((b) => ({ value: b.name, label: b.name })),
 										]}
 									/>
-									<InputRow label="Branch name" value={branch} onChange={name} data={{ "data-worktree-name": "" }} />
+									<InputRow
+										label="Branch name"
+										value={branch}
+										onChange={name}
+										data={{ "data-worktree-name": "" }}
+									/>
 								</>
 							)}
 						</RowList>

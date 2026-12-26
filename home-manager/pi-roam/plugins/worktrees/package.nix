@@ -5,6 +5,7 @@ lib.fileset.toSource {
     ./README.md
     ./checkouts.ts
     ./contract.ts
+    ./delete-session.tsx
     ./package.json
     ./plugin.json
     ./plugin.ts

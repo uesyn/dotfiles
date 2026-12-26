@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx, type FolderPath } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	BROWSER_SKIP,
@@ -15,6 +15,7 @@ import {
 	testModelProvider,
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import { create, inspect } from "../worktree-git.ts";
 
 for (const viewport of [DESKTOP, PHONE])
 	test(
@@ -134,6 +135,29 @@ for (const viewport of [DESKTOP, PHONE])
 				);
 				assert.equal(git("worktree", "list").trim().split("\n").length, 2);
 				assert.ok(git("branch", "--list", branch).includes(branch));
+
+				// Only unused checkouts appear. Mixed batches keep unmerged branches.
+				const run = async (...args: string[]) => git(...args).replace(/\n$/, "");
+				const repo = await inspect(run, project);
+				for (const id of ["clean", "ahead"]) {
+					const tree = await create(run, repo, {
+						root: repo.root as FolderPath, mode: "new", branch: id, base: "main", commit: repo.head,
+					});
+					if (id === "ahead") git("-C", tree.root, "commit", "--allow-empty", "-qm", "keep");
+				}
+				await b.click('[data-worktrees] [aria-label="Refresh"]');
+				await click("Clean up…");
+				await b.wait(`document.querySelectorAll('[data-clean-root]').length === 2`);
+				for (const index of [0, 1])
+					await b.evaluate(`document.querySelectorAll('[data-clean-root]')[${index}].click()`);
+				await b.wait(`document.querySelectorAll('[data-clean-root][aria-checked="true"]').length === 2`);
+				await b.click('[data-clean-branches]');
+				await b.click('[data-clean-confirm]');
+				await click("Clean up");
+				await b.wait(`document.querySelector('[data-worktree-branch="main"]')`);
+				assert.equal(git("branch", "--list", "clean"), "");
+				assert.ok(git("branch", "--list", "ahead").includes("ahead"));
+				assert.equal(git("worktree", "list").trim().split("\n").length, 2);
 
 				// Switching projects reloads defaults and rechecks the new folder.
 				const plain = join(page.server.home, "plain");

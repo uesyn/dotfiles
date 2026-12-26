@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { FolderPath } from "@earendil-works/pi-roam/v1";
-import { create, directory, inspect, remove } from "../worktree-git.ts";
+import { changes, create, directory, inspect, remove } from "../worktree-git.ts";
 
 async function setup(t: TestContext) {
 	const dir = mkdtempSync(join(tmpdir(), "worktrees-"));
@@ -26,7 +26,13 @@ async function setup(t: TestContext) {
 	await git("branch", "topic");
 	writeFileSync(join(cwd, "a"), "dirty");
 	const repo = await inspect(git, "project");
-	const plan = { root: repo.root as FolderPath, mode: "new" as const, branch: "fix/cart", base: "", commit: repo.head };
+	const plan = {
+		root: repo.root as FolderPath,
+		mode: "new" as const,
+		branch: "fix/cart",
+		base: "",
+		commit: repo.head,
+	};
 	const made = await create(git, repo, plan);
 	const target = { ...made, root: made.root as FolderPath };
 	return { git, repo, target, plan, sub: join(target.root, repo.prefix) };
@@ -87,4 +93,96 @@ test("a checked-out base can seed a new branch without switching either working 
 	assert.equal(await git("-C", child.root, "branch", "--show-current"), "child");
 	assert.equal(await git("-C", target.root, "branch", "--show-current"), plan.branch);
 	assert.equal(await git("branch", "--show-current"), "main");
+	// A specific base, not the source checkout's current branch, was recorded.
+	await assert.rejects(
+		remove(git, "project", { ...child, root: child.root as FolderPath }, unused, "main"),
+		/recorded base/,
+	);
+	await remove(
+		(...args) => git("-C", target.root, ...args),
+		"project",
+		{ ...child, root: child.root as FolderPath },
+		unused,
+		plan.branch,
+	);
+	assert.equal(await git("branch", "--list", "child"), "");
+});
+
+test("only delete an opted-in plugin branch merged into its recorded base", async (t) => {
+	const { git, target, plan } = await setup(t);
+	await assert.rejects(remove(git, "project", target, unused, "topic"), /recorded base/);
+	await assert.rejects(
+		remove(git, "project", target, async () => false, "main"),
+		/in use/,
+	);
+	await remove(git, "project", target, unused, "main");
+	assert.equal(await git("branch", "--list", plan.branch), "");
+	const repo = await inspect(git, "project");
+	const existing = await create(git, repo, { ...plan, branch: "topic", mode: "existing" });
+	await assert.rejects(
+		remove(git, "project", { ...existing, root: existing.root as FolderPath }, unused, "main"),
+		/recorded base/,
+	);
+	assert.equal(await git("-C", existing.root, "branch", "--show-current"), "topic");
+});
+
+test("unmerged commits block branch deletion even if another branch contains them", async (t) => {
+	const { git, target } = await setup(t);
+	await git("-C", target.root, "commit", "-qm", "new work", "--allow-empty");
+	const head = await git("-C", target.root, "rev-parse", "HEAD");
+	await git("branch", "-f", "topic", head);
+	for (const base of ["main", "topic"])
+		await assert.rejects(remove(git, "project", { ...target, head }, unused, base), /recorded base/);
+	await remove(git, "project", { ...target, head }, unused);
+	assert.equal(await git("rev-parse", target.branch), head);
+});
+
+test("a changed ref after worktree removal prevents the second operation", async (t) => {
+	const { git, target } = await setup(t);
+	const race = async (...args: string[]) => {
+		const answer = await git(...args);
+		if (args[0] === "worktree" && args[1] === "remove") {
+			await git("commit", "--allow-empty", "-qm", "changed");
+			await git("branch", "-f", target.branch, "HEAD");
+		}
+		return answer;
+	};
+	await assert.rejects(remove(race, "project", target, unused, "main"), /Worktree removed/);
+	assert.equal(await git("rev-parse", target.branch), await git("rev-parse", "HEAD"));
+});
+
+test("discard requires exact confirmation, unchanged content and a still unused checkout", async (t) => {
+	const { git, target, sub } = await setup(t);
+	const regular = async () => true;
+	writeFileSync(join(sub, "ignored"), "discard");
+	writeFileSync(join(sub, "a"), "stage");
+	await git("-C", sub, "add", "a");
+	const review = { ...(await changes(git, target.root, regular)), regular, discard: target.branch };
+	assert.ok(review.changes.includes("!! sub folder/ignored"));
+	assert.ok(review.changes.includes("M  sub folder/a"));
+	await assert.rejects(
+		remove(git, "project", target, unused, undefined, { ...review, discard: "wrong" }),
+		/branch name/,
+	);
+	let calls = 0;
+	await assert.rejects(
+		remove(git, "project", target, async () => ++calls === 1, undefined, review),
+		/in use/,
+	);
+	writeFileSync(join(sub, "ignored"), "changed");
+	await assert.rejects(remove(git, "project", target, unused, undefined, review), /Repository changed/);
+	assert.equal(readFileSync(join(sub, "ignored"), "utf8"), "changed");
+	await git("worktree", "lock", target.root);
+	await assert.rejects(remove(git, "project", target, unused, undefined, review), /Protected checkout/);
+});
+
+test("clean sessions never use force, even with a discard argument", async (t) => {
+	const { git, target } = await setup(t);
+	const regular = async () => true;
+	const review = { ...(await changes(git, target.root, regular)), regular, discard: target.branch };
+	const guarded = async (...args: string[]) => {
+		assert.ok(!args.includes("--force"));
+		return git(...args);
+	};
+	await remove(guarded, "project", target, unused, undefined, review);
 });
