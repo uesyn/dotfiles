@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { groupOf, panesOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
+import {
+  arrange,
+  chat,
+  close,
+  find,
+  hidden,
+  initial,
+  open,
+  parseLayout,
+  regions,
+  route,
+  show,
+  toggle,
+} from "../panels.ts";
+const side = (part) => ({ part, tabs: "one" });
+const files = side("files"),
+  changes = side("changes"),
+  terminal = side("term"),
+  info = side("info");
+const file = { part: "file", tabs: "each" };
+const plans = {
+  right: { targets: [files, info] },
+  below: { targets: [changes] },
+  bottom: { targets: [terminal] },
+};
+const ids = (l, p) => find(l, p).pane;
+function valid(l) {
+  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(l))), l);
+  assert.equal(l.views.length + 1, panesOf(l.tree).length);
+  assert.ok(!hidden(l, l.focus));
+}
+for (const first of ["bottom", "right"])
+  test(`Create ${first} first: fold without losing topology, tabs, sizes or selection`, () => {
+    let l = toggle(toggle(initial, first, plans), first === "bottom" ? "right" : "bottom", plans);
+    const { right, bottom } = regions(l.tree);
+    assert.equal(right.length, 2);
+    assert.equal(bottom.length, 1);
+    assert.equal(right[0].active, ids(l, files));
+    assert.equal(l.tree.direction, "row");
+    assert.equal(l.tree.children[1].direction, "column");
+    l = arrange(l, {
+      kind: "resize",
+      first: groupOf(l.tree, chat).paneGroup,
+      second: right[0].paneGroup,
+      direction: "row",
+      share: 0.59,
+    });
+    l = show(l, ids(l, info));
+    const saved = l.tree;
+    for (const e of ["right", "bottom", "bottom", "right"]) {
+      l = toggle(l, e, plans);
+      valid(l);
+      assert.deepEqual(l.tree, saved);
+    }
+    l = close(l, [chat, ids(l, files), ids(l, info)]);
+    valid(l);
+    assert.equal(regions(l.tree).right.length, 1);
+    l = toggle(toggle(l, "right", plans), "right", plans);
+    assert.equal(find(l, files), undefined);
+    l = open(l, files, "right");
+    assert.equal(regions(l.tree).right[1].active, ids(l, changes));
+    valid(l);
+  });
+test("A manual move supersedes the default, and zoom and folds yield to explicit open", () => {
+  let l = open(open(initial, terminal, "bottom"), files, "right");
+  const id = ids(l, files);
+  l = arrange(l, {
+    kind: "move",
+    pane: id,
+    paneGroup: groupOf(l.tree, ids(l, terminal)).paneGroup,
+    before: null,
+  });
+  l = toggle(l, "bottom", plans);
+  assert.ok(hidden(l, id));
+  l = arrange(l, { kind: "zoom", pane: chat });
+  assert.ok(zoomedGroup(l.tree));
+  l = open(l, files, "right");
+  assert.equal(zoomedGroup(l.tree), undefined);
+  assert.equal(regions(l.tree).right.length, 0);
+  assert.equal(l.focus, id);
+  valid(l);
+});
+test("Pending tabs replace, keep, follow routes and return to the previous central tab", () => {
+  let l = open(initial, info, "center");
+  const pending = (piece) => open(l, file, "center", { pending: true }, [piece]);
+  l = pending("a");
+  l = pending("b");
+  assert.equal(l.views.length, 2);
+  assert.equal(find(l, file, ["a"]), undefined);
+  valid(l);
+  l = close(l, [l.focus]);
+  assert.equal(l.focus, ids(l, info));
+  l = pending("b");
+  const kept = l.focus;
+  l = arrange(l, { kind: "keep", pane: kept });
+  l = pending("c");
+  assert.equal(l.views.length, 3);
+  l = route(l, kept, ["d"]);
+  l = pending("d");
+  assert.equal(l.focus, kept);
+  valid(l);
+});
+test("Background opens and singleton route changes do not steal focus or uncover folded views", () => {
+  let l = open(initial, terminal, "bottom");
+  l = toggle(l, "bottom", plans);
+  const passive = { focus: false };
+  l = open(l, terminal, "right", passive, ["2"]);
+  l = open(l, "thing-id", "center", passive);
+  assert.equal(l.focus, chat);
+  assert.equal(groupOf(l.tree, chat).active, chat);
+  assert.equal(l.views.length, 2);
+  assert.deepEqual(find(l, terminal).piece, ["2"]);
+  assert.ok(hidden(l, ids(l, terminal)));
+  valid(l);
+});
+test("Reject damaged storage rather than passing invalid views to plugins", () => {
+  const l = open(initial, files, "right");
+  valid(l);
+  for (const value of [
+    null,
+    {},
+    { ...l, focus: "gone" },
+    { ...l, views: [] },
+    { ...l, views: l.views.concat(l.views) },
+    { ...l, views: [{ ...l.views[0], piece: [0] }] },
+    { ...l, tree: { ...initial.tree, pending: chat } },
+    { ...l, folded: ["center"] },
+  ])
+    assert.equal(parseLayout(value), undefined);
+});
+
+test("Closing the focused group uses the selected neighbour, not its first hidden tab", () => {
+  let l = open(open(initial, files, "right"), info, "right");
+  l = open(l, terminal, "bottom");
+  l = close(l, [ids(l, terminal)]);
+  assert.equal(groupOf(l.tree, l.focus).active, l.focus);
+  assert.equal(l.focus, ids(l, info));
+  valid(l);
+});

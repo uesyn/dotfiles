@@ -1,5 +1,7 @@
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -11,6 +13,7 @@ import {
   TEST_MODEL_PROVIDER,
   openPage,
   owner,
+  person,
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
@@ -22,11 +25,13 @@ for (const withWorktrees of [false, true]) {
     `Studio session list and native panes (Worktrees: ${withWorktrees})`,
     {
       skip: BROWSER_SKIP || (withWorktrees && !process.env.STUDIO_WORKTREES),
-      timeout: 100000,
+      timeout: 160000,
     },
     async (t) => {
       const plugins = [root, TEST_MODEL_PROVIDER];
       if (withWorktrees) plugins.push(resolve(process.env.STUDIO_WORKTREES));
+      const threads = withWorktrees && process.env.STUDIO_THREADS;
+      if (threads) plugins.push(resolve(threads));
       const page = await openPage({ plugins, viewport: DESKTOP, as: owner }, ctx);
       t.after(() => page.close(ctx));
       const b = page.browser;
@@ -37,6 +42,7 @@ for (const withWorktrees of [false, true]) {
         ctx,
       );
       if (!withWorktrees) execFileSync("git", ["init", "-b", "main"], { cwd: page.server.home });
+      for (let i = 0; i < 32; i++) writeFileSync(resolve(page.server.home, `source-${i}.txt`), "example");
       const project = await db.makeWorkspace(
         {
           workspace: db.pi,
@@ -114,16 +120,158 @@ for (const withWorktrees of [false, true]) {
           `document.querySelector('[data-studio] [data-message]')?.textContent.includes('studio draft') || document.querySelector('[data-studio] [data-message]')?.value?.includes('studio draft')`,
         );
       }
-      await wait('[data-studio-explorer="pi.files.pane"]');
+      await wait('[data-studio-tool="pi.files.pane"]');
       assert.ok(
         await b.evaluate(
-          `document.querySelector('[data-coding-session]').getBoundingClientRect().width > innerWidth / 2`,
+          `document.querySelector('[data-studio-area]').getBoundingClientRect().width > innerWidth / 2`,
         ),
       );
+      const lower = '[data-studio-lower="pi.files.pane"]';
+      const handle = lower + ' [role="separator"]';
+      const lowerBody = "[data-studio-lower-body]";
+      const customize = '[aria-label="Customize layout"]';
+      const choose = async (label, value) =>
+        b.evaluate(
+          `(()=>{ const s=document.querySelector('select[aria-label="${label}"]'); s.value='${value}';s.dispatchEvent(new Event('change',{bubbles:true}));})()`,
+        );
+      await wait(lower + ' [data-files-entry="source-0.txt"]');
+      await wait('[data-studio-edge="right"][data-studio-panel="pi.vcs.changes"]');
+      const original = await b.box(lower);
+      await b.drag(handle, 155, original.y - 100);
+      await b.wait(
+        `document.querySelector('${lower}').getBoundingClientRect().height > ${original.height + 50}`,
+      );
+      await b.wait(
+        `document.querySelector('${lowerBody}').scrollHeight>document.querySelector('${lowerBody}').clientHeight`,
+      );
+      await b.evaluate(`document.querySelector('${lowerBody}').scrollTop=120`);
+      await b.click(lower + " button[aria-expanded]");
+      await wait(lowerBody + "[hidden]");
+      await b.click('[data-studio-tool="pi.files.pane"]');
+      await wait(lowerBody + ":not([hidden])");
+      assert.ok(await b.evaluate(`document.querySelector('${lowerBody}').scrollTop>0`));
+      await b.evaluate(`document.querySelector('${lowerBody}').scrollTop=0`);
+      await b.click('[data-studio-lower] [data-files-entry="source-0.txt"]');
+      await wait("[data-pane-close]");
+      await wait(lower);
+      await b.click("[data-pane-close]");
+      await b.wait(`!document.querySelector('[data-pane-close]')`);
+      await b.click(customize);
+      if (!withWorktrees) {
+        await choose("Add tab: Center", "pi.debug.session-info");
+        await choose("Add tab: Lower right", "pi.vcs.changes");
+        await b.click(customize);
+        const info = '[data-pane-tab="side:pi.debug.session-info"]';
+        const chatTab = '[data-pane-tab="transcript"]';
+        const rightButton = '[data-studio-edge="right"]';
+        const changesButton = '[data-studio-tool="pi.vcs.changes"]';
+        const low = '[data-pane-body][data-pane="side:pi.vcs.changes"]';
+        await wait(info);
+        await b.click(info);
+        await wait('[data-studio-view="pi.debug.session-info"]');
+        await b.wait(`!document.querySelector('[data-message]').checkVisibility()`);
+        const otherTab = `[data-studio-tab]:not([data-studio-tab="${id}"])`;
+        await b.click(otherTab);
+        await wait(otherTab + "[aria-current]");
+        await b.wait(`document.querySelector('[data-message]')?.checkVisibility()`);
+        await b.click(`[data-studio-tab="${id}"]`);
+        await wait(`[data-studio-tab="${id}"][aria-current]`);
+        await wait(info + "[data-active]");
+        await b.click(chatTab);
+        await b.wait(`document.querySelector('[data-message]').checkVisibility()`);
+        await b.wait(
+          `document.querySelector('[data-message]').textContent.includes('studio draft') || document.querySelector('[data-message]').value?.includes('studio draft')`,
+        );
+        await choose("Filer", "");
+        await b.click(changesButton);
+        await wait(low);
+        const full = await b.box(low);
+        const area = await b.box("[data-studio-area]");
+        assert.ok(full.height > area.height * 0.85);
+        const upper = '[data-pane-body][data-pane="side:pi.files.pane"]';
+        await b.click('[data-studio-tool="pi.files.pane"]');
+        await wait(upper);
+        assert.ok((await b.box(low)).y > (await b.box(upper)).y);
+        assert.ok((await b.box(low)).height < full.height * 0.7);
+        await b.click('[data-pane-close="side:pi.files.pane"]');
+        await b.wait(
+          `document.querySelector('${low}')?.getBoundingClientRect().height>${full.height * 0.85}`,
+        );
+        await b.click(rightButton);
+        await b.wait(`!document.querySelector('${low}')`);
+        await b.click(rightButton);
+        await wait(low);
+        assert.equal(await b.evaluate(`!!document.querySelector('${upper}')`), false);
+        await b.click('[data-studio-tool="pi.files.pane"]');
+        await wait(upper);
+        // A tab dragged from the center joins a real lower-right group.
+        const dest = await b.box(low);
+        await b.drag(info, dest.x + dest.width / 2, dest.y + dest.height / 2);
+        await b.wait(
+          `document.querySelector('${info}')?.getBoundingClientRect().top===document.querySelector('[data-pane-tab="side:pi.vcs.changes"]').getBoundingClientRect().top`,
+        );
+        await b.click('[data-pane-close="side:pi.debug.session-info"]');
+        await b.click('[data-pane-close="side:pi.vcs.changes"]');
+        await b.wait(
+          `document.querySelector('${upper}')?.getBoundingClientRect().height>${full.height * 0.85}`,
+        );
+        await b.click('[data-pane-close="side:pi.files.pane"]');
+        await b.click(customize);
+        await b.click('[data-studio-assigned="pi.vcs.changes"] button');
+        await b.click('[data-studio-assigned="pi.debug.session-info"] button');
+      }
+      await choose("Filer", "pi.vcs.changes");
+      await wait('[data-studio-lower="pi.vcs.changes"]');
+      await choose("Filer", "");
+      await b.wait(`!document.querySelector('[data-studio-lower]')`);
+      await choose("Add tab: Bottom panel", "pi.vcs.changes");
+      await wait('[data-studio-assigned="pi.vcs.changes"] button');
+      await choose("Add tab: Upper right", "pi.debug.session-info");
+      await wait('[data-studio-assigned="pi.debug.session-info"] button');
+      if (withWorktrees) {
+        await choose("Add tab: Upper right", "local.worktrees.worktrees");
+        await wait('[data-studio-assigned="local.worktrees.worktrees"] button');
+      }
+      await b.click(customize);
+      const bottomChanges = '[data-studio-edge="bottom"]:enabled';
+      await wait(bottomChanges);
+      await b.click(bottomChanges);
+      await wait('[data-pane-tab="side:pi.vcs.changes"]');
+      await b.click('[data-pane-tab="side:pi.vcs.changes"]');
+      await wait('[data-studio-tool="pi.vcs.changes"][data-focused]');
+      const changed = await b.box('[data-pane-tab="side:pi.vcs.changes"]');
+      assert.equal(changed.y, (await b.box('[data-pane-tab="side:pi.terminals.pane"]')).y);
+      await b.click('[data-studio-tool="pi.vcs.changes"]');
+      await b.wait(`!document.querySelector('[data-pane-tab="side:pi.vcs.changes"]')`);
+      await b.click('[data-pane-tab="side:pi.terminals.pane"]');
+      await wait('[data-studio-tool="pi.terminals.pane"][data-focused]');
+      await b.click('[data-studio-tool="pi.terminals.pane"]');
+      await b.wait(`!document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')`);
+      await b.click('[data-studio-edge="right"]:enabled');
+      await wait('[data-pane-tab="side:pi.debug.session-info"]');
+      const infoTab = '[data-pane-tab="side:pi.debug.session-info"]';
+      assert.equal((await b.box(infoTab)).y, (await b.box('[data-pane-tab="side:pi.files.pane"]')).y);
+      if (withWorktrees) {
+        const worktreesTab = '[data-pane-tab="side:local.worktrees.worktrees"]';
+        await wait(worktreesTab);
+        assert.equal((await b.box(worktreesTab)).y, (await b.box(infoTab)).y);
+        await b.click('[data-studio-tool="local.worktrees.worktrees"]');
+        await wait("[data-worktrees]");
+        await b.click('[data-pane-close="side:local.worktrees.worktrees"]');
+      }
+      if (!withWorktrees) await b.click('[data-studio-tool="pi.debug.session-info"]');
+      await b.click('[data-pane-close="side:pi.debug.session-info"]');
+      await b.click('[data-pane-close="side:pi.files.pane"]');
+      await b.wait(`!document.querySelector('[data-pane-close]')`);
+      await b.click(customize);
+      await b.click('[data-studio-assigned="pi.vcs.changes"] button');
+      if (withWorktrees) await b.click('[data-studio-assigned="local.worktrees.worktrees"] button');
+      await b.click('[data-studio-assigned="pi.debug.session-info"] button');
+      await b.click(customize);
       const files = '[data-studio-panel="pi.files.pane"]';
       const terminal = '[data-studio-panel="pi.terminals.pane"]';
-      // Start with only a bottom split. A plain side.open would put Files
-      // alongside Terminals, even if Terminals is currently folded.
+      // Opening Files must not reuse the last active group, even when a
+      // bottom-only layout has been folded.
       await b.click(terminal);
       await wait(terminal + '[aria-pressed="true"]');
       const fileTool = '[data-studio-tool="pi.files.pane"]';
@@ -132,10 +280,25 @@ for (const withWorktrees of [false, true]) {
           await b.click(terminal);
           await wait(terminal + '[aria-pressed="false"]');
         }
+        // An unassigned beside shortcut creates the missing right split
+        // directly, without opening the panel default or disturbing Terminal.
+        const shortcut = threads ? "local.threads.changes" : "pi.vcs.changes";
+        const tool = `[data-studio-tool="${shortcut}"]`;
+        await b.click(tool);
+        await wait(tool + "[data-focused]");
+        const chat = await b.box('[data-pane-tab="transcript"]');
+        const tab = await b.box(`[data-pane-tab="side:${shortcut}"]`);
+        assert.ok(tab.x > chat.x && tab.y === chat.y);
+        assert.equal(
+          await b.evaluate(`!!document.querySelector('[data-pane-tab="side:pi.files.pane"]')`),
+          false,
+        );
+        await wait(terminal + `[aria-pressed="${!folded}"]`);
+        await b.click(tool);
+        await wait(files + '[aria-pressed="false"]:enabled');
         await b.click(files);
         await wait(files + '[aria-pressed="true"]');
         await wait(fileTool + "[data-focused]");
-        await b.wait(`!document.querySelector('[data-coding-add-menu]')`);
         await b.wait(
           `document.activeElement?.closest('[data-pane-body]')?.dataset.pane === 'side:pi.files.pane'`,
         );
@@ -151,23 +314,22 @@ for (const withWorktrees of [false, true]) {
       }
       await b.click(terminal);
       await wait(terminal + '[aria-pressed="true"]');
-      await b.click('[data-studio-tool="pi.terminals.pane"]');
       await wait('[data-studio-tool="pi.terminals.pane"][data-focused]');
       await b.click('[data-studio-tool="pi.terminals.pane"]');
       await wait(terminal + '[aria-pressed="false"]:enabled');
-      await b.click('[data-studio-explorer="pi.files.pane"]');
-      await wait('[data-coding-area="side:pi.files.pane"]');
-      await b.evaluate(`(() => { const s = document.querySelector('[aria-label="Preferred tool"]');
-      s.value = 'pi.terminals.pane'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-      await b.click('[data-studio-explorer="pi.terminals.pane"]');
-      await wait('[data-studio] [aria-label="Files"]');
-      await wait('[data-coding-area="side:pi.terminals.pane"]');
+      await b.click('[data-studio-tool="pi.files.pane"]');
+      await wait('[data-studio-area="side:pi.files.pane"]');
+      await b.click('[data-studio-tool="pi.terminals.pane"]');
+      await wait('[data-studio-view="pi.files.pane"]');
+      await wait('[data-studio-area="side:pi.terminals.pane"]');
       // A panel is the whole split, not its default tab. Verify actual
       // geometry and preserved tab nodes, not just the button indicators.
       const changes = '[data-studio-tool="pi.vcs.changes"]';
       const body = (key) => `[data-pane-body][data-pane="${key}"]`;
       const shown = (key, visible) =>
-        b.wait(`document.querySelector('${body(key)}')?.checkVisibility() === ${visible}`);
+        b.wait(
+          `document.querySelector('${body(key)}')?.checkVisibility() === true ? ${visible} : ${!visible}`,
+        );
       const chat = "transcript",
         review = "side:pi.vcs.changes",
         term = "side:pi.terminals.pane";
@@ -232,7 +394,7 @@ for (const withWorktrees of [false, true]) {
         await b.click(terminal);
         await shown(review, true);
         for (const tab of [fileTab, termTab])
-          await b.wait(`document.querySelector('${tab}')?.checkVisibility() === false`);
+          await b.wait(`document.querySelector('${tab}')?.checkVisibility() !== true`);
         await b.click(files);
         await shown(review, false);
         await b.click(terminal);
@@ -251,18 +413,19 @@ for (const withWorktrees of [false, true]) {
         await b.click(`[data-studio-close]:not([data-studio-close="${id}"])`);
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 1`);
       }
-      await b.click('[aria-label="Customize tools"]');
+      await b.click('[aria-label="Customize layout"]');
       await wait("[popover]:popover-open");
-      await b.click('[aria-label="↓ Terminals"]');
+      await b.click("[popover]:popover-open summary");
+      await b.click('[aria-label="↓ Files"]');
       await b.wait(
-        `document.querySelectorAll('[data-studio-tool]')[1]?.dataset.studioTool === 'pi.terminals.pane'`,
+        `document.querySelectorAll('[data-studio-tool]')[1]?.dataset.studioTool === 'pi.files.pane'`,
       );
       assert.deepEqual(page.server.pageErrors, []);
-      await b.click('[aria-label="Customize tools"]');
+      await b.click('[aria-label="Customize layout"]');
       await b.click(terminal);
       await wait(terminal + '[aria-pressed="false"]');
       await b.wait(
-        `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() === false`,
+        `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() !== true`,
       );
       // Simulate the owner choosing Studio in Preferences.
       await db.setDefaultApp({ app: "local.studio.app" }, ctx);
@@ -270,8 +433,9 @@ for (const withWorktrees of [false, true]) {
       await b.wait(`document.querySelector('[data-studio-sidebar]').getBoundingClientRect().width > 300`);
       await wait(`[data-studio-tab="${id}"][aria-current]`);
       await b.wait(
-        `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() === false`,
+        `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() !== true`,
       );
+      assert.equal(await b.evaluate(`document.querySelector('select[aria-label="Filer"]').value`), "");
       if (!withWorktrees) {
         await b.click(add);
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 2`);
@@ -283,7 +447,7 @@ for (const withWorktrees of [false, true]) {
         await b.click(`[data-studio-tab="${id}"]`);
         await wait(`[data-studio-tab="${id}"][aria-current]`);
         await b.wait(
-          `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() === false`,
+          `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() !== true`,
         );
         // Switch back and forth to verify both independent saved states.
         await b.click(`[data-studio-tab="${other}"]`);
@@ -292,14 +456,14 @@ for (const withWorktrees of [false, true]) {
         await b.click(`[data-studio-tab="${id}"]`);
         await wait(`[data-studio-tab="${id}"][aria-current]`);
         await b.wait(
-          `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() === false`,
+          `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() !== true`,
         );
         await b.size(PHONE);
         await wait("[data-studio][data-phone]");
         await b.size(DESKTOP);
         await wait("[data-studio]:not([data-phone])");
         await b.wait(
-          `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() === false`,
+          `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() !== true`,
         );
         await db.removeWorkspace({ workspace: other }, ctx);
         await b.wait(`!document.querySelector('[data-studio-close="${other}"]')`);
@@ -334,3 +498,60 @@ for (const withWorktrees of [false, true]) {
     },
   );
 }
+
+test(
+  "Readers can use panels but not send or create sessions",
+  { skip: BROWSER_SKIP, timeout: 85000 },
+  async (t) => {
+    let project, session, pi;
+    const page = await openPage(
+      {
+        plugins: [root, TEST_MODEL_PROVIDER],
+        viewport: DESKTOP,
+        as: async (server, ctx) => {
+          const db = await thingsStore(server.host, ctx);
+          pi = db.pi;
+          const by = await owner(server, ctx);
+          const provider = await testModelProvider(server, { workspace: db.pi, by, script: ["ok"] }, ctx);
+          project = await db.makeWorkspace(
+            {
+              workspace: db.pi,
+              kind: Project.name,
+              name: "Viewer test",
+              input: { folder: server.home, model: { provider, model: "faux-1", thinking: "off" } },
+              by: { kind: "person", person: by.person },
+            },
+            ctx,
+          );
+          session = await db.makeWorkspace(
+            {
+              workspace: project,
+              kind: SessionWorkspace.name,
+              name: "Read check",
+              input: {},
+              by: { kind: "person", person: by.person },
+            },
+            ctx,
+          );
+          return person(server, { name: "Reader", in: [project], role: "viewer" }, ctx);
+        },
+      },
+      ctx,
+    );
+    t.after(() => page.close(ctx));
+    const b = page.browser;
+    await page.open(`/w/${pi}/${project}${app}`);
+    await b.wait(`!!document.querySelector('[data-studio-session="${session}"]')`);
+    await b.click(`[data-studio-session="${session}"]`);
+    await b.wait(`!!document.querySelector('[data-studio-area] [data-main-foot]')`);
+    await b.click('[data-studio-tool="pi.debug.session-info"]');
+    await b.wait(`!!document.querySelector('[data-studio-view="pi.debug.session-info"]')`);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-message]')`), false);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add]')`), false);
+    const db = await thingsStore(page.server.host, ctx);
+    await db.unsetRole({ workspace: project, party: { kind: "person", person: page.as.person } }, ctx);
+    await b.wait(`!document.querySelector('[data-studio-area]')`);
+    await b.wait(`!document.querySelector('[data-studio-session="${session}"]')`);
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);

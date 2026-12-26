@@ -30,13 +30,13 @@ import {
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
-import { Frame, Header, TabReporter, PanelIcon } from "./tools.tsx";
+import { Frame } from "./frame.tsx";
+import { PanelIcon } from "./tools.tsx";
 import { useShell, Repository } from "./workspace.tsx";
-import { SessionParts, ComposerParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { StudioMark, Contours } from "./mark.tsx";
-import { messages, Studio, studio } from "./plugin.ts";
+import { messages, Studio } from "./plugin.ts";
 import { destination, Sessions } from "./sessions.tsx";
 import styles from "./layout.module.css";
 
@@ -65,8 +65,6 @@ export default defineFacet((_host, self) => {
     component: StudioView,
     extendIntoTitleBar: true,
   });
-  self.contribute(ComposerParts, [{ slot: "controls", part: studio.id("tabs"), component: TabReporter }]);
-  self.contribute(SessionParts, [{ slot: "header", part: studio.id("explorer"), component: Header }]);
 });
 
 function StudioView({ root: appRoot, path, focus }: AppProps) {
@@ -98,6 +96,7 @@ function Shell({ root, path }: { root: WorkspaceId; path: AppProps["path"] }) {
   const { shell, grip, size, inset, shared } = useShell();
 
   const [panels, setPanels] = useState<HTMLDivElement | null>(null);
+  const [lower, setLower] = useState<HTMLDivElement | null>(null);
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const [folded, fold] = usePageSlot(collapsed);
   const [mobileList, showMobileList] = useState(!session);
@@ -219,6 +218,7 @@ function Shell({ root, path }: { root: WorkspaceId; path: AppProps["path"] }) {
           present={path[base]?.present ?? true}
           active={path.map((step) => step.workspace)}
         />
+        {!phone && <div className={styles.lowerSlot} ref={setLower} />}
         {!phone && grip}
       </div>
       <div className={styles.editor} inert={phone && visible}>
@@ -259,7 +259,15 @@ function Shell({ root, path }: { root: WorkspaceId; path: AppProps["path"] }) {
         </div>
         {session ? (
           <div className={styles.frame}>
-            <Frame key={session} session={sessionOf(session)} rail={area} panels={panels} />
+            <Frame
+              key={session}
+              session={sessionOf(session)}
+              rail={area}
+              panels={panels}
+              lower={phone ? null : lower}
+              sidebarVisible={visible}
+              revealSidebar={() => fold(false)}
+            />
           </div>
         ) : (
           <div className={styles.empty} data-studio-empty="">

@@ -1,141 +1,276 @@
-import { bool, obj, type SessionId } from "@earendil-works/pi-roam/v1";
-import { plugin, usePageSlot, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import type { SessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
-import type { PaneId } from "@earendil-works/pi-roam/v1/web/layout";
-import { useLayoutEffect, useState } from "react";
-import styles from "./layout.module.css";
+import type { ThingId } from "@earendil-works/pi-roam/v1";
+import { plugin } from "@earendil-works/pi-roam/v1/web";
+import {
+  activatePane,
+  applyPaneEdit,
+  closePanes,
+  groupOf,
+  groupsOf,
+  keepPane,
+  markPending,
+  openPending,
+  paneTree,
+  panesOf,
+  parsePaneTree,
+  splitPane,
+  zoomedGroup,
+  zoomPane,
+  type PaneEdit,
+  type PaneGroup,
+  type PaneGroupId,
+  type PaneId,
+  type PaneNode,
+} from "@earendil-works/pi-roam/v1/web/layout";
+import type { SideOpenOptions } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { Side } from "./lower.tsx";
+import type { Zone, Edge } from "./placement.ts";
 
-type Edge = "right" | "bottom";
-const folds = plugin("local.studio").pageSlot<Record<Edge, boolean>>("folds", {
-  initial: { right: false, bottom: false },
-  stored: { version: 1, schema: obj({ right: bool(), bottom: bool() }) },
+export const chat = "transcript" as PaneId;
+export type View = { pane: PaneId; piece: readonly string[]; back: PaneId | null; unseen: boolean } & (
+  { part: string; thing: null } | { thing: ThingId; part: null }
+);
+export type Layout = {
+  tree: PaneNode;
+  views: View[];
+  focus: PaneId;
+  folded: Edge[];
+  lower: PaneGroupId | null;
+  center: string[];
+};
+export const initial: Layout = {
+  tree: paneTree([chat]),
+  views: [],
+  focus: chat,
+  folded: [],
+  lower: null,
+  center: [],
+};
+const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+export function parseLayout(value: unknown): Layout | undefined {
+  if (!value || typeof value !== "object") return;
+  const { tree: raw, views, focus, folded, lower, center } = value as Layout;
+  const tree = parsePaneTree(raw);
+  if (
+    !tree ||
+    !groupOf(tree, chat) ||
+    groupOf(tree, chat)?.pending === chat ||
+    !Array.isArray(views) ||
+    !strings(folded) ||
+    folded.some((x) => x !== "right" && x !== "bottom") ||
+    !strings(center)
+  )
+    return;
+  const ids = new Set(panesOf(tree));
+  if (!ids.has(focus)) return;
+  ids.delete(chat);
+  for (const v of views) {
+    if (
+      !v ||
+      !ids.delete(v.pane) ||
+      !strings(v.piece) ||
+      !(
+        (typeof v.part === "string" && v.thing === null) ||
+        (typeof v.thing === "string" && v.part === null)
+      ) ||
+      (v.back !== null && typeof v.back !== "string") ||
+      typeof v.unseen !== "boolean"
+    )
+      return;
+  }
+  if (ids.size) return;
+  return tidy({ tree, views, focus, folded, center, lower: typeof lower === "string" ? lower : null });
+}
+export const layoutSlot = plugin("local.studio").pageSlot<Layout>("layout", {
+  initial,
+  stored: { version: 1, parse: parseLayout },
 });
-type Split = { edge: Edge; main: Element; rest: Element[]; panes: PaneId[] };
 
-// SessionTabs exposes the area's ref and pane IDs but not its split tree.
-// The only layout adapter: follow the transcript's PaneTabModel.mark up to
-// the area boundary. Accept only alternating ARIA dividers and tab-bearing
-// cells. Never guess from tab titles, placement hints or saved Coding state.
-function splits(tabs: SessionTabs): Split[] {
-  const area = tabs.area.current;
-  if (!area) return [];
-  const known = new Map<string, PaneId>(tabs.views.map(({ pane }) => [pane, pane]));
-  const marks = new Map<PaneId, Element>();
-  for (const mark of area.querySelectorAll("[data-pane-tab]")) {
-    const pane = known.get(mark.getAttribute("data-pane-tab") ?? "");
-    if (!pane) continue;
-    // A nested layout with overlapping IDs is ambiguous. Don't hide it.
-    if (marks.has(pane)) return [];
-    marks.set(pane, mark);
+// The first split separating a group from Chat determines its region. A
+// manually created group left of or above Chat belongs to neither button.
+export function regions(tree: PaneNode) {
+  const result: { right: PaneGroup[]; bottom: PaneGroup[] } = { right: [], bottom: [] };
+  function visit(node: PaneNode) {
+    if (node.kind === "group") return;
+    const index = node.children.findIndex((c) => groupOf(c, chat));
+    visit(node.children[index]!);
+    result[node.direction === "row" ? "right" : "bottom"].push(
+      ...node.children.slice(index + 1).flatMap(groupsOf),
+    );
   }
-  const chat = tabs.views.find((v) => v.kind === "transcript");
-  const result: Split[] = [];
-  for (
-    let main = chat && marks.get(chat.pane);
-    main && main !== area;
-    main = main.parentElement ?? undefined
-  ) {
-    const divider = main.nextElementSibling;
-    const orientation = divider?.getAttribute("aria-orientation");
-    if (orientation !== "vertical" && orientation !== "horizontal") continue;
-    const rest: Element[] = [];
-    const panes: PaneId[] = [];
-    let next = divider;
-    while (next?.matches(`[role="separator"][aria-orientation="${orientation}"]`)) {
-      const cell = next.nextElementSibling;
-      if (!cell) break;
-      const inside = Array.from(marks, ([pane, mark]) => (cell.contains(mark) ? pane : undefined)).filter(
-        (p) => p !== undefined,
-      );
-      if (!inside.length) break;
-      panes.push(...inside);
-      rest.push(next, cell);
-      next = cell.nextElementSibling;
-    }
-    if (rest.length && !next)
-      result.push({ edge: orientation === "vertical" ? "right" : "bottom", main, rest, panes });
-  }
+  visit(tree);
   return result;
 }
-
-// side.open reuses a non-Chat group, even a folded one. Only Chat's own
-// add menu asks Coding to split beside Chat. Follow its trigger to the
-// portalled popup, never a document-wide item or another session's menu.
-function addBesideChat(tabs: SessionTabs, part: string) {
-  const area = tabs.area.current;
-  const chat = tabs.views.find((v) => v.kind === "transcript");
-  if (!area || !chat) return;
-  const mark = area.querySelector(`[data-pane-tab="${CSS.escape(chat.pane)}"]`);
-  const trigger = mark?.closest("[data-pane-tabs]")?.querySelector<HTMLButtonElement>("[data-coding-add]");
-  if (!trigger || !trigger.checkVisibility()) return;
-  if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
-  requestAnimationFrame(() => {
-    if (!area.isConnected || tabs.area.current !== area || !area.contains(trigger)) return;
-    const id = trigger.getAttribute("aria-controls");
-    const menu = id ? area.ownerDocument.getElementById(id) : null;
-    if (!menu?.matches("[data-coding-add-menu]") || trigger.getAttribute("aria-expanded") !== "true") return;
-    const item = menu.querySelector<HTMLElement>(`[data-coding-add-item="${CSS.escape(part)}"]`);
-    if (item) item.click();
-    else trigger.click();
+function region(layout: Layout, id: PaneId) {
+  const areas = regions(layout.tree);
+  return (["right", "bottom"] as const).find((e) => areas[e].some((g) => g.tabs.includes(id)));
+}
+export function hidden(layout: Layout, id: PaneId) {
+  const edge = region(layout, id);
+  return edge !== undefined && layout.folded.includes(edge);
+}
+function tidy(layout: Layout): Layout {
+  const areas = regions(layout.tree);
+  const folded = layout.folded.filter((e) => areas[e].length);
+  const lower = areas.right.find((g) => g.paneGroup === layout.lower)?.paneGroup ?? null;
+  // closePanes may pick the first tab of a neighbouring group, even
+  // when that group's selected tab is different. A hidden/inactive focus
+  // would send keyboard commands to the wrong view (or none at all).
+  const active = groupOf(layout.tree, layout.focus)?.active;
+  const focus = active && !hidden(layout, active) ? active : (groupOf(layout.tree, chat)!.active ?? chat);
+  return { ...layout, folded, lower, focus };
+}
+export function arrange(layout: Layout, edit: PaneEdit) {
+  return tidy({ ...layout, tree: applyPaneEdit(layout.tree, edit) });
+}
+export function show(layout: Layout, id: PaneId): Layout {
+  const group = groupOf(layout.tree, id);
+  if (!group) return layout;
+  const edge = region(layout, id);
+  const zoom = zoomedGroup(layout.tree);
+  const tree = activatePane(zoom && zoom !== group ? zoomPane(layout.tree, null) : layout.tree, id);
+  return { ...layout, tree, focus: id, folded: layout.folded.filter((e) => e !== edge) };
+}
+export function close(layout: Layout, ids: readonly PaneId[]): Layout {
+  const gone = ids.filter((id) => id !== chat);
+  const prev = groupOf(layout.tree, layout.focus);
+  const back =
+    prev?.pending === layout.focus ? layout.views.find((v) => v.pane === layout.focus)?.back : undefined;
+  const next = closePanes(layout.tree, gone, layout.focus);
+  const restore =
+    gone.includes(layout.focus) && back && prev?.tabs.includes(back) && groupOf(next.tree, back);
+  return tidy({
+    ...layout,
+    tree: restore ? activatePane(next.tree, back) : next.tree,
+    views: layout.views.filter((v) => !gone.includes(v.pane)),
+    focus: restore ? back : (next.focus ?? chat),
   });
 }
+export function route(layout: Layout, id: PaneId, piece: readonly string[]): Layout {
+  const old = layout.views.find((v) => v.pane === id);
+  if (!old || same(old.piece, piece)) return layout;
+  return { ...layout, views: layout.views.map((v) => (v === old ? { ...v, piece } : v)) };
+}
+const same = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((x, i) => x === b[i]);
+export function find(layout: Layout, entry: Side, piece?: readonly string[]) {
+  return layout.views.find(
+    (v) => v.part === entry.part && (entry.tabs === "one" || piece === undefined || same(v.piece, piece)),
+  );
+}
 
-// Hide the split cells, not their React content. Their tabs, pending previews,
-// scrollback and native divider shares stay owned by the original frame.
-export function usePanels(session: SessionId, tabs: SessionTabs | undefined) {
-  const phone = useNarrowViewport();
-  const [layout, setLayout] = useState<Split[]>([]);
-  const [folded, fold] = usePageSlot(folds, session);
-  useLayoutEffect(() => {
-    const next = tabs && !phone ? splits(tabs) : [];
-    setLayout(next);
-    // A missing composer or a phone layout says nothing about desktop folds.
-    if (!tabs || phone) return;
-    // Native zoom removes every divider without removing the other views.
-    // Keep saved folds until the split tree is visible again.
-    if (!next.length && tabs.views.some((v) => v.kind !== "transcript")) return;
-    // Explicit navigation into a folded group takes priority over restoration.
-    fold((old) => {
-      const keep = (edge: Edge) =>
-        old[edge] &&
-        next.some((s) => s.edge === edge) &&
-        !next.some((s) => s.edge === edge && s.panes.includes(tabs.shown));
-      const right = keep("right"),
-        bottom = keep("bottom");
-      return right === old.right && bottom === old.bottom ? old : { right, bottom };
-    });
-  }, [tabs, phone, fold]);
-  useLayoutEffect(() => {
-    const hidden = layout.filter((s) => folded[s.edge]);
-    for (const split of hidden) {
-      split.main.classList.add(styles.stretched);
-      for (const el of split.rest) el.classList.add(styles.folded);
-    }
-    return () => {
-      for (const split of hidden) {
-        split.main.classList.remove(styles.stretched);
-        for (const el of split.rest) el.classList.remove(styles.folded);
-      }
+// A regular add must not replace a pending preview. Insert only in the
+// requested group, leaving the other groups' active tabs and sizes alone.
+function append(node: PaneNode, group: PaneGroup, id: PaneId): PaneNode {
+  if (node.kind === "group") return node === group ? { ...node, tabs: [...node.tabs, id], active: id } : node;
+  return { ...node, children: node.children.map((child) => append(child, group, id)) };
+}
+type Destination = Zone | PaneGroupId;
+function place(layout: Layout, id: PaneId, at: Destination, pending: boolean) {
+  const { tree, lower } = layout;
+  const center = groupOf(tree, chat)!;
+  const areas = regions(tree);
+  const low = areas.right.find((g) => g.paneGroup === lower);
+  const upper = areas.right.find((g) => g !== low);
+  const target =
+    at === "right"
+      ? upper
+      : at === "below"
+        ? low
+        : at === "bottom"
+          ? areas.bottom[0]
+          : at === "center"
+            ? center
+            : (groupsOf(tree).find((g) => g.paneGroup === at) ?? center);
+  if (target) {
+    const before = layout.views.find((v) => v.pane === target.pending)?.back;
+    const next = pending
+      ? openPending(tree, id, target.paneGroup)
+      : { tree: append(tree, target, id), replaced: null };
+    return {
+      ...next,
+      lower,
+      back: pending
+        ? next.replaced === target.active && before
+          ? before
+          : (target.active ?? undefined)
+        : undefined,
+      previous: target.active,
     };
-  }, [layout, folded]);
+  }
+  const anchor = at === "below" ? upper : at === "right" ? low : undefined;
+  const edge = anchor ? (at === "below" ? "bottom" : "top") : at === "bottom" ? "bottom" : "right";
+  // A newly created right column spans the bottom panel too, regardless of
+  // which button was used first. Let splitPane allocate the new group id.
+  let next = splitPane(append(tree, center, id), id, (anchor ?? center).paneGroup, edge);
+  if (center.active) next = activatePane(next, center.active);
+  const added = groupOf(next, id)!;
+  if (edge === "right") {
+    // Keep adjacent horizontal splits flat, including a left-hand group
+    // the person made by hand, just as parsePaneTree will on restore.
+    next =
+      tree.kind === "split" && tree.direction === "row"
+        ? { ...tree, children: [...tree.children, added], sizes: [...tree.sizes.map((x) => x * 0.65), 0.35] }
+        : { kind: "split", direction: "row", children: [tree, added], sizes: [0.65, 0.35] };
+  } else if (edge === "bottom" && !anchor)
+    next = applyPaneEdit(next, {
+      kind: "resize",
+      direction: "column",
+      first: center.paneGroup,
+      second: added.paneGroup,
+      share: 0.68,
+    });
   return {
-    has: (edge: Edge) => layout.some((s) => s.edge === edge),
-    visible: (edge: Edge) => layout.some((s) => s.edge === edge) && !folded[edge],
-    toggle(edge: Edge, part: string, open: () => void) {
-      const groups = layout.filter((s) => s.edge === edge);
-      if (!tabs || !groups.length) {
-        if (tabs && edge === "right" && tabs.views.some((v) => v.kind !== "transcript"))
-          addBesideChat(tabs, part);
-        else open();
-        return;
-      }
-      if (folded[edge]) {
-        fold((old) => ({ ...old, [edge]: false }));
-        return;
-      }
-      const chat = tabs.views.find((v) => v.kind === "transcript");
-      if (chat && groups.some((s) => s.panes.includes(tabs.shown))) tabs.show(chat.pane);
-      fold((old) => ({ ...old, [edge]: true }));
-    },
+    previous: null,
+    back: null,
+    replaced: null,
+    tree: pending ? markPending(next, id).tree : next,
+    lower: at === "below" ? added.paneGroup : lower,
   };
+}
+export function open(
+  layout: Layout,
+  item: Side | ThingId,
+  at: Destination,
+  options: SideOpenOptions = {},
+  piece?: readonly string[],
+): Layout {
+  const part = typeof item === "string" ? undefined : item;
+  const old = part ? find(layout, part, piece ?? []) : layout.views.find((v) => v.thing === item);
+  if (old) {
+    let next = piece ? route(layout, old.pane, piece) : layout;
+    if (options.focus === false) return next;
+    if (!options.pending) next = { ...next, tree: keepPane(next.tree, old.pane) };
+    return show(next, old.pane);
+  }
+  const base = part ? "side:" + part.part : "thing:" + item;
+  let id = base as PaneId;
+  for (let i = 2; groupOf(layout.tree, id); i++) id = `${base}#${i}` as PaneId;
+  const background = options.focus === false;
+  const { tree, lower, previous, replaced, back } = place(layout, id, at, !!options.pending && !background);
+  const view: View = {
+    pane: id,
+    piece: piece ?? [],
+    back: back ?? null,
+    unseen: background,
+    ...(typeof item === "string" ? { thing: item, part: null } : { part: item.part, thing: null }),
+  };
+  const next = { ...layout, tree, lower, views: [...layout.views.filter((v) => v.pane !== replaced), view] };
+  if (!background) return show(next, id);
+  return previous ? { ...next, tree: activatePane(tree, previous) } : next;
+}
+export function toggle(layout: Layout, edge: Edge, plans: Record<Zone, { targets: Side[] }>): Layout {
+  const groups = regions(layout.tree)[edge];
+  if (groups.length) {
+    const folded = layout.folded.includes(edge)
+      ? layout.folded.filter((e) => e !== edge)
+      : [...layout.folded, edge];
+    return tidy({ ...layout, tree: zoomPane(layout.tree, null), folded });
+  }
+  let next = layout;
+  for (const z of (edge === "right" ? ["right", "below"] : ["bottom"]) as Zone[]) {
+    const entries = plans[z].targets.filter((p) => !find(next, p));
+    for (const entry of entries) next = open(next, entry, z);
+    if (entries.length) next = show(next, find(next, entries[0]!)!.pane);
+  }
+  return next;
 }

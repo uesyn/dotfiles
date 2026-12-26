@@ -1,4 +1,4 @@
-/* Only style Studio-owned controls. SessionFrame, the command menu and all
+/* Only style Studio-owned controls. PaneLayout, the command menu and all
    contributed panes keep their own Elanor theme and native interaction. */
 .shell {
   --paper: var(--semantic-color-background-canvas);
@@ -158,11 +158,17 @@
   opacity: 0;
 }
 .sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   position: relative;
   width: var(--sidebar);
   background: var(--panel);
   border-inline-end: 1px solid var(--edge);
   flex: none;
+}
+.sessions {
+  flex: 1 1 0;
 }
 .sessions,
 .editor {
@@ -194,6 +200,9 @@
   color: var(--muted);
 }
 .tree {
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
   overflow: auto;
   scrollbar-width: thin;
   padding: 10px 9px;
@@ -307,11 +316,6 @@
 }
 .editor {
   flex: 1;
-}
-.frame {
-  flex: 1;
-  min-block-size: 0;
-  min-inline-size: 0;
 }
 .tabs {
   overflow-x: auto;
@@ -477,8 +481,6 @@
   overflow: auto;
   border: 0;
   border-right: 1px solid var(--edge);
-  display: flex;
-  flex-direction: column;
 }
 .sidebar[hidden],
 .shell[data-phone] .sidebar[hidden] {
@@ -547,7 +549,7 @@
 .panels > div,
 .panels button,
 .status button,
-.preferences > div,
+.preferences details > div,
 .preferences label,
 .branch {
   display: flex;
@@ -652,7 +654,7 @@
   position: fixed;
   margin: auto;
   inset: 0;
-  width: min(360px, 90vw);
+  width: min(448px, 94vw);
   box-sizing: border-box;
   max-height: 75dvh;
   overflow: auto;
@@ -667,14 +669,14 @@
 .preferences::backdrop {
   background: #0003;
 }
-.preferences > div,
+.preferences details > div,
 .preferences > label {
   border-top: 1px solid var(--edge);
   gap: 5px;
   padding: 6px 0;
 }
 .preferences > label {
-  margin-top: 12px;
+  margin-top: 8px;
   justify-content: space-between;
 }
 .preferences label {
@@ -690,6 +692,11 @@
   border: 1px solid var(--edge);
   border-radius: 5px;
   padding: 4px;
+}
+.preferences > label select {
+  max-width: 58%;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 .rail .preferences button {
   width: 27px;
@@ -731,10 +738,214 @@
   width: 30px;
   height: 38px;
 }
-/* Scoped to the Studio frame; override native inline flex shares only while folded. */
-.frame .folded {
-  display: none !important;
+.lowerSlot {
+  display: contents;
 }
-.frame .stretched {
-  flex-grow: 1 !important;
+.lower {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-top: 1px solid var(--edge);
+}
+.lowerTitle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 34px;
+  flex: none;
+  border: 0;
+  padding: 0 10px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.105em;
+}
+.lowerTitle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.lowerTitle svg {
+  width: 15px;
+  height: 15px;
+}
+.lowerTitle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+.lowerTitle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.lowerBody {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  container-type: inline-size;
+  padding: 0 10px 8px;
+}
+.horizontalGrip {
+  position: absolute;
+  inset-inline: 0;
+  top: -4px;
+  height: 8px;
+  z-index: 1;
+  cursor: row-resize;
+  touch-action: none;
+}
+.horizontalGrip:hover,
+.horizontalGrip:active,
+.horizontalGrip:focus-visible {
+  background: linear-gradient(transparent 35%, var(--accent) 35% 65%, transparent 65%);
+}
+
+.preferences header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.preferences header svg,
+.chips svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.preferences > header {
+  font-size: 15px;
+  justify-content: space-between;
+}
+.assignment,
+.preferences details {
+  border-top: 1px solid var(--edge);
+  padding: 12px 0 4px;
+  margin-top: 8px;
+}
+.assignment header select {
+  margin-inline-start: auto;
+  width: 8.5em;
+  color: var(--accent);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.chips > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 2px 6px 2px 9px;
+  min-height: 27px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.chips small {
+  color: var(--muted);
+  padding-inline: 3px;
+}
+.rail .preferences .chips button {
+  height: 24px;
+  width: 24px;
+}
+.preferences .assignment p,
+.preferences > p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 8px 0;
+}
+.preferences summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.preferences details > label {
+  padding: 10px 0;
+}
+.chips:empty {
+  display: none;
+}
+
+/* Side views such as Terminals use flex:1 and size containment. Match the
+   native view host without constraining long lists to a fixed block size. */
+.hosted {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+}
+.frame,
+.area,
+.conversation {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  flex: 1;
+}
+.conversation,
+.dock {
+  block-size: 100%;
+}
+.presence {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+}
+.presence > div:first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+.dock {
+  position: relative;
+}
+.retained {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.content {
+  padding: var(--semantic-dimension-space-padding-small);
+}
+.access,
+.addView {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+}
+.access:hover,
+.addView:hover {
+  background: var(--edge);
+}
+.access svg,
+.addView svg {
+  width: 17px;
+  height: 17px;
+}
+
+.access {
+  display: flex;
+  width: auto;
+  gap: 4px;
 }

@@ -9,7 +9,11 @@ lib.fileset.toSource {
     ./sessions.tsx
     ./web.tsx
     ./tools.tsx
+    ./lower.tsx
     ./panels.ts
+    ./frame.tsx
+    ./views.tsx
+    ./placement.ts
     ./workspace.tsx
     ./mark.tsx
     ./layout.module.css

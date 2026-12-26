@@ -1,0 +1,235 @@
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { test } from "node:test";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { Things, makeThing } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+  BROWSER_SKIP,
+  callAnswer,
+  DESKTOP,
+  PHONE,
+  TEST_MODEL_PROVIDER,
+  openPage,
+  owner,
+  testModelProvider,
+  thingsStore,
+} from "@earendil-works/pi-roam/v1/testing";
+
+async function workspace(t, script) {
+  const page = await openPage(
+    { plugins: [resolve(import.meta.dirname, ".."), TEST_MODEL_PROVIDER], viewport: DESKTOP, as: owner },
+    ctx,
+  );
+  t.after(() => page.close(ctx));
+  const b = page.browser;
+  const db = await thingsStore(page.server.host, ctx);
+  const provider = await testModelProvider(page.server, { workspace: db.pi, by: page.as, script }, ctx);
+  const by = { kind: "person", person: page.as.person };
+  const project = await db.makeWorkspace(
+    {
+      workspace: db.pi,
+      kind: Project.name,
+      name: "Studio",
+      input: { folder: page.server.home, model: { provider, model: "faux-1", thinking: "off" } },
+      by,
+    },
+    ctx,
+  );
+  const session = await db.makeWorkspace(
+    { workspace: project, kind: SessionWorkspace.name, name: "Review workspace", input: {}, by },
+    ctx,
+  );
+  return { page, b, by, session, url: `/w/${db.pi}/${project}/${session}?app=local.studio.app` };
+}
+test(
+  "Live session: chat, previews, hosted things, terminal, commands and restore",
+  { skip: BROWSER_SKIP, timeout: 120000 },
+  async (t) => {
+    const { page, b, session, by, url } = await workspace(t, ["Session restored successfully."]);
+    const { thing } = await page.server.host.root(
+      async (context) =>
+        makeThing(
+          await context.get(Things, {}),
+          DocumentKind,
+          { workspace: session, name: "Review notes", input: { markdown: "Deployment checklist" }, by },
+          context,
+        ),
+      ctx,
+    );
+    for (let i = 0; i < 45; i++) writeFileSync(resolve(page.server.home, `note-${i}.txt`), "example");
+
+    const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+    const absent = (selector) => b.wait(`!document.querySelector('${selector}')`);
+    await page.open(url);
+    await visible("[data-message]");
+    await b.type("[data-message]", "Check workspace");
+    await b.click("[data-composer-send]");
+    await b.wait(`document.body.innerText.includes('Session restored successfully.')`);
+    await b.click("[data-providers-model-trigger]");
+    await visible("[data-providers-models]");
+    for (const type of ["keyDown", "keyUp"])
+      await b.call("Input.dispatchKeyEvent", {
+        type,
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+    await b.wait(`!!document.querySelector('[data-transcript-quote]')`);
+    await b.evaluate(`document.querySelector('[data-transcript-quote]').click()`);
+    await b.wait(
+      `document.querySelector('[data-message]')?.textContent.includes('Session restored successfully.')`,
+    );
+    await b.evaluate(
+      `(()=>{const dataTransfer=new DataTransfer();dataTransfer.items.add(new File(['notes'],'review.txt',{type:'text/plain'}));document.querySelector('[data-attach-drop]').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}))})()`,
+    );
+    await visible('[data-chip-kind="upload"]');
+    await b.type("[data-message]", "unsent draft");
+    const draft = () =>
+      b.wait(
+        `document.querySelector('[data-message]')?.textContent.includes('unsent draft') || document.querySelector('[data-message]')?.value?.includes('unsent draft')`,
+      );
+    await draft();
+    const pending = "[data-pane-tab][data-pane-pending]";
+    for (const name of ["note-0.txt", "note-1.txt"]) {
+      const file = `[data-files-entry="${name}"]`;
+      await visible(file);
+      await b.click(file);
+      await b.wait(`document.querySelector('${pending}')?.textContent.includes('${name}')`);
+      assert.equal(await b.evaluate(`document.querySelectorAll('[data-pane-tab]').length`), 2);
+    }
+    await b.click(pending + " [data-pane-close]");
+    await visible("[data-message]");
+    await draft();
+    await b.click("[data-studio-add-view]");
+    // Explicitly add Files beside Chat despite its Filer default. Closing
+    // that tab restores the sidebar without creating two Files views.
+    const pickFiles = '[data-studio-pick="pi.files.pane"]';
+    await visible(pickFiles);
+    await b.click(pickFiles);
+    await visible('[data-pane-tab="side:pi.files.pane"]');
+    await absent("[data-studio-lower]");
+    await b.click('[data-pane-close="side:pi.files.pane"]');
+    await visible("[data-studio-lower]");
+    await b.click("[data-studio-add-view]");
+    const doc = `[data-studio-thing="${thing}"]`;
+    await visible(doc);
+    await b.click(doc);
+    await b.wait(
+      `document.querySelector('[data-markdown-documents-text]')?.textContent.includes('Deployment checklist')`,
+    );
+    await b.wait(
+      `document.querySelector('[data-pane-tab="thing:${thing}"]')?.textContent.includes('Review notes')`,
+    );
+    await b.click('[data-pane-tab="transcript"]');
+    await visible("[data-message]");
+    const bottom = '[data-studio-edge="bottom"]';
+    await b.click(bottom);
+    await visible("[data-terminals-new]");
+    await b.click("[data-terminals-new]");
+    await visible('[data-terminal-state="connected"]');
+    await b.evaluate(`document.querySelector('[data-terminal-input]').focus()`);
+    await b.call("Input.insertText", { text: "echo STUDIO_$((6 * 7))" });
+    await b.call("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+    });
+    await b.call("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+    });
+    const output = () =>
+      b.wait(`document.querySelector('[data-terminal-screen]')?.textContent.includes('STUDIO_42')`);
+    await output();
+    const terminal = await b.evaluate(`document.querySelector('[data-terminal]').dataset.terminal`);
+    await b.click(bottom);
+    await absent("[data-terminal]");
+    await b.click(bottom);
+    await visible(`[data-terminal="${terminal}"]`);
+    await output();
+    const customize = '[aria-label="Customize layout"]';
+    await b.click(customize);
+    await b.evaluate(
+      `(()=>{const s=document.querySelector('select[aria-label="Filer"]');s.value='';s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+    );
+    await b.click(customize);
+    const right = '[data-studio-edge="right"]';
+    await b.click(right);
+    const files = '[data-pane-body][data-pane="side:pi.files.pane"]';
+    await visible(files);
+    await visible('[data-files-entry="note-0.txt"]');
+    const divider = '[data-pane-divider][aria-orientation="vertical"]';
+    const before = await b.box(files);
+    await b.drag(divider, before.x + 55, before.y + 100);
+    const width = (await b.box(files)).width;
+    assert.ok(width < before.width - 30);
+    const scroller = `${files} [data-studio-scroll]`;
+    await b.evaluate(`document.querySelector('${scroller}').scrollTop=220`);
+    await b.wait(`document.querySelector('${scroller}')?.scrollTop===220`);
+    await b.click(right);
+    await absent(files);
+    await b.click("[data-command-menu-button]");
+    const command = '[data-command-row="Browse files"]';
+    await visible(command);
+    await b.click(command);
+    await visible(files);
+    await b.wait(`document.querySelector('${scroller}')?.scrollTop===220`);
+    await b.size(PHONE);
+    await visible('[data-pane-chip="transcript"]');
+    await b.click('[data-pane-chip="transcript"]');
+    await visible("[data-message]");
+    await draft();
+    await b.size(DESKTOP);
+    await visible(files);
+    await page.open(url);
+    await visible(files);
+    await draft();
+    assert.ok(Math.abs((await b.box(files)).width - width) < 1);
+    await b.click(`[data-pane-tab="thing:${thing}"]`);
+    await visible("[data-markdown-documents-text]");
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Agent requests appear beside Chat without taking focus; subagent views follow their own conversation",
+  { skip: BROWSER_SKIP, timeout: 100000 },
+  async (t) => {
+    const { page, b, url } = await workspace(t, [
+      callAnswer("codemode", {
+        code: `
+ const {document}=await tools.pi__markdown_documents__document__make({name:'Agent notes',markdown:'Notes sent to workspace'});
+ await tools.pi__things__workspace__open({thing:document});
+ return await tools.pi__subagents__tools__spawn({name:'reviewer',task:'Review',tools:[]});
+ `,
+      }),
+      "Review complete.",
+    ]);
+    await page.open(url);
+    const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+    await visible("[data-message]");
+    await b.type("[data-message]", "Start review");
+    await b.click("[data-composer-send]");
+    await visible("[data-subagents-summary]");
+    await visible("[data-markdown-documents-text]");
+    assert.equal(
+      await b.evaluate(`document.querySelector('[data-studio-area]').dataset.studioArea`),
+      "transcript",
+    );
+    await b.click("[data-subagents-summary]");
+    await visible('[data-subagents-row="reviewer"]');
+    await b.click('[data-subagents-row="reviewer"] button');
+    await visible("[data-subagents-pane]");
+    await b.wait(
+      `document.querySelector('[data-pane-tab="side:pi.subagents.pane"]')?.textContent.includes('reviewer')`,
+    );
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
