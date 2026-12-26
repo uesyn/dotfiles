@@ -4,6 +4,19 @@ export const studio = plugin("local.studio");
 export const Studio = studio.app("app");
 export const messages = studio.messages({
   en: {
+    sessionActions: (name: string) => "Actions for " + name,
+    renameSession: "Rename…",
+    moveSession: "Move…",
+    shareSession: "Share…",
+    archiveSession: "Archive",
+    archiveTitle: (name: string) => "Archive “" + name + "”?",
+    archiveText: "This hides the session from the list. You can restore it with the Restore session command.",
+    deleteSession: "Delete session…",
+    deleteAct: "Delete session",
+    deleteTitle: (name: string) => "Delete “" + name + "”?",
+    deleteText:
+      "The conversation and everything in this session will be deleted for everyone. This cannot be undone. Git worktrees and branches will not be removed.",
+
     newThing: "New…",
     unavailable: "Not available",
     loading: "Loading…",
@@ -53,6 +66,19 @@ export const messages = studio.messages({
     close: "Close tab",
   },
   ja: {
+    sessionActions: (name: string) => "「" + name + "」の操作",
+    renameSession: "名前を変更…",
+    moveSession: "移動…",
+    shareSession: "共有…",
+    archiveSession: "アーカイブ",
+    archiveTitle: (name: string) => "「" + name + "」をアーカイブしますか？",
+    archiveText: "セッション一覧から非表示になります。「セッションを復元」コマンドで復元できます。",
+    deleteSession: "セッションを削除…",
+    deleteAct: "セッションを削除",
+    deleteTitle: (name: string) => "「" + name + "」を削除しますか？",
+    deleteText:
+      "会話とセッション内のすべての項目が全員に対して削除されます。この操作は取り消せません。Git の Worktree とブランチは削除されません。",
+
     newThing: "新規作成…",
     unavailable: "利用できません",
     loading: "読み込み中…",

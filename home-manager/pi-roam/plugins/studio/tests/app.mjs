@@ -103,6 +103,17 @@ for (const withWorktrees of [false, true]) {
       await wait("[data-studio-tab][aria-current]");
       await wait("[data-studio-session][aria-current]");
       const id = await b.evaluate(`document.querySelector('[data-studio-tab]').dataset.studioTab`);
+      if (withWorktrees) {
+        await b.click(`[data-studio-more="${id}"]`);
+        await wait('[data-studio-action="worktree"]');
+        await wait('[data-studio-action="delete"]');
+        await b.click('[data-studio-action="worktree"]');
+        await wait("[data-delete-session]");
+        await b.evaluate(
+          `Array.from(document.querySelectorAll('[data-delete-session] button')).find(b=>b.innerText==='Cancel').click()`,
+        );
+        await b.wait(`!document.querySelector('[data-delete-session]')`);
+      }
       if (!withWorktrees) {
         await b.wait(
           `document.querySelector('[data-studio-session][aria-current]')?.textContent.includes('main')`,
@@ -549,6 +560,14 @@ test(
     assert.equal(await b.evaluate(`!!document.querySelector('[data-message]')`), false);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add]')`), false);
     const db = await thingsStore(page.server.host, ctx);
+    await b.click(`[data-studio-more="${session}"]`);
+    await b.wait(`!!document.querySelector('[data-studio-action="settings"]')`);
+    assert.deepEqual(
+      await b.evaluate(
+        `Array.from(document.querySelectorAll('[data-studio-action]'),e=>e.dataset.studioAction)`,
+      ),
+      ["settings"],
+    );
     await db.unsetRole({ workspace: project, party: { kind: "person", person: page.as.person } }, ctx);
     await b.wait(`!document.querySelector('[data-studio-area]')`);
     await b.wait(`!document.querySelector('[data-studio-session="${session}"]')`);

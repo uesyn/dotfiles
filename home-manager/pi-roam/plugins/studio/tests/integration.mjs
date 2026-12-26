@@ -43,7 +43,7 @@ async function workspace(t, script) {
     { workspace: project, kind: SessionWorkspace.name, name: "Review workspace", input: {}, by },
     ctx,
   );
-  return { page, b, by, session, url: `/w/${db.pi}/${project}/${session}?app=local.studio.app` };
+  return { page, b, by, session, project, url: `/w/${db.pi}/${project}/${session}?app=local.studio.app` };
 }
 test(
   "Live session: chat, previews, hosted things, terminal, commands and restore",
@@ -230,6 +230,75 @@ test(
     await b.wait(
       `document.querySelector('[data-pane-tab="side:pi.subagents.pane"]')?.textContent.includes('reviewer')`,
     );
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Session menu targets its row, confirms deletion and works on a phone",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const { page, b, by, session, project, url } = await workspace(t, ["ok"]);
+    const db = await thingsStore(page.server.host, ctx);
+    const make = (name) =>
+      db.makeWorkspace({ workspace: project, kind: SessionWorkspace.name, name, input: {}, by }, ctx);
+    const second = await make("Second session"),
+      third = await make("Remove this session");
+    await page.open(url);
+    const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+    const absent = (selector) => b.wait(`!document.querySelector('${selector}')`);
+    const row = (id) => `[data-studio-session="${id}"]`;
+    const menu = (id) => `[data-studio-more="${id}"]`;
+    const pick = async (id, action) => {
+      const item = `[data-studio-session-menu="${id}"] [data-studio-action="${action}"]`;
+      await visible(item);
+      await b.click(item);
+    };
+    const confirm = "[data-things-confirm-go]";
+    await visible("[data-message]");
+    await visible(row(second));
+    await b.evaluate(
+      `document.querySelector('${row(third)}').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`,
+    );
+    await pick(third, "delete");
+    await visible(`[data-studio-delete="${third}"]`);
+    await b.wait(`document.querySelector('[data-studio-delete]').innerText.includes('Remove this session')`);
+    await b.click("[data-things-confirm-cancel]");
+    await absent("[data-studio-delete]");
+    await visible(row(third));
+    await b.evaluate(`document.querySelector('${row(third)}').focus()`);
+    for (const type of ["keyDown", "keyUp"])
+      await b.call("Input.dispatchKeyEvent", {
+        type,
+        key: "F10",
+        code: "F10",
+        modifiers: 8,
+        windowsVirtualKeyCode: 121,
+      });
+    await pick(third, "delete");
+    await visible(confirm);
+    await b.click(confirm);
+    await absent(row(third));
+    await visible(row(session) + "[aria-current]");
+    await b.click(row(second));
+    await visible(row(second) + "[aria-current]");
+    await b.click(menu(second));
+    await pick(second, "delete");
+    await visible(confirm);
+    await b.click(confirm);
+    await absent(row(second));
+    await absent(`[data-studio-tab="${second}"]`);
+    await visible(row(session) + "[aria-current]");
+    await b.size(PHONE);
+    await visible("[data-studio][data-phone]");
+    await b.click("[data-studio-toggle]");
+    await visible(menu(session));
+    await b.click(menu(session));
+    await pick(session, "archive");
+    await visible(confirm);
+    await b.click(confirm);
+    await absent(row(session));
+    await visible("[data-studio-empty]");
     assert.deepEqual(page.server.pageErrors, []);
   },
 );

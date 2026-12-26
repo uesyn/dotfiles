@@ -22,6 +22,7 @@ import {
 import { CodingRailActions, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { CommandMenuButton } from "@earendil-works/pi-roam/v1/web/commands";
+import { SessionRow } from "./session-menu.tsx";
 import { BranchLabel } from "./workspace.tsx";
 import styles from "./layout.module.css";
 import { createContext, useContext, useEffect, useState, type RefObject } from "react";
@@ -35,6 +36,7 @@ const CreationTarget = createContext<{
   place: WorkspaceId;
   button: RefObject<HTMLButtonElement | null>;
   onSelect: () => void;
+  onRemoved: (id: WorkspaceId) => void;
   reveal: number;
 } | null>(null);
 const children = ["children"] as const;
@@ -182,7 +184,20 @@ function Level({ path, active, only }: LevelProps & { only?: WorkspaceId }) {
         if (only && only !== id) return null;
         if (child.kind === SessionWorkspace.name)
           return child.presence.kind !== "present" ? null : (
-            <li key={id}>
+            <SessionRow
+              key={id}
+              parent={path.at(-1)!}
+              onRemoved={() => target?.onRemoved(id)}
+              row={{
+                kind: "workspace",
+                workspace: id,
+                workspaceKind: child.kind,
+                name: child.name,
+                path: [...path, id],
+                presence: child.presence,
+                access: child.presence.access,
+              }}
+            >
               <button
                 type="button"
                 className={styles.session}
@@ -209,7 +224,7 @@ function Level({ path, active, only }: LevelProps & { only?: WorkspaceId }) {
                 </span>
                 <TimeAgo at={child.presence.touchedAt} className={styles.time} />
               </button>
-            </li>
+            </SessionRow>
           );
         return child.leaf ? null : <Folder key={id} child={child} path={[...path, id]} active={active} />;
       })}

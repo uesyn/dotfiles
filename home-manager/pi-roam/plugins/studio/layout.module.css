@@ -271,7 +271,7 @@
   justify-content: flex-start;
   gap: 10px;
   width: 100%;
-  padding: 8px 9px 8px 16px;
+  padding: 8px 32px 8px 16px;
   margin: 2px 0;
   font-size: 13px;
   color: var(--muted);
@@ -496,6 +496,7 @@
 }
 .shell[data-phone] .tree .session {
   min-height: 40px;
+  padding-inline-end: 44px;
 }
 .shell[data-phone] .intro .mark {
   width: 34px;
@@ -948,4 +949,34 @@
   display: flex;
   width: auto;
   gap: 4px;
+}
+
+.sessionRow {
+  position: relative;
+}
+.tree .more {
+  position: absolute;
+  inset-inline-end: 3px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+}
+.tree .more:is(:hover, [aria-expanded="true"]) {
+  background: var(--edge);
+  color: var(--ink);
+}
+.destructive,
+.destructive svg {
+  color: var(--semantic-color-text-negative);
+}
+.shell[data-phone] .tree .more {
+  width: 38px;
+  height: 38px;
+}
+@media (pointer: coarse) {
+  .sessionMenu [data-studio-action] {
+    min-height: 44px;
+  }
 }

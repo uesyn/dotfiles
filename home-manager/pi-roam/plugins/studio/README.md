@@ -15,6 +15,13 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   **+**. Studio uses these public Coding rail actions, not the plugin's source.
   The selection is saved per project and person on this device. If the action
   disappears, pick another method; there is no automatic fallback to Local.
+- Open **⋯** on a session, right-click it, or focus it and press Shift+F10
+  or the Menu key. The menu targets that row without selecting it. Depending
+  on permissions it offers Rename, Move, Share, Settings, Archive and Delete.
+  Archive is reversible via **Restore session…** in the command menu.
+  **Delete session…** asks for confirmation and permanently removes the session
+  and its contents for everyone, not the Git checkout or branch. The optional
+  **Delete with worktree…** opens Worktrees' separate review and confirmation.
 - Select a session or an open tab to work in it. Middle-click or use × to close. Closing a tab does not
   archive or delete anything. Closing the last tab leaves an empty editor.
   Launching Studio at Home resumes the last accessible session when possible;

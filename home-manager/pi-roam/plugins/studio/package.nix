@@ -7,6 +7,7 @@ lib.fileset.toSource {
     ./plugin.json
     ./plugin.ts
     ./sessions.tsx
+    ./session-menu.tsx
     ./web.tsx
     ./tools.tsx
     ./lower.tsx

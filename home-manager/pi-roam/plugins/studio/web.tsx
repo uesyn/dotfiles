@@ -211,6 +211,9 @@ function Shell({ root, path }: { root: WorkspaceId; path: AppProps["path"] }) {
           parentPath={path.slice(0, base).map((step) => step.workspace)}
           target={{
             onSelect: () => showMobileList(false),
+            onRemoved: (id) => {
+              if (session === id) close(id);
+            },
             button: add,
             place: path.at(session ? -2 : -1)?.workspace ?? root,
             reveal,
