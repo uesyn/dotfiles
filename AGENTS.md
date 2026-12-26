@@ -4,35 +4,40 @@ Personal dotfiles: Nix + home-manager flakes, public repository.
 
 ## Commands
 
-These run inside the Pi bash sandbox.
+Run from the repository root unless noted otherwise.
 
 ```sh
-# Extension tests, from home-manager/pi/extensions.
-PI_TEST_PACKAGE_DIR=<installed pi package> node --test --import ./tests/register.mjs "*/tests/*.test.ts"
-
-# Evaluate a flake attribute, or plan the build of one.
+# Evaluate a flake attribute.
 nix --extra-experimental-features 'nix-command flakes' eval .#formatter.x86_64-linux
+
+# Plan a build.
 nix --extra-experimental-features 'nix-command flakes' build .#home-manager --dry-run
+
+# Apply the Home Manager configuration.
+home-manager switch --flake . --impure -b backup --show-trace
+
+# Format Nix files with nixfmt-tree.
+nix fmt
+
+# Format Neovim Lua files.
+nix run nixpkgs#stylua -- home-manager/neovim/nvim
+
+# Run Pi extension tests from home-manager/pi/extensions.
+PI_TEST_PACKAGE_DIR=<installed pi package> node --test --import ./tests/register.mjs "*/tests/*.test.ts"
 ```
 
-`nix` needs the flag inside the sandbox. `tests/register.mjs` is the only
-copy of the peer-module resolver, and it stays out of the store tree Pi loads.
-
-These need the user, because the exec gate denies store binaries and store
-writes.
-
-```sh
-home-manager switch --flake . --impure -b backup --show-trace   # --impure: eval reads env vars
-nix fmt                                                         # nixfmt-tree
-nix run nixpkgs#stylua -- home-manager/neovim/nvim               # Lua
-```
+`nix` needs the experimental features flag inside the sandbox. Home Manager
+requires `--impure` because flake evaluation reads environment variables.
+`tests/register.mjs` is the only copy of the peer-module resolver, and it
+stays out of the store tree Pi loads.
 
 ## Validation
 
-- Nix change: evaluate or dry-run the attribute you touched, then ask the user
-  to run `home-manager switch`.
-- Pi extension change: run the extension tests above, which run in the sandbox.
-- Lua change: ask the user to run the stylua command above.
+- Nix changes: run `nix fmt` and evaluate or dry-run the affected attributes.
+- Pi extension changes: run the extension tests above.
+- Lua changes: run the stylua command above.
+- Home Manager changes: after validation, stop Pi as described below, then
+  apply the configuration with `home-manager switch` as shown above.
 
 ## Rules
 
@@ -86,7 +91,7 @@ nix run nixpkgs#stylua -- home-manager/neovim/nvim               # Lua
   rejects a deny below a grant, so `~/.cargo` has no credentials deny.
 - The exec gate is rebuilt on every activation from the non-writable `PATH`
   directories and their lib closure. Every other store binary fails with
-  `EACCES`, which is why a build, `nix fmt` and `nix run` need the user. A tool
+  `EACCES`, which can block builds, `nix fmt` and `nix run`. A tool
   that execs helpers by absolute path needs their directory in
   `commandPolicies.executableDirs`.
 - `gh` denies by default against a read-only allowlist, so it needs the
