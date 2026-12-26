@@ -51,12 +51,9 @@ the file. Removing a field forgets its push record, not its saved value; adding
 it again pushes it again. A project override is a separate copy. Other file
 keys (e.g. `plugins.off`) need not follow these rules.
 
-The first switch sets new sessions to private (`shared = false`) and seeds
-Session Dock from the existing typed options. Existing sessions are unchanged.
-Change the dock through `dotfiles.pi-roam.session-dock`, not a second declaration
-of the same fields under `settings.kinds`. See `session-dock.json` for the
-module defaults and the plugin README for the Settings UI. After switching and
-starting the server run `pi-roam config check` and inspect This Pi → Policy.
+The first switch sets new sessions to private (`shared = false`). Existing
+sessions are unchanged. After switching and starting the server run
+`pi-roam config check` and inspect This Pi → Policy.
 
 ## Gondolin machine plugin
 
@@ -90,17 +87,27 @@ Pi-specific copy of `local.btw`, remove it before switching: a Pi-specific copy
 takes precedence over the shared one. Verify the loaded copy after switching;
 the shared-root installation has not yet been verified end-to-end.
 
-## Session Dock plugin
+## Studio app
 
-[Session Dock](plugins/session-dock/README.md) (`local.session-dock`) combines
-view shortcuts with tabbed right and bottom docks. See its README for the
-`dotfiles.pi-roam.session-dock` options. Move old `dotfiles.pi-roam.view-shortcuts`
-settings to `dotfiles.pi-roam.session-dock.shortcuts` (the old path warns).
+[Studio](plugins/studio/README.md) (`local.studio`) is the managed default
+Pi's **Start app**. On an owner's page load, the Pi-specific `local.studio-start`
+uses the public `DefaultApp` preference to set Studio for everyone on that Pi.
+It only writes on a mismatch. The first page keeps its current app; open
+`/` again without an app query to use Studio. Other named Pis, explicit `?app=` links and
+workspace **Opens with** settings are unaffected. Use the app switcher to
+visit Coding, or **Opens with → Studio** for direct project links.
 
-Stop Pi Roam before switching. Home Manager replaces its old `local.terminal-dock`
-and `local.view-shortcuts` links. Remove separately installed copies of either
-plugin before restarting to avoid competing layouts or duplicate toolbars.
-The new ID starts with default terminal height and fold state.
+Set `dotfiles.pi-roam.studio.startApp = false;` to stop managing this choice,
+then pick **Preferences → This Pi → Start app**. Disabling management alone
+does not undo the saved choice. `dotfiles.pi-roam.studio.enable = false;`
+omits both plugins. A missing Start app is skipped by Pi Roam.
+
+Session Dock has been retired. Remove any `dotfiles.pi-roam.session-dock`
+or `dotfiles.pi-roam.view-shortcuts` declarations before switching. Stop Pi
+Roam first. Home Manager drops the managed link and policy; remove separately
+installed copies yourself. Coding uses its own native panes and commands.
+Studio keeps tool ordering and icons in page slots, not the old dock settings.
+Worktrees contributes project actions instead of replacing `StartComposer`.
 
 ## GitHub read-only plugin
 
@@ -136,7 +143,8 @@ saved thread data.
 ## Worktree sessions
 
 Home Manager installs [local.worktrees](plugins/worktrees/README.md) without
-patching Coding or Sessions. In **New session**, choose a project, machine and
+patching Coding or Sessions. In the project menu select
+**New session with worktree…**, then choose a project, machine and
 folder. **New worktree** creates a branch and checkout from HEAD or a local
 branch; **Local** uses the selected folder. **Start session** (Cmd/Ctrl+Enter)
 opens an empty session without sending a prompt.

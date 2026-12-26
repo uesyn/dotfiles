@@ -1,0 +1,7 @@
+{
+  "name": "local.studio-start",
+  "version": "0.1.0",
+  "title": "Studio start app",
+  "description": "Apply this Pi's Home Manager start app preference on owner page load.",
+  "requires": ["local.studio"]
+}

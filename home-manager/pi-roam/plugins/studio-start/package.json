@@ -1,0 +1,17 @@
+{
+  "name": "pi-studio-start",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "version": "0.1.0",
+  "description": "Apply this Pi's Home Manager start app preference on owner page load.",
+  "keywords": [
+    "pi-roam-plugin"
+  ],
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  },
+  "license": "Apache-2.0"
+}
