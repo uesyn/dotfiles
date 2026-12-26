@@ -5,7 +5,7 @@ The experimental package uses the published npm release of
 and verifies the npm tarballs using `package-lock.json`, with no separate daemon
 hashes, and wraps the release entry point with nixpkgs' Node.js 27 (currently an
 alpha). npm lifecycle scripts are disabled. The published pi-env daemons are
-kept unchanged for local use and deployment to SSH machines. Runtime settings,
+kept unchanged for local use and deployment to SSH machines. Mutable settings,
 data, logs and caches remain outside the Nix store. The flake offers the package
 on x86_64-linux, aarch64-linux and aarch64-darwin; only x86_64-linux has been
 built and run so far.
@@ -35,6 +35,28 @@ registry lookup; installing an actual npm plugin has not yet been tested.
 Local session and browser interaction, and SSH deployment to Linux x64 and
 arm64, are also unverified. Do not treat the package as production-validated
 until the remaining checks pass.
+
+## Declarative defaults and UI edits
+
+`settings.nix` sets `dotfiles.pi-roam.settings`. Home Manager generates the
+**default Pi**'s read-only `~/.config/pi/server/default/pi.json` from it. Do not
+put credentials or other private data in the Nix store. Keep an existing manual
+file backed up and migrate its entries before switching. Plugins in the shared
+root are available to every Pi; this file does not configure other named Pis.
+
+Use `kinds."<kind>".value` for a seeded kind that supports device policy. Leave
+`lock` unset. Pi Roam pushes each changed field to Global once, not on every
+switch or restart. Edits in Settings survive until the same field changes in
+the file. Removing a field forgets its push record, not its saved value; adding
+it again pushes it again. A project override is a separate copy. Other file
+keys (e.g. `plugins.off`) need not follow these rules.
+
+The first switch sets new sessions to private (`shared = false`) and seeds
+Session Dock from the existing typed options. Existing sessions are unchanged.
+Change the dock through `dotfiles.pi-roam.session-dock`, not a second declaration
+of the same fields under `settings.kinds`. See `session-dock.json` for the
+module defaults and the plugin README for the Settings UI. After switching and
+starting the server run `pi-roam config check` and inspect This Pi → Policy.
 
 ## Gondolin machine plugin
 

@@ -4,7 +4,7 @@
     "showOnMobile": true,
     "showIcons": true,
     "showLabels": false,
-    "defaultIcons": {},
+    "defaultIcons": { "local.threads.changes": "💬" },
     "items": null
   },
   "right": { "enable": true, "items": ["local.threads.changes", "pi.files.pane", "pi.vcs.changes"], "defaultWidth": 42 },

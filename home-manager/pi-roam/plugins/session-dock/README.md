@@ -13,7 +13,10 @@ opener instead. Narrow screens use native panes only. Missing views are skipped.
 
 ## Home Manager
 
-The defaults below are read from `settings.json`. Order each dock's tabs using
+The module reads `home-manager/pi-roam/session-dock.json` and translates the
+options below into `pi.json` fields on `local.session-dock.settings`. No personal
+settings are packaged. Without configuration the standalone plugin shows native
+menu shortcuts and has no assigned tabs. Order each dock's tabs using
 `items`; move any of these four views between docks by listing it once across
 both enabled docks. `[]` omits that dock. Width (25–65) and height (16–70) are
 percentages of the session frame. Changing a default does not replace a saved
@@ -37,7 +40,7 @@ dotfiles.pi-roam.session-dock = {
     showOnMobile = true;
     showIcons = true;
     showLabels = false;
-    defaultIcons = {};
+    defaultIcons."local.threads.changes" = "💬";
     items = null;
   };
 };
@@ -61,8 +64,7 @@ dotfiles.pi-roam.session-dock = {
 ```
 
 Shortcut `items = null` lists all menu views in registry order, including those
-not docked. `[]` hides the bar. A per-item icon wins over `defaultIcons`, then
-`icons.ts` (💬 for Threads), then the view icon. A null default restores the
+not docked. `[]` hides the bar. A per-item icon wins over `defaultIcons`, then the view icon. A null default restores the
 native icon. The native opener chooses its own group, unlike a group's + menu.
 Steps needs a specific run, so open it from the transcript rather than a dock.
 
@@ -80,3 +82,23 @@ Threads plugin with prepared PDF assets:
 ```sh
 PI_ROAM_BROWSER_TESTS=1 node --import @earendil-works/pi-roam/v1/testing/register --test tests/*.mjs
 ```
+
+## Settings
+
+Open Global → Settings → Session Dock. Checkboxes apply immediately, dimensions
+on blur, and each JSON editor with Apply. Tabs take an array of part IDs;
+shortcuts take `null` or an array of `{ "part": "pi.files.pane", "icon": "📁" }`
+objects (icon optional). Icon overrides map part IDs to strings or null. A view
+listed twice renders only once (right before bottom). If icons are off, labels
+remain visible. Use Override here at a project to start from a copy, or Disable
+here to hide the dock and shortcuts. Other plugins' session commands remain.
+
+Each field changes independently; arrays and the icon map each count as one
+field. The default Pi receives the Home Manager values; other Pis using the
+shared plugin need their own configuration. Existing browser sizes stay in
+force until a double-click resets them to follow the current default.
+
+With development dependencies installed, run `npm test` and `npm run typecheck`.
+For browser coverage prepare the sibling Threads plugin's PDF dependency, set
+`PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`, then run
+`node --import @earendil-works/pi-roam/v1/testing/register --test tests/*.mjs`.

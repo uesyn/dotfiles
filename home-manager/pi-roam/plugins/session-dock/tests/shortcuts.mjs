@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -19,31 +18,25 @@ import {
 const root = resolve(import.meta.dirname, "..");
 for (const dock of [false, true]) {
   test(`shortcuts above Chat, session dock: ${dock}`, { skip: BROWSER_SKIP, timeout: 60000 }, async (t) => {
-    // Exercise the Home Manager settings file without modifying the checkout.
-    const copy = mkdtempSync(resolve(tmpdir(), "pi-view-shortcuts-"));
-    t.after(() => rmSync(copy, { recursive: true, force: true }));
-    cpSync(root, copy, { recursive: true, filter: (path) => !path.endsWith("/node_modules") });
-    const shortcuts = {
-      enable: true,
-      showOnMobile: false,
-      showIcons: true,
-      showLabels: false,
-      defaultIcons: { "pi.files.pane": "📁" },
-      items: [{ part: "pi.files.pane" }, { part: "pi.terminals.pane" }],
-    };
-    const config = JSON.parse(readFileSync(resolve(root, "settings.json")));
-    config.right.enable = false;
-    config.bottom.enable = dock;
-    if (dock) {
-      config.shortcuts = shortcuts;
-      config.bottom.defaultHeight = 38;
-      config.bottom.items = ["pi.vcs.changes", "pi.terminals.pane"];
-    }
-    writeFileSync(resolve(copy, "settings.json"), JSON.stringify(config));
-
-    const ui = await openPage({ plugins: [copy, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, ctx);
+    const value = dock
+      ? {
+          showOnMobile: false,
+          defaultIcons: { "pi.files.pane": "📁" },
+          shortcutItems: [{ part: "pi.files.pane" }, { part: "pi.terminals.pane" }],
+          bottomHeight: 38,
+          bottomItems: ["pi.vcs.changes", "pi.terminals.pane"],
+        }
+      : { rightEnabled: false, bottomEnabled: false };
+    const ui = await openPage(
+      { plugins: [root, TEST_MODEL_PROVIDER], ownServer: "edits pi.json", as: owner, viewport: DESKTOP },
+      ctx,
+    );
     t.after(() => ui.close(ctx));
     const { server, browser: b } = ui;
+    writeFileSync(
+      resolve(server.dataDir, "pi.json"),
+      JSON.stringify({ kinds: { "local.session-dock.settings": { value } } }),
+    );
     const { pi, machine } = await server.host.root(
       async (c) => ({
         machine: (await c.get(OneThing, { kind: ThisDevice.name })).thing.value,
@@ -137,3 +130,45 @@ for (const dock of [false, true]) {
     await b.wait(`!!document.querySelector('[data-coding-strip-body="side:pi.files.pane"]')`);
   });
 }
+
+test(
+  "pi.json only reapplies changed fields after a Settings edit",
+  { skip: BROWSER_SKIP, timeout: 60000 },
+  async (t) => {
+    const ui = await openPage(
+      { plugins: [root], ownServer: "edits pi.json", as: owner, viewport: DESKTOP },
+      ctx,
+    );
+    t.after(() => ui.close(ctx));
+    const { server, browser: b } = ui;
+    const kind = "local.session-dock.settings";
+    const { pi, id } = await server.host.root(
+      async (c) => ({
+        pi: await (await c.get(Things, {})).pi({}, c),
+        id: (await c.get(OneThing, { kind })).thing.value,
+      }),
+      ctx,
+    );
+    const write = (rightWidth, showLabels) =>
+      writeFileSync(
+        resolve(server.dataDir, "pi.json"),
+        JSON.stringify({ kinds: { [kind]: { value: { rightWidth, showLabels } } } }),
+      );
+    const path = `/w/${pi}/t/${id}/settings`;
+    write(42, true);
+    await ui.open(path);
+    const labels = 'input[name="showLabels"]';
+    await b.wait(`document.querySelector('${labels}')?.checked`);
+    await b.click(labels);
+    await b.wait(`!!document.querySelector('${labels}:enabled:not(:checked)')`);
+    write(45, true);
+    await b.wait(`document.querySelector('input[name="rightWidth"]')?.value === '45'`);
+    await ui.open(path);
+    await b.wait(`!!document.querySelector('${labels}:enabled')`);
+    assert.equal(await b.evaluate(`document.querySelector('${labels}').checked`), false);
+    write(46, false);
+    await b.wait(`document.querySelector('input[name="rightWidth"]')?.value === '46'`);
+    write(46, true);
+    await b.wait(`document.querySelector('${labels}').checked`);
+  },
+);

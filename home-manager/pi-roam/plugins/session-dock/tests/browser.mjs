@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -18,11 +19,21 @@ const root = resolve(import.meta.dirname, "..");
 test("Threads beside both Chat and Terminal", { skip: BROWSER_SKIP, timeout: 60000 }, async (t) => {
   const plugins = [root, resolve(root, "../threads")];
   const ui = await openPage(
-    { plugins: [...plugins, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP },
+    { plugins: [...plugins, TEST_MODEL_PROVIDER], ownServer: "edits pi.json", as: owner, viewport: DESKTOP },
     ctx,
   );
   t.after(() => ui.close(ctx));
   const { server, browser: b } = ui;
+  const value = {
+    rightItems: ["local.threads.changes", "pi.files.pane", "pi.vcs.changes"],
+    bottomItems: ["pi.terminals.pane"],
+    rightWidth: 42,
+    bottomHeight: 32,
+  };
+  writeFileSync(
+    resolve(server.dataDir, "pi.json"),
+    JSON.stringify({ kinds: { "local.session-dock.settings": { value } } }),
+  );
   const { pi, machine } = await server.host.root(
     async (c) => ({
       machine: (await c.get(OneThing, { kind: ThisDevice.name })).thing.value,

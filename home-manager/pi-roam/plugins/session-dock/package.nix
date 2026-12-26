@@ -1,12 +1,13 @@
-{ lib, runCommand, settings }:
+{ lib, runCommand }:
 let
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
-      ./icons.ts
       ./dock.module.css
       ./toolbar.tsx
       ./settings.ts
+      ./server.ts
+      ./preferences.tsx
       ./package.json
       ./plugin.json
       ./plugin.ts
@@ -17,8 +18,7 @@ let
     ];
   };
 in
-runCommand "pi-session-dock" { settingsJSON = builtins.toJSON settings; } ''
+runCommand "pi-session-dock" { } ''
   mkdir -p "$out"
   cp ${src}/* "$out/"
-  printf '%s\n' "$settingsJSON" > "$out/settings.json"
 ''

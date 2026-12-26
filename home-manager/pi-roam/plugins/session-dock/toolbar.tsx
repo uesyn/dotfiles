@@ -2,7 +2,7 @@ import { useMessageText, useNarrowViewport, useRegistry } from "@earendil-works/
 import { SessionParts, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useMemo } from "react";
 import { dock } from "./plugin.ts";
-import { settings } from "./settings.ts";
+import type { Config } from "./settings.ts";
 import { selectShortcuts } from "./shortcuts.ts";
 import styles from "./shortcuts.module.css";
 
@@ -10,7 +10,9 @@ const title = dock.messages({ en: { title: "View shortcuts" } }).message("title"
 
 export function Toolbar({
   docks,
+  settings,
 }: {
+  settings: Config;
   docks: readonly { part: string; active: boolean; toggle: () => void }[];
 }) {
   const parts = useRegistry(SessionParts);
@@ -19,8 +21,8 @@ export function Toolbar({
   const visible = !narrow || settings.showOnMobile;
   const text = useMessageText();
   const buttons = useMemo(
-    () => (parts && visible ? selectShortcuts(parts, settings.items, settings.defaultIcons) : []),
-    [parts, visible],
+    () => (parts && visible ? selectShortcuts(parts, settings.shortcutItems, settings.defaultIcons) : []),
+    [parts, visible, settings],
   );
   if (!side || !buttons.length) return null;
   return (
@@ -46,7 +48,7 @@ export function Toolbar({
             onClick={() => (panel ? panel.toggle() : side.open({ part: entry.part }))}
           >
             {settings.showIcons && <span aria-hidden="true">{icon ?? <entry.icon />}</span>}
-            {settings.showLabels && label}
+            {(settings.showLabels || !settings.showIcons) && label}
           </button>
         );
       })}

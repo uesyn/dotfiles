@@ -1,11 +1,18 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   dock = config.dotfiles.pi-roam.session-dock;
   cfg = dock.shortcuts;
-  initial = builtins.fromJSON (builtins.readFile ./settings.json);
+  initial = builtins.fromJSON (builtins.readFile ../../session-dock.json);
   defaults = initial.shortcuts;
   panel = name: size: min: max: {
-    enable = lib.mkEnableOption "the ${name} session dock" // { default = true; };
+    enable = lib.mkEnableOption "the ${name} session dock" // {
+      default = true;
+    };
     items = lib.mkOption {
       type = lib.types.listOf (lib.types.enum (initial.right.items ++ initial.bottom.items));
       default = initial.${name}.items;
@@ -23,17 +30,23 @@ let
   parts = map (item: item.part) cfg.items;
 in
 {
-  imports = map (name: lib.mkRenamedOptionModule
-    [ "dotfiles" "pi-roam" "view-shortcuts" name ]
-    [ "dotfiles" "pi-roam" "session-dock" "shortcuts" name ]
+  imports = map (
+    name:
+    lib.mkRenamedOptionModule
+      [ "dotfiles" "pi-roam" "view-shortcuts" name ]
+      [ "dotfiles" "pi-roam" "session-dock" "shortcuts" name ]
   ) (builtins.attrNames defaults);
 
   options.dotfiles.pi-roam.session-dock = {
-    enable = lib.mkEnableOption "Pi Roam session docks and shortcuts" // { default = true; };
+    enable = lib.mkEnableOption "Pi Roam session docks and shortcuts" // {
+      default = true;
+    };
     right = panel "right" "defaultWidth" 25 65;
     bottom = panel "bottom" "defaultHeight" 16 70;
     shortcuts = {
-      enable = lib.mkEnableOption "Pi Roam view shortcuts" // { default = true; };
+      enable = lib.mkEnableOption "Pi Roam view shortcuts" // {
+        default = true;
+      };
       showOnMobile = lib.mkOption {
         type = lib.types.bool;
         default = defaults.showOnMobile;
@@ -57,19 +70,23 @@ in
       items = lib.mkOption {
         default = defaults.items;
         description = "Ordered shortcuts, or null for all menu views in registry order.";
-        type = lib.types.nullOr (lib.types.listOf (lib.types.submodule {
-          options = {
-            part = lib.mkOption {
-              type = lib.types.nonEmptyStr;
-              description = "Session side part ID, e.g. pi.files.pane.";
-            };
-            icon = lib.mkOption {
-              type = iconType;
-              default = null;
-              description = "Text or emoji instead of the view's own icon.";
-            };
-          };
-        }));
+        type = lib.types.nullOr (
+          lib.types.listOf (
+            lib.types.submodule {
+              options = {
+                part = lib.mkOption {
+                  type = lib.types.nonEmptyStr;
+                  description = "Session side part ID, e.g. pi.files.pane.";
+                };
+                icon = lib.mkOption {
+                  type = iconType;
+                  default = null;
+                  description = "Text or emoji instead of the view's own icon.";
+                };
+              };
+            }
+          )
+        );
       };
     };
   };
@@ -89,8 +106,22 @@ in
         message = "Pi Roam view shortcut part IDs must be unique.";
       }
     ];
-    xdg.configFile."pi/plugins/local.session-dock".source = pkgs.callPackage ./package.nix {
-      settings = { inherit (dock) shortcuts right bottom; };
+    xdg.configFile."pi/plugins/local.session-dock".source = pkgs.callPackage ./package.nix { };
+    dotfiles.pi-roam.settings.kinds."local.session-dock.settings".value = {
+      rightEnabled = dock.right.enable;
+      bottomEnabled = dock.bottom.enable;
+      rightItems = dock.right.items;
+      bottomItems = dock.bottom.items;
+      rightWidth = dock.right.defaultWidth;
+      bottomHeight = dock.bottom.defaultHeight;
+      shortcutsEnabled = cfg.enable;
+      shortcutItems = cfg.items;
+      inherit (cfg)
+        showIcons
+        showLabels
+        showOnMobile
+        defaultIcons
+        ;
     };
   };
 }

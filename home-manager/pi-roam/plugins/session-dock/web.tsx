@@ -1,6 +1,8 @@
-import { bool, defineFacet, num, str } from "@earendil-works/pi-roam/v1";
+import { Translations, bool, defineFacet, num, str } from "@earendil-works/pi-roam/v1";
 import {
   Components,
+  thingPage,
+  SmartToyIcon,
   componentOf,
   plugin,
   useMessageText,
@@ -9,7 +11,8 @@ import {
   useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { PaneShown } from "@earendil-works/pi-roam/v1/web/layout";
-import { settings, right as rightConfig, bottom as bottomConfig } from "./settings.ts";
+import { DockSettings, messages } from "./settings.ts";
+import { Make, Preferences, useDockSettings } from "./preferences.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import {
   SessionCommands,
@@ -23,11 +26,11 @@ import styles from "./dock.module.css";
 
 const web = plugin("local.session-dock");
 const Height = web.pageSlot<number>("height", {
-  initial: bottomConfig.defaultHeight,
+  initial: 0,
   stored: { version: 1, schema: num() },
 });
 const Width = web.pageSlot<number>("width", {
-  initial: rightConfig.defaultWidth,
+  initial: 0,
   stored: { version: 1, schema: num() },
 });
 const Folded = web.pageSlot<boolean>("folded", { initial: true, stored: { version: 1, schema: bool() } });
@@ -41,6 +44,16 @@ const Selection = web.pageSlot<readonly string[]>("selection", { initial: [] });
 type Entry = Extract<SessionPart, { slot: "side" }>;
 
 export default defineFacet((_host, self) => {
+  thingPage(self, DockSettings, {
+    title: messages.message("title"),
+    icon: SmartToyIcon,
+    views: [],
+    configuration: true,
+    make: { component: Make },
+    settings: { component: Preferences },
+    hiddenLine: messages.message("hidden"),
+  });
+  self.contribute(Translations, messages.translations);
   self.contribute(Components, [componentOf(SessionCommands, FrameTools, { replaces: true })]);
 });
 
@@ -115,21 +128,30 @@ function useDock(
 }
 
 function FrameTools(props: SessionCommandsProps) {
+  const config = useDockSettings(props.session);
   const side = useSessionSide();
   const parts = useRegistry(SessionParts);
   const narrow = useNarrowViewport();
   const { anchor, native } = useNativePanes(
-    !!side && !!parts && !narrow && (bottomConfig.enable || rightConfig.enable),
+    !!side && !!parts && !narrow && !!(config?.bottomEnabled || config?.rightEnabled),
   );
-  const entries = (config: typeof rightConfig | typeof bottomConfig) =>
-    !config.enable || narrow
+  const used = new Set<string>();
+  const entries = (ids: readonly string[]) =>
+    narrow
       ? []
-      : config.items.flatMap((id) => {
+      : ids.flatMap((id) => {
+          if (used.has(id)) return [];
+          used.add(id);
           const entry = parts?.find((p) => p.slot === "side" && p.part === id);
           return entry?.slot === "side" ? [entry] : [];
         });
-  const bottom = useDock(props.session, false, entries(bottomConfig), native);
-  const right = useDock(props.session, true, entries(rightConfig), native);
+  const right = useDock(props.session, true, entries(config?.rightEnabled ? config.rightItems : []), native);
+  const bottom = useDock(
+    props.session,
+    false,
+    entries(config?.bottomEnabled ? config.bottomItems : []),
+    native,
+  );
   if (!side || !parts) return null;
   return (
     <>
@@ -137,18 +159,26 @@ function FrameTools(props: SessionCommandsProps) {
       {parts.map((p) =>
         p.slot === "side" && p.commands ? <p.commands key={p.part} {...props} side={side} /> : null,
       )}
-      {settings.enable && <Toolbar docks={[...right.tabs, ...bottom.tabs]} />}
-      {bottom.entries.length > 0 && <Dock key={`bottom:${props.session}`} {...props} dock={bottom} />}
-      {right.entries.length > 0 && <Dock key={`right:${props.session}`} {...props} dock={right} />}
+      {config?.shortcutsEnabled && <Toolbar settings={config} docks={[...right.tabs, ...bottom.tabs]} />}
+      {config && bottom.entries.length > 0 && (
+        <Dock defaultSize={config.bottomHeight} key={`bottom:${props.session}`} {...props} dock={bottom} />
+      )}
+      {config && right.entries.length > 0 && (
+        <Dock defaultSize={config.rightWidth} key={`right:${props.session}`} {...props} dock={right} />
+      )}
     </>
   );
 }
 
-function Dock({ dock, ...props }: SessionCommandsProps & { dock: ReturnType<typeof useDock> }) {
+function Dock({
+  dock,
+  defaultSize,
+  ...props
+}: SessionCommandsProps & { defaultSize: number; dock: ReturnType<typeof useDock> }) {
   const { right, folded, active, tabs } = dock;
   const [size, save] = usePageSlot(right ? Width : Height);
   const [preview, resize] = useState<number>();
-  const extent = preview ?? size;
+  const extent = preview ?? (size || defaultSize);
   const panel = useRef<HTMLElement>(null);
   const selectedTab = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -260,7 +290,7 @@ function Grip({
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={size}
-      onDoubleClick={() => save(right ? rightConfig.defaultWidth : bottomConfig.defaultHeight)}
+      onDoubleClick={() => save(0)}
       onKeyDown={(e) => {
         const grow = right ? "ArrowLeft" : "ArrowUp";
         if (e.key !== grow && e.key !== (right ? "ArrowRight" : "ArrowDown")) return;

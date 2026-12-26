@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { selectShortcuts } from "../shortcuts.ts";
-import { settings } from "../settings.ts";
+import { initial as settings } from "../settings.ts";
 
 const files = { slot: "side", opens: "menu", part: "pi.files.pane" };
 const changes = { slot: "side", opens: "menu", part: "pi.vcs.changes" };
@@ -12,7 +12,7 @@ test("default: menu views in registry order, native icons only", () => {
   assert.equal(settings.showOnMobile, true);
   assert.equal(settings.showIcons, true);
   assert.equal(settings.showLabels, false);
-  assert.deepEqual(selectShortcuts(parts, settings.items), [
+  assert.deepEqual(selectShortcuts(parts, settings.shortcutItems), [
     { entry: files, icon: null },
     { entry: changes, icon: null },
   ]);
@@ -38,7 +38,7 @@ test("default icons apply to automatic and ordered lists; explicit icons win", (
   const threads = { ...changes, part: "local.threads.changes" };
   const extra = { ...files, part: "example.plugin.pane" };
   const views = [threads, files, extra];
-  const icons = { [extra.part]: "★" };
+  const icons = { [extra.part]: "★", [threads.part]: "💬" };
   assert.deepEqual(
     selectShortcuts(views, null, icons).map((x) => x.icon),
     ["💬", null, "★"],
