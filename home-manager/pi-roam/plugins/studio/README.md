@@ -71,13 +71,58 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   placement. Click an active singleton again to close it. On phones tap **+**
   for other open views when the chip row is compact.
 - Expand **Activity bar** to reorder shortcuts with ↑/↓, hide them or
-  change their icons. The first visible item comes first. Hiding a shortcut does
+  use **View icons** to change icons across Studio. The first visible item comes first. Hiding a shortcut does
   not remove its native menu entry, change file links or close an open view.
 - The status bar shows the project, current branch (or folder) and tab count.
   Click the branch to refresh. Studio reads Pi's VCS stack for the active
   session's main conversation on open or location change. The session list
   shows last-seen branches for sessions visited on this page, not live
   background queries. Hide these labels under **Customize layout**.
+
+## Studio defaults
+
+Set `kinds["local.studio.defaults"].value` in the Pi's `pi.json` (see
+`../../settings.nix` for Home Manager). This is the value, not a whole file:
+
+```json
+{
+  "sidebar": { "width": 260, "collapsed": false, "lowerHeight": 44 },
+  "sessions": { "showBranches": true },
+  "layout": {
+    "filer": "pi.files.pane",
+    "center": [],
+    "right": ["pi.vcs.changes"],
+    "below": [],
+    "bottom": ["pi.terminals.pane"]
+  },
+  "activityBar": { "order": ["pi.files.pane", "pi.vcs.changes"], "hidden": [] },
+  "icons": { "pi.vcs.changes": "branch" }
+}
+```
+
+All fields are optional. Pi pushes each changed top-level group to Global
+as a unit. Removing a group from the file leaves its last value in Global;
+set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
+
+- `sidebar.width` is 192–520 pixels, further limited by the viewport;
+  `lowerHeight` is 20–80 percent of the sidebar. `sessions` only affects the list.
+- Layout uses singleton menu view IDs. `"filer": null` (or `""`) disables
+  the Filer. Without a Filer setting, Files goes there only if not assigned
+  elsewhere.
+  `right` and `below` are upper and lower right. Empty arrays preserve
+  automatic suggestions. A repeated view goes to the first of Filer, Center,
+  Upper right, Lower right and Bottom. Per-conversation views like Subagents
+  open on demand, not as defaults.
+- Activity bar lists unranked tools after `order`. `hidden` wins even for a
+  ranked tool. Reordering skips unavailable plugins without moving their slots.
+  `icons` maps view IDs to `folder`, `branch`, `chat` or `columns`, independently
+  of shortcut visibility. **View icons → Default** inherits the configured icon
+  for that view; **Original icon** uses the plugin's own icon instead.
+- Personal choices in this browser override Global, then Studio falls back to
+  built-in defaults. Layout overrides apply per zone (including empty lists).
+  Personal assignments win over conflicting Global placements. Icons override per view.
+  **Customize layout → Reset Studio preferences** clears these overrides, not
+  session tabs, splits, or folds. The usual Center opening rule still applies.
 
 ## Hosting and persistence
 
@@ -105,6 +150,8 @@ Studio does not require other local plugins. An owner can choose Studio under
 Install development dependencies with `npm install --ignore-scripts`, then run
 `npm run typecheck`. Set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` before
 `npm test`. Set `STUDIO_WORKTREES` to a Worktrees plugin directory to also run
-the optional integration test. To test the Threads shortcut with the bottom panel open and folded, set
+the optional integration test. Browser tests stage the Studio sources outside
+`node_modules` so Pi Roam resolves the host API, not the local development copy.
+To test the Threads shortcut with the bottom panel open and folded, set
 `STUDIO_THREADS` to the prepared `../review/` package root (not its `threads/`
 subdirectory). This loads all four plugins including the generated PDF assets.

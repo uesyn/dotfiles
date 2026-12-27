@@ -703,6 +703,11 @@
   width: 27px;
   height: 30px;
 }
+.rail .preferences [data-studio-reset] {
+  margin-top: 12px;
+  width: 100%;
+  color: var(--accent);
+}
 .preferences button:disabled {
   opacity: 0.3;
 }
@@ -776,7 +781,7 @@
   width: 15px;
   height: 15px;
 }
-.lowerTitle[aria-expanded="false"] svg {
+.lowerTitle[aria-expanded="false"] svg:first-child {
   transform: rotate(-90deg);
 }
 .lowerTitle:focus-visible {

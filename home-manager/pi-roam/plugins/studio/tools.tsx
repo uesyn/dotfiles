@@ -1,42 +1,25 @@
-import { arr, str } from "@earendil-works/pi-roam/v1";
+import { slots, glyphs, useDefaults, useIcons, useReset } from "./preferences.tsx";
 import {
   createPortal,
-  plugin,
   usePageSlot,
   useMessageText,
   useMessages,
   ExpandMoreIcon,
   CloseIcon,
-  FolderIcon,
-  CallSplitIcon,
   ChatBubbleIcon,
-  ViewColumn2Icon,
 } from "@earendil-works/pi-roam/v1/web";
 import { groupOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
 
 import { useId } from "react";
 import { find, regions, hidden as folded, toggle, close, type Layout } from "./panels.ts";
 import { messages } from "./plugin.ts";
-import { showBranches } from "./workspace.tsx";
+
 import type { Side } from "./lower.tsx";
-import { type Placement, files, zones, type Edge, type Zone } from "./placement.ts";
+import type { Placement, Edge } from "./placement.ts";
+import { files, zones, moveTool, type Zone } from "./view-preferences.ts";
 
 import styles from "./layout.module.css";
 
-const web = plugin("local.studio");
-const hidden = web.pageSlot<string[]>("hidden-tools", {
-  initial: [],
-  stored: { version: 1, schema: arr(str()) },
-});
-const order = web.pageSlot<string[]>("tool-order", {
-  initial: [],
-  stored: { version: 1, schema: arr(str()) },
-});
-const icons = web.pageSlot<string[]>("tool-icons", {
-  initial: [],
-  stored: { version: 1, schema: arr(str()) },
-});
-const glyphs = { folder: FolderIcon, branch: CallSplitIcon, chat: ChatBubbleIcon, columns: ViewColumn2Icon };
 export type Targets = {
   lower: HTMLDivElement | null;
   sidebarVisible: boolean;
@@ -89,10 +72,15 @@ export function Actions({
   const entries = [...menu];
   const text = useMessageText();
   const { t } = useMessages(messages);
-  const [branches, setBranches] = usePageSlot(showBranches);
-  const [omit, hide] = usePageSlot(hidden);
-  const [sequence, sort] = usePageSlot(order);
-  const [overrides, change] = usePageSlot(icons);
+  const { sessions, activityBar } = useDefaults();
+  const [branchChoice, setBranches] = usePageSlot(slots.showBranches);
+  const branches = branchChoice ?? sessions?.showBranches ?? true;
+  const [hidden, hide] = usePageSlot(slots.hidden);
+  const omit = hidden ?? activityBar?.hidden ?? [];
+  const [order, sort] = usePageSlot(slots.order);
+  const sequence = order ?? activityBar?.order ?? [];
+  const icons = useIcons();
+  const reset = useReset();
   const id = useId();
   const rank = (part: string) =>
     sequence.includes(part) ? sequence.indexOf(part) : sequence.length + (part === files ? 0 : 1);
@@ -110,9 +98,14 @@ export function Actions({
     );
   }
   function move(i: number, step: number) {
-    const ids = entries.map((e) => e.part);
-    ids.splice(i + step, 0, ...ids.splice(i, 1));
-    sort(ids);
+    sort(
+      moveTool(
+        sequence,
+        entries.map((e) => e.part),
+        i,
+        step,
+      ),
+    );
   }
   function panel(edge: Edge) {
     const targets =
@@ -137,13 +130,6 @@ export function Actions({
       </button>
     );
   }
-  function iconFor(p: Side) {
-    const custom = overrides.find((value) => value.startsWith(p.part + ":"))?.slice(p.part.length + 1);
-    return (
-      Object.entries(glyphs).find(([key]) => key === custom)?.[1] ??
-      (p.part === "local.worktrees.worktrees" ? ViewColumn2Icon : p.icon)
-    );
-  }
   function tool(p: (typeof entries)[number]) {
     const name = text(p.title);
     const current = p.tabs === "one" ? find(layout, p) : undefined;
@@ -157,7 +143,7 @@ export function Actions({
           (phone
             ? layout.focus === current.pane
             : !folded(layout, current.pane) && (!zoom || zoom === group));
-    const Icon = iconFor(p);
+    const Icon = p.icon;
     return (
       <button
         type="button"
@@ -258,7 +244,7 @@ export function Actions({
                       </span>
                     )}
                     {targets.map((p) => {
-                      const Icon = iconFor(p);
+                      const Icon = p.icon;
                       return (
                         <span key={p.part} data-studio-assigned={p.part}>
                           <Icon />
@@ -284,17 +270,9 @@ export function Actions({
             <p>{t("multi")}</p>
             <details>
               <summary>{t("shortcuts")}</summary>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={branches}
-                  onChange={(e) => setBranches(e.currentTarget.checked)}
-                />
-                {t("branches")}
-              </label>
               {entries.map((p, i) => {
                 const name = text(p.title);
-                const key = p.part + ":";
+
                 return (
                   <div key={p.part}>
                     <label>
@@ -307,20 +285,6 @@ export function Actions({
                       />
                       {name}
                     </label>
-                    <select
-                      aria-label={`${t("icon")}: ${name}`}
-                      value={overrides.find((x) => x.startsWith(key))?.slice(key.length) ?? ""}
-                      onChange={(e) =>
-                        change([...overrides.filter((x) => !x.startsWith(key)), key + e.currentTarget.value])
-                      }
-                    >
-                      <option value="">{t("auto")}</option>
-                      {Object.keys(glyphs).map((k) => (
-                        <option key={k} value={k}>
-                          {t(k as keyof typeof glyphs)}
-                        </option>
-                      ))}
-                    </select>
                     <button type="button" aria-label={`↑ ${name}`} disabled={!i} onClick={() => move(i, -1)}>
                       ↑
                     </button>
@@ -336,6 +300,51 @@ export function Actions({
                 );
               })}
             </details>
+            <details>
+              <summary>{t("sessions")}</summary>
+              <label>
+                <input
+                  data-studio-branches=""
+                  type="checkbox"
+                  checked={branches}
+                  onChange={(e) => setBranches(e.currentTarget.checked)}
+                />
+                {t("branches")}
+              </label>
+            </details>
+            <details>
+              <summary>{t("icons")}</summary>
+              {entries.map((p) => {
+                const name = text(p.title);
+                return (
+                  <div key={p.part}>
+                    <label>
+                      <p.icon />
+                      {name}{" "}
+                      <select
+                        aria-label={`${t("icon")}: ${name}`}
+                        value={icons.choice(p.part)}
+                        onChange={(e) => icons.set(p.part, e.currentTarget.value)}
+                      >
+                        <option value="">
+                          {t("auto")}
+                          {icons.defaults?.[p.part] ? ` (${t(icons.defaults[p.part]!)})` : ""}
+                        </option>
+                        <option value="native">{t("nativeIcon")}</option>
+                        {Object.keys(glyphs).map((k) => (
+                          <option key={k} value={k}>
+                            {t(k as keyof typeof glyphs)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                );
+              })}
+            </details>
+            <button data-studio-reset="" type="button" onClick={reset}>
+              {t("reset")}
+            </button>
           </div>
         </>,
         rail,

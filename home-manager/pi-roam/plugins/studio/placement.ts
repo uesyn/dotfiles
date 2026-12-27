@@ -1,47 +1,33 @@
-import { str, bool, type SessionId } from "@earendil-works/pi-roam/v1";
+import { files, zones, resolveLayout, type Zone } from "./view-preferences.ts";
+import { slots, useDefaults } from "./preferences.tsx";
+import { bool, type SessionId } from "@earendil-works/pi-roam/v1";
 import { plugin, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import type { Side } from "./lower.tsx";
 const web = plugin("local.studio");
 export const edges = ["right", "bottom"] as const;
 export type Edge = (typeof edges)[number];
-export const zones = ["center", "right", "below", "bottom"] as const;
-export type Zone = (typeof zones)[number];
-export const files = "pi.files.pane";
 const terminal = "pi.terminals.pane";
-const leftView = web.pageSlot<string>("lower-view", {
-  initial: files,
-  stored: { version: 1, schema: str() },
-});
-// Read existing single-view preferences as one-item selections. Empty means auto.
-function panelViews(name: string) {
-  return web.pageSlot<string[]>(name, {
-    initial: [],
-    stored: {
-      version: 1,
-      parse(value) {
-        if (typeof value === "string") return value ? [value] : [];
-        return Array.isArray(value) && value.every((v) => typeof v === "string")
-          ? [...new Set<string>(value)]
-          : undefined;
-      },
-    },
-  });
-}
-const rightView = panelViews("right-view");
-const centerView = panelViews("center-view");
-const rightLower = panelViews("right-lower");
-const bottomView = panelViews("bottom-view");
 const lowerClosed = web.pageSlot<boolean>("lower-closed", {
   initial: false,
   stored: { version: 1, schema: bool() },
 });
 
 export function usePlacement(singles: Side[], session: SessionId) {
-  const [left, setLeft] = usePageSlot(leftView);
-  const [right, setRight] = usePageSlot(rightView);
-  const [bottom, setBottom] = usePageSlot(bottomView);
-  const [center, setCenter] = usePageSlot(centerView);
-  const [below, setBelow] = usePageSlot(rightLower);
+  const { layout } = useDefaults();
+  const [filer, setLeft] = usePageSlot(slots.filer);
+  const [personalRight, setRight] = usePageSlot(slots.right);
+  const [personalBottom, setBottom] = usePageSlot(slots.bottom);
+  const [personalCenter, setCenter] = usePageSlot(slots.center);
+  const [personalBelow, setBelow] = usePageSlot(slots.below);
+  const personal = {
+    filer,
+    right: personalRight,
+    bottom: personalBottom,
+    center: personalCenter,
+    below: personalBelow,
+  };
+  const { left, choices } = resolveLayout(layout, personal);
+  const { right, below } = choices;
   const [closed, setClosed] = usePageSlot(lowerClosed, session);
   const options = singles.filter((p) => p.part !== left);
   function chooseLeft(part: string) {
@@ -49,11 +35,10 @@ export function usePlacement(singles: Side[], session: SessionId) {
     setClosed(false);
     if (part) removeElsewhere(part);
   }
-  const choices = { right, bottom, center, below };
   const setters = { right: setRight, bottom: setBottom, center: setCenter, below: setBelow };
   function removeElsewhere(part: string, except?: Zone) {
     for (const z of zones)
-      if (z !== except && choices[z].includes(part)) setters[z]((old) => old.filter((id) => id !== part));
+      if (z !== except && personal[z]?.includes(part)) setters[z](choices[z].filter((id) => id !== part));
   }
   function assign(zone: Zone, part: string, checked: boolean) {
     if (checked) {

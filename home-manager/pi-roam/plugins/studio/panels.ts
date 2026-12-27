@@ -23,7 +23,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web/layout";
 import type { SideOpenOptions } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { Side } from "./lower.tsx";
-import type { Zone, Edge } from "./placement.ts";
+import type { Edge } from "./placement.ts";
+import type { Zone } from "./view-preferences.ts";
 
 export const chat = "transcript" as PaneId;
 export type View = { pane: PaneId; piece: readonly string[]; back: PaneId | null; unseen: boolean } & (

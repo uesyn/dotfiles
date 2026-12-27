@@ -65,10 +65,12 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useIcons } from "./preferences.tsx";
 import { Actions, type Targets } from "./tools.tsx";
 import { chat, layoutSlot, open, show, find } from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
-import { usePlacement, zones } from "./placement.ts";
+import { zones } from "./view-preferences.ts";
+import { usePlacement } from "./placement.ts";
 import { Views } from "./views.tsx";
 import { messages } from "./plugin.ts";
 import styles from "./layout.module.css";
@@ -114,7 +116,8 @@ function Area({
   const [layout, edit] = usePageSlot(layoutSlot, session);
   const phone = useNarrowViewport();
   const text = useMessageText();
-  const entries = parts.filter((p): p is Side => p.slot === "side");
+  const { decorate } = useIcons();
+  const entries = parts.filter((p): p is Side => p.slot === "side").map(decorate);
   const menu = entries.filter((p) => p.opens === "menu");
   const singles = menu.filter((p) => p.tabs === "one");
   const placement = usePlacement(singles, session);

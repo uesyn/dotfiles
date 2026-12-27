@@ -100,7 +100,9 @@ Session Dock has been retired. Remove any `dotfiles.pi-roam.session-dock`
 or `dotfiles.pi-roam.view-shortcuts` declarations before switching. Stop Pi
 Roam first. Home Manager drops the managed link and policy; remove separately
 installed copies yourself. Coding uses its own native panes and commands.
-Studio keeps tool ordering and icons in page slots, not the old dock settings.
+`settings.nix` declares [Studio defaults](plugins/studio/README.md#studio-defaults)
+under `kinds."local.studio.defaults".value` when Studio is enabled. Use
+**Customize layout → Reset Studio preferences** to drop personal overrides.
 Worktrees contributes project actions instead of replacing `StartComposer`.
 
 ## GitHub read-only plugin

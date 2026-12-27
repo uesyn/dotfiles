@@ -1,4 +1,4 @@
-import { bool, num, type SessionId } from "@earendil-works/pi-roam/v1";
+import { type SessionId } from "@earendil-works/pi-roam/v1";
 import {
   plugin,
   usePageSlot,
@@ -13,14 +13,13 @@ import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import { useState, useLayoutEffect, useRef, useEffect } from "react";
 import { messages } from "./plugin.ts";
 import styles from "./layout.module.css";
-const widthSlot = plugin("local.studio").pageSlot<number>("width", {
-  initial: 0,
-  stored: { version: 1, schema: num() },
-});
+import { slots, useDefaults } from "./preferences.tsx";
 export function useShell() {
   const row = useTitleRow();
   const shell = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = usePageSlot(widthSlot);
+  const [personal, setWidth] = usePageSlot(slots.width);
+  const { sidebar } = useDefaults();
+  const width = personal || sidebar?.width;
   const start = useRef<{ x: number; size: number } | null>(null);
   const [draft, resize] = useState<number>();
   const [bounds, set] = useState({ max: 420, inset: -1 });
@@ -56,12 +55,12 @@ export function useShell() {
       aria-valuemax={bounds.max}
       aria-valuenow={size}
       className={styles.grip}
-      onDoubleClick={() => setWidth(0)}
+      onDoubleClick={() => setWidth(null)}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           setWidth(clamp(size + (e.key === "ArrowRight" ? 16 : -16)));
-        } else if (e.key === "Home") setWidth(0);
+        } else if (e.key === "Home") setWidth(null);
       }}
       onPointerDown={(e) => {
         if (e.button !== 0 || !e.isPrimary) return;
@@ -89,13 +88,12 @@ export function useShell() {
 const web = plugin("local.studio");
 // Last seen in this page, not a persistent record of private branch names.
 const snapshot = web.pageSlot<string>("branch", { initial: "" });
-export const showBranches = web.pageSlot<boolean>("branch-labels", {
-  initial: true,
-  stored: { version: 1, schema: bool() },
-});
+
 export function BranchLabel({ session }: { session: SessionId }) {
   const [branch] = usePageSlot(snapshot, session);
-  const [enabled] = usePageSlot(showBranches);
+  const [personal] = usePageSlot(slots.showBranches);
+  const { sessions } = useDefaults();
+  const enabled = personal ?? sessions?.showBranches ?? true;
   return enabled && branch ? (
     <small className={styles.branch} title={branch}>
       <CallSplitIcon />

@@ -1,11 +1,5 @@
-import { num } from "@earendil-works/pi-roam/v1";
-import {
-  CommandScope,
-  ExpandMoreIcon,
-  plugin,
-  useMessages,
-  usePageSlot,
-} from "@earendil-works/pi-roam/v1/web";
+import { slots, useDefaults } from "./preferences.tsx";
+import { CommandScope, ExpandMoreIcon, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { PaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import type { SessionPart, SessionPartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useId, useState } from "react";
@@ -13,10 +7,7 @@ import { messages } from "./plugin.ts";
 import styles from "./layout.module.css";
 
 export type Side = Extract<SessionPart, { slot: "side" }>;
-const height = plugin("local.studio").pageSlot<number>("lower-height", {
-  initial: 44,
-  stored: { version: 1, schema: num() },
-});
+
 const clamp = (n: number) => Math.max(20, Math.min(80, Math.round(n)));
 
 // A single registered side view, not another SessionFrame. Its local route
@@ -41,7 +32,7 @@ export function LowerPane({
   toggle: () => void;
 }) {
   const { t } = useMessages(messages);
-  const { share, grip } = useShare(height, t("resizeLower"));
+  const { share, grip } = useShare(t("resizeLower"));
   const id = useId();
   return (
     <section
@@ -59,6 +50,7 @@ export function LowerPane({
         onClick={toggle}
       >
         <ExpandMoreIcon />
+        <entry.icon />
         <span className={styles.label}>{title}</span>
       </button>
       <div id={id} className={styles.lowerBody} data-studio-lower-body="" hidden={collapsed}>
@@ -81,10 +73,11 @@ export function LowerPane({
   );
 }
 
-function useShare(slot: typeof height, label: string) {
-  const [saved, save] = usePageSlot(slot);
+function useShare(label: string) {
+  const [saved, save] = usePageSlot(slots.lowerHeight);
+  const { sidebar } = useDefaults();
   const [draft, resize] = useState<number>();
-  const share = clamp(draft ?? saved);
+  const share = clamp(draft ?? saved ?? sidebar?.lowerHeight ?? 44);
   const grip = (
     <div
       role="separator"
@@ -95,11 +88,11 @@ function useShare(slot: typeof height, label: string) {
       aria-valuemin={20}
       aria-valuemax={80}
       aria-valuenow={100 - share}
-      onDoubleClick={() => save(slot.initial)}
+      onDoubleClick={() => save(null)}
       onKeyDown={(e) => {
         if (e.key === "ArrowUp") save(clamp(share + 4));
         else if (e.key === "ArrowDown") save(clamp(share - 4));
-        else if (e.key === "Home") save(slot.initial);
+        else if (e.key === "Home") save(null);
         else return;
         e.preventDefault();
       }}

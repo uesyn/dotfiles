@@ -4,6 +4,9 @@ export const studio = plugin("local.studio");
 export const Studio = studio.app("app");
 export const messages = studio.messages({
   en: {
+    readDefaults: "Read Studio defaults",
+    defaultsTitle: "Studio defaults",
+    reset: "Reset Studio preferences",
     sessionActions: (name: string) => "Actions for " + name,
     renameSession: "Rename…",
     moveSession: "Move…",
@@ -45,8 +48,10 @@ export const messages = studio.messages({
     shortcuts: "Activity bar",
     native: "Automatic",
     noOpener: "No view available to create this split",
+    icons: "View icons",
     icon: "Icon",
-    auto: "Auto",
+    auto: "Default",
+    nativeIcon: "Original icon",
     detached: "Detached HEAD",
     refresh: "Refresh branch",
     title: "Studio",
@@ -66,6 +71,9 @@ export const messages = studio.messages({
     close: "Close tab",
   },
   ja: {
+    readDefaults: "Studio の既定値を表示",
+    defaultsTitle: "Studio の既定値",
+    reset: "Studio の設定を既定に戻す",
     sessionActions: (name: string) => "「" + name + "」の操作",
     renameSession: "名前を変更…",
     moveSession: "移動…",
@@ -107,8 +115,10 @@ export const messages = studio.messages({
     shortcuts: "アクティビティバー",
     native: "自動",
     noOpener: "分割を作成できるビューがありません",
+    icons: "ビューアイコン",
     icon: "アイコン",
-    auto: "自動",
+    auto: "既定",
+    nativeIcon: "標準アイコン",
     detached: "ブランチ未選択",
     refresh: "ブランチを更新",
     title: "Studio",

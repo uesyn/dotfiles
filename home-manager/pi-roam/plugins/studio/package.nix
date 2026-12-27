@@ -6,6 +6,9 @@ lib.fileset.toSource {
     ./package.json
     ./plugin.json
     ./plugin.ts
+    ./defaults.ts
+    ./server.ts
+    ./preferences.tsx
     ./sessions.tsx
     ./session-menu.tsx
     ./web.tsx
@@ -14,6 +17,7 @@ lib.fileset.toSource {
     ./panels.ts
     ./frame.tsx
     ./views.tsx
+    ./view-preferences.ts
     ./placement.ts
     ./workspace.tsx
     ./mark.tsx

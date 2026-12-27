@@ -18,7 +18,7 @@ import {
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 
-const root = resolve(import.meta.dirname, "..");
+import { studioRoot as root } from "./fixtures/studio.mjs";
 const app = "?app=local.studio.app";
 for (const withWorktrees of [false, true]) {
   test(

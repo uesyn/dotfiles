@@ -1,5 +1,4 @@
 import {
-  bool,
   arr,
   defineFacet,
   nullable,
@@ -13,6 +12,7 @@ import {
   AppCannotShow,
   type AppProps,
   appView,
+  thingPage,
   FolderOpenIcon,
   ForumIcon,
   ChatBubbleIcon,
@@ -40,6 +40,9 @@ import { messages, Studio } from "./plugin.ts";
 import { destination, Sessions } from "./sessions.tsx";
 import styles from "./layout.module.css";
 
+import { slots, StudioDefaults, useDefaults } from "./preferences.tsx";
+import { Defaults } from "./defaults.ts";
+
 const web = plugin("local.studio");
 const last = web.pageSlot<WorkspaceId | null>("last", {
   initial: null,
@@ -49,15 +52,16 @@ const tabs = web.pageSlot<WorkspaceId[]>("sessions", {
   initial: [],
   stored: { version: 1, schema: arr(WorkspaceId) },
 });
-const collapsed = web.pageSlot<boolean>("collapsed", {
-  initial: false,
-  stored: { version: 1, schema: bool() },
-});
-
 const info = ["info"] as const;
 
 export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
+  thingPage(self, Defaults, {
+    title: messages.message("defaultsTitle"),
+    icon: StudioMark,
+    views: [],
+    configuration: true,
+  });
   appView(self, {
     id: Studio,
     title: messages.message("title"),
@@ -68,7 +72,7 @@ export default defineFacet((_host, self) => {
 });
 
 function StudioView({ root: appRoot, path, focus }: AppProps) {
-  const home = useWorkspace(path.length ? undefined : PI_WORKSPACE, info);
+  const home = useWorkspace(PI_WORKSPACE, info);
   if (focus && focus.kind !== "workspace") return <AppCannotShow target={focus} app={Studio} />;
   if (!path.length && home.kind === "failed") return <ErrorLine text={home.error} />;
   if (!path.length && home.kind === "unavailable") return <NotAvailable />;
@@ -80,7 +84,13 @@ function StudioView({ root: appRoot, path, focus }: AppProps) {
     path[0]?.workspace ??
     (home.kind === "ready" ? home.held.data.info.workspace : undefined);
   if (!root) return null;
-  return <Shell key={root} root={root} path={path} />;
+  if (home.kind === "loading") return null;
+  const shell = <Shell key={root} root={root} path={path} />;
+  return home.kind === "ready" ? (
+    <StudioDefaults pi={home.held.data.info.workspace}>{shell}</StudioDefaults>
+  ) : (
+    shell
+  );
 }
 
 function Shell({ root, path }: { root: WorkspaceId; path: AppProps["path"] }) {
@@ -98,7 +108,9 @@ function Shell({ root, path }: { root: WorkspaceId; path: AppProps["path"] }) {
   const [panels, setPanels] = useState<HTMLDivElement | null>(null);
   const [lower, setLower] = useState<HTMLDivElement | null>(null);
   const [area, setArea] = useState<HTMLDivElement | null>(null);
-  const [folded, fold] = usePageSlot(collapsed);
+  const [personal, fold] = usePageSlot(slots.collapsed);
+  const { sidebar } = useDefaults();
+  const folded = personal ?? sidebar?.collapsed ?? false;
   const [mobileList, showMobileList] = useState(!session);
   const visible = phone ? mobileList : !folded;
   useEffect(() => showMobileList(!session), [session]);

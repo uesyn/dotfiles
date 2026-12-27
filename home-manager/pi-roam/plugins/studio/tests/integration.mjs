@@ -19,9 +19,16 @@ import {
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 
-async function workspace(t, script) {
+import { studioRoot } from "./fixtures/studio.mjs";
+
+async function workspace(t, script, ownServer) {
   const page = await openPage(
-    { plugins: [resolve(import.meta.dirname, ".."), TEST_MODEL_PROVIDER], viewport: DESKTOP, as: owner },
+    {
+      plugins: [studioRoot, TEST_MODEL_PROVIDER],
+      viewport: DESKTOP,
+      as: owner,
+      ownServer,
+    },
     ctx,
   );
   t.after(() => page.close(ctx));
@@ -299,6 +306,68 @@ test(
     await b.click(confirm);
     await absent(row(session));
     await visible("[data-studio-empty]");
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Studio reads pi.json defaults, preserves personal choices and resets them",
+  { skip: BROWSER_SKIP, timeout: 120000 },
+  async (t) => {
+    const { page, b, url } = await workspace(t, ["Ready"], "Changes pi.json");
+    const file = resolve(page.server.dataDir, "pi.json");
+    const configure = (width, layout) =>
+      writeFileSync(
+        file,
+        JSON.stringify({
+          kinds: {
+            "local.studio.defaults": {
+              value: {
+                sidebar: { width, lowerHeight: 35, collapsed: false },
+                sessions: { showBranches: false },
+                layout,
+                activityBar: { order: ["pi.terminals.pane", "pi.files.pane"], hidden: ["pi.vcs.changes"] },
+                icons: { "pi.files.pane": "branch" },
+              },
+            },
+          },
+        }),
+        { mode: 0o600 },
+      );
+    configure(311, { filer: "pi.files.pane", right: ["pi.vcs.changes"] });
+    await page.open(url);
+    const width = `document.querySelector('[data-studio-sidebar] [role="separator"][aria-orientation="vertical"]')?.getAttribute('aria-valuenow')`;
+    await b.wait(`${width}==='311'`);
+    await b.wait(`document.querySelector('[data-studio-tool]')?.dataset.studioTool==='pi.terminals.pane'`);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.vcs.changes"]')`), false);
+    await b.wait(`document.querySelector('[data-studio-lower]')?.style.flexBasis==='35%'`);
+    const customize = 'button[aria-label="Customize layout"]';
+    await b.click(customize);
+    const picker = `document.querySelector('select[aria-label="Icon: Files"]')`;
+    const glyph = `document.querySelector('[data-studio-tool="pi.files.pane"] svg').innerHTML`;
+    const selectIcon = (value) =>
+      b.evaluate(
+        `(()=>{const s=${picker};s.value='${value}';s.dispatchEvent(new Event('change',{bubbles:true}));})()`,
+      );
+    await b.wait(`${picker}?.selectedOptions[0].textContent.includes('Branch')`);
+    const inherited = JSON.stringify(await b.evaluate(glyph));
+    await selectIcon("folder");
+    await b.wait(`${glyph} !== ${inherited}`);
+    await selectIcon("");
+    await b.wait(`${glyph} === ${inherited}`);
+    assert.equal(await b.evaluate(`document.querySelector('[data-studio-branches]').checked`), false);
+    await b.click(customize);
+    await b.evaluate(
+      `document.querySelector('[data-studio-sidebar] [aria-orientation="vertical"][role="separator"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`,
+    );
+    await b.wait(`${width}==='327'`);
+    configure(277, { right: ["pi.files.pane"] });
+    await page.open(url);
+    await b.wait(`${width}==='327'`);
+    await b.click(customize);
+    await b.click("[data-studio-reset]");
+    await b.wait(`${width}==='277'`);
+    await b.wait(`!!document.querySelector('[data-studio-edge="right"][data-studio-panel="pi.files.pane"]')`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );
