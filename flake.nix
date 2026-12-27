@@ -8,6 +8,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
       url = "github:nix-community/home-manager";
     };
+    pi-src = {
+      url = "github:earendil-works/pi/main";
+      flake = false;
+    };
     pstack-claude = {
       url = "github:michael-denyer/pstack-claude";
       flake = false;
@@ -92,9 +96,17 @@
         homeConfigurations = {
           ${builtins.getEnv "USER"} = homeConfiguration system;
         };
-        pi-roam = nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi-roam/package.nix { };
+        pi-env-daemons =
+          nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi-roam/pi-env-daemons.nix
+            { };
+        pi-roam = nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi-roam/package.nix {
+          piSrc = inputs.pi-src;
+          piEnvDaemons = self.packages.${system}.pi-env-daemons;
+        };
+        pi-roam-unwrapped = self.packages.${system}.pi-roam.unwrapped;
         pi-roam-gondolin-machine =
-          nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi-roam/plugins/gondolin-machine/package.nix
+          nixpkgs.legacyPackages.${system}.callPackage
+            ./home-manager/pi-roam/plugins/gondolin-machine/package.nix
             { };
       });
 

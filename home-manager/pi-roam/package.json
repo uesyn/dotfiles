@@ -1,8 +1,0 @@
-{
-  "name": "dotfiles-pi-roam",
-  "private": true,
-  "version": "1.0.0",
-  "dependencies": {
-    "@earendil-works/pi-roam": "1.12.0"
-  }
-}

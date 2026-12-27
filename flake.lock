@@ -140,6 +140,23 @@
         "type": "github"
       }
     },
+    "pi-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798328013,
+        "narHash": "sha256-qdG6CVgAXekbjhImTXEHOWeAg4nH3PclH19WeGUErlA=",
+        "owner": "earendil-works",
+        "repo": "pi",
+        "rev": "295ba95efc37a1096fe9aea1f6ee518447968008",
+        "type": "github"
+      },
+      "original": {
+        "owner": "earendil-works",
+        "ref": "main",
+        "repo": "pi",
+        "type": "github"
+      }
+    },
     "pstack-claude": {
       "flake": false,
       "locked": {
@@ -162,6 +179,7 @@
         "kubebuilder": "kubebuilder",
         "llm-agents": "llm-agents",
         "nixpkgs": "nixpkgs_2",
+        "pi-src": "pi-src",
         "pstack-claude": "pstack-claude"
       }
     },

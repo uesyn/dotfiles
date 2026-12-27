@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -16,7 +17,7 @@ in
   ];
 
   options.dotfiles.pi-roam.enable =
-    lib.mkEnableOption "the experimental npm-based Pi Roam package"
+    lib.mkEnableOption "the experimental source-built Pi Roam package"
     // {
       default = true;
     };
@@ -33,7 +34,7 @@ in
 
   config = lib.mkIf cfg.enable {
     xdg.configFile."pi/server/default/pi.json".source = json.generate "pi.json" cfg.settings;
-    home.packages = [ (pkgs.callPackage ./package.nix { }) ];
+    home.packages = [ (pkgs.callPackage ./package.nix { piSrc = inputs.pi-src; }) ];
     xdg.configFile."pi/plugins/container.machine".source =
       pkgs.callPackage ./plugins/container-machine/package.nix
         { };

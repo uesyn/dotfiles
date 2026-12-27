@@ -1,40 +1,36 @@
 # Pi Roam
 
-The experimental package uses the published npm release of
-`@earendil-works/pi-roam` and its dependencies, including `pi-env`. Nix fetches
-and verifies the npm tarballs using `package-lock.json`, with no separate daemon
-hashes, and wraps the release entry point with nixpkgs' Node.js 27 (currently an
-alpha). npm lifecycle scripts are disabled. The published pi-env daemons are
-kept unchanged for local use and deployment to SSH machines. Mutable settings,
-data, logs and caches remain outside the Nix store. The flake offers the package
-on x86_64-linux, aarch64-linux and aarch64-darwin; only x86_64-linux has been
-built and run so far.
+`pi-src` tracks `earendil-works/pi`'s `main` branch at the commit in
+`flake.lock`. `unwrapped.nix` runs the upstream local release build for Roam
+and its workspace dependencies (including the TypeScript pi-env client).
+Nix fetches third-party packages from the upstream npm lock and the model
+catalog from its upstream hash. The release install is offline and runs no
+npm dependency lifecycle scripts. `package.nix` wraps it with Node.js 27
+and keeps npm next to Node for plugin installs.
 
-Build with `nix build .#pi-roam`. Home Manager installs it by default; set
-`dotfiles.pi-roam.enable = false;` to disable it. The existing Pi coding agent
-and its configuration are separate. Stop Pi before switching Home Manager, then run
-`home-manager switch --flake . --impure -b backup --show-trace`.
-
-To update, change the exact version in `package.json` and regenerate the lock:
+Only the pi-env **daemons** come from the independently pinned npm release
+in `pi-env-daemons.nix`. All eight local and remote binaries are preserved.
+Upstream checks their presence and execute bits, not that their versions
+match Roam. Main can change the protocol before a daemon release. The
+wrapped build checks CLI startup, npm discovery and a local handshake, not
+all operations or remote deployment. Test the machines you use before switching.
 
 ```sh
-npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefix home-manager/pi-roam
+nix build .#pi-roam
+# Update Roam and the TypeScript client, not the daemon pin:
+nix flake update pi-src
 nix build .#pi-roam
 ```
 
-Review both files and repeat the runtime checks after updates; updating nixpkgs
-can also change Node. No global npm install or install script is used.
+To update the daemons, change `version` and `hash` in `pi-env-daemons.nix`
+(the hash is the npm tarball's `dist.integrity`). Rebuild `.#pi-roam` to
+recheck the combination. `.#pi-env-daemons` exposes the binary directory;
+`.#pi-roam-unwrapped` exposes the production `node_modules` tree.
 
-At 1.11.0 the build, version command, temporary server start and stop, HTTP
-root and plugin listing have been tested on x86_64-linux. Start and stop also
-succeeded with `PI_ROAM_LOCAL_PI_ENV=1`. The daemon files have been checked
-byte-for-byte against the npm release, and an x64 daemon connection reports
-version 1.11.0. The Nix build checks that Pi Roam finds and can start npm next
-to its Node executable. A request for a nonexistent npm plugin reached npm's
-registry lookup; installing an actual npm plugin has not yet been tested.
-Local session and browser interaction, and SSH deployment to Linux x64 and
-arm64, are also unverified. Do not treat the package as production-validated
-until the remaining checks pass.
+Home Manager installs Roam by default; set `dotfiles.pi-roam.enable = false;`
+to disable it. The Pi coding agent and its configuration are separate. Stop
+Pi before switching, then run
+`home-manager switch --flake . --impure -b backup --show-trace`.
 
 ## Declarative defaults and UI edits
 
@@ -172,8 +168,7 @@ include the browser test, set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 ```sh
 (
   set -eu
-  out=$(nix build .#pi-roam --no-link --print-out-paths)
-  deps=$(nix-store -q --references "$out" | grep -- '-dotfiles-pi-roam-node-modules-')
+  deps=$(nix build .#pi-roam-unwrapped --no-link --print-out-paths)
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   ln -s "$deps/node_modules" "$tmp/node_modules"
