@@ -1,7 +1,10 @@
 import { listCheckouts } from "./checkouts.ts";
 import type { Plan, Target } from "./contract.ts";
 
-export type Run = (...args: string[]) => Promise<string>;
+export type Run = {
+	(...args: string[]): Promise<string>;
+	stream?: (args: string[], consume: (text: string) => void) => Promise<void>;
+};
 
 // The main checkout is stable even when the selected folder is a linked checkout.
 export function directory(main: string, project: string) {
@@ -129,45 +132,21 @@ export async function dirty(git: Run, root: string) {
 	return !!(await status(git, root));
 }
 
-async function indexState(git: Run, root: string) {
-	const stage = await git("-C", root, "ls-files", "--stage", "-z");
-	if (
-		(await git("-C", root, "ls-files", "-v", "-z")).split("\0").some((line) => line && !line.startsWith("H ")) ||
-		/(^|\0)160000 /.test(stage)
-	)
-		throw Error("Hidden changes or submodules");
-	return stage;
-}
-
-// Status alone does not change on a second edit. Include staged blobs and the
-// current bytes of each dirty file. Never follow a symlink or hash a device.
-export type FileCheck = (path: string) => Promise<boolean>;
-export async function changes(git: Run, root: string, regular: FileCheck) {
-	const index = await indexState(git, root);
-	const raw = await status(git, root);
-	if (raw && !raw.endsWith("\0")) throw Error("Incomplete Git status");
-	const changes = raw.split("\0").filter(Boolean);
-	if (changes.length > 1000 || raw.length > 100000) throw Error("Too many changes to verify. Clean up manually.");
-	const paths = new Set<string>();
-	for (const line of changes) {
-		const path = line.slice(3);
-		if (
-			line[2] !== " " ||
-			/[\r\n\ufffd]/.test(path) ||
-			path.split("/").some((part) => !part || part === "." || part === ".." || part === ".git")
-		)
-			throw Error("Unsupported file or nested repository");
-		if (line[1] !== "D" && line.slice(0, 2) !== "D ") paths.add(path);
+export async function checkIndex(git: Run, root: string) {
+	// -v and --stage together expose hidden flags and gitlinks in one pass.
+	// Machine output can split anywhere, including inside the mode or path.
+	const args = ["-C", root, "ls-files", "-v", "--stage", "-z"];
+	let pending = "";
+	let unsafe = false;
+	function consume(text: string) {
+		if (unsafe) return;
+		const entries = (pending + text).split("\0");
+		pending = entries.pop()!;
+		unsafe = pending.length > 65536 || entries.some((entry) => !/^H (?:100644|100755|120000) /.test(entry));
 	}
-	for (const path of paths) if (!(await regular(`${root}/${path}`))) throw Error("Cannot verify changed file");
-	const hashes = paths.size ? await git("-C", root, "hash-object", "--no-filters", "--", ...paths) : "";
-	if (paths.size && hashes.split("\n").length !== paths.size) throw Error("Incomplete file check");
-	const bytes = new TextEncoder().encode(JSON.stringify([index, raw, hashes]));
-	const snapshot = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (x) =>
-		x.toString(16).padStart(2, "0"),
-	).join("");
-	if (paths.size && (await status(git, root)) !== raw) throw Error(stale);
-	return { changes, snapshot };
+	if (git.stream) await git.stream(args, consume);
+	else consume(await git(...args));
+	if (pending || unsafe) throw Error("Hidden changes, submodules or incomplete index");
 }
 
 // Never run from inside the directory being removed. Only a verified session deletion may discard changes.
@@ -177,7 +156,7 @@ export async function remove(
 	target: Target,
 	unused: () => Promise<boolean>,
 	deleteMergedInto?: string,
-	review?: { snapshot: string; discard?: string; regular: FileCheck },
+	mode: "clean" | "discard" = "clean",
 ) {
 	const repo = await inspect(git, project);
 	const row = select(repo, target);
@@ -191,24 +170,15 @@ export async function remove(
 		(await git("-C", root, "rev-parse", "HEAD")) !== row.head
 	)
 		throw Error(stale);
-	let force = false;
-	if (review) {
-		const state = await changes(git, root, review.regular);
-		if (state.snapshot !== review.snapshot) throw Error(stale);
-		force = state.changes.length > 0;
-		if (force && review.discard !== row.branch) throw Error("Type the branch name to discard changes");
-	} else {
-		await indexState(git, root);
-		if (await dirty(git, root)) throw Error("Worktree has changes or ignored files");
-	}
+	await checkIndex(git, root);
+	const force = mode === "discard";
+	if (!force && (await dirty(git, root))) throw Error("Worktree has changes or ignored files");
 	if (deleteMergedInto !== undefined && (!deleteMergedInto || (await mergedInto(git, repo, row)) !== deleteMergedInto))
 		throw Error("Cannot verify merge into the recorded base. Refresh and select again.");
-	if (review) {
-		// Hashing ignored files can take time. A new session may have claimed the tree.
+	if (force) {
 		if (!(await unused())) throw Error("Worktree in use");
 		const fresh = select(await inspect(git, project), target);
 		if (fresh.main || fresh.locked) throw Error(stale);
-		if (force && (await changes(git, root, review.regular)).snapshot !== review.snapshot) throw Error(stale);
 	}
 	await git("worktree", "remove", ...(force ? ["--force"] : []), "--", root);
 	if (deleteMergedInto !== undefined) {

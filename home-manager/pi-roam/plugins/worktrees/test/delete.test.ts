@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, type FolderPath } from "@earendil-works/pi-roam/v1";
@@ -27,7 +27,9 @@ for (const viewport of [DESKTOP, PHONE])
 					encoding: "utf8",
 				}).replace(/\n$/, "");
 			await git("init", "-qb", "main");
-			await git("commit", "--allow-empty", "-qm", "init");
+			await writeFile(join(folder, ".gitignore"), "node_modules/\n");
+			await git("add", ".gitignore");
+			await git("commit", "-qm", "init");
 			const db = await thingsStore(page.server.host, ctx);
 			const by = { kind: "person" as const, person: page.as.person };
 			const machine = await page.server.host.root(
@@ -43,6 +45,11 @@ for (const viewport of [DESKTOP, PHONE])
 			const tree = await create(git, repo, { root: folder, base: "main", branch, commit: repo.head, mode: "new" });
 			const note = join(tree.root, "note");
 			await writeFile(note, "draft");
+			// A typical dependency tree includes ignored files and symlinks.
+			const modules = join(tree.root, "node_modules");
+			await mkdir(modules);
+			for (let i = 0; i < 1050; i++) await writeFile(join(modules, `${i}.js`), "export {};");
+			await symlink("0.js", join(modules, "bin"));
 			const make = (name: string, path: string) =>
 				db.makeWorkspace(
 					{
@@ -80,17 +87,15 @@ for (const viewport of [DESKTOP, PHONE])
 			await closed();
 			assert.equal(await readFile(note, "utf8"), "draft");
 			await menu("Second");
+			assert.equal(await b.evaluate(`!!document.querySelector('[data-discard-warning]')`), false);
+			await b.wait(`document.querySelector('[data-delete-session]').innerText.includes('pi/dirty → main (merged)')`);
+			await b.wait(`document.querySelector('[data-delete-session]').innerText.includes(${JSON.stringify(tree.root)})`);
 			await b.click("[data-delete-tree]");
+			await b.wait(`document.querySelector('[data-discard-warning]')?.innerText.includes('ignored files')`);
+			assert.equal(await b.evaluate(`document.querySelector('[data-delete-session]').innerText.includes('0.js')`), false);
 			await b.click("[data-delete-branch]");
-			await b.type("[data-discard]", "pi/");
-			assert.equal(
-				await b.evaluate(
-					`Array.from(document.querySelectorAll('[data-delete-session] button')).find(e=>e.innerText.startsWith('Force delete')).disabled`,
-				),
-				true,
-			);
-			await b.call("Input.insertText", { text: "dirty" });
-			await click("Force delete session, worktree & branch");
+			assert.equal(await b.evaluate(`!!document.querySelector('[data-delete-session] input[type=text]')`), false);
+			await click("Delete");
 			await closed();
 			assert.equal(await git("branch", "--list", branch), "");
 			assert.equal((await git("worktree", "list")).split("\n").length, 1);

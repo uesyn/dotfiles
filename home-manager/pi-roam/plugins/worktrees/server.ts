@@ -26,8 +26,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages, Worktrees } from "./contract.ts";
 import { liveSessions, usage } from "./usage.ts";
 import {
-	changes,
-	type FileCheck,
+	checkIndex,
 	create,
 	dirty,
 	inspect,
@@ -71,7 +70,7 @@ export default defineFacet((host) => {
 			async function request<T>(
 				folder: FolderPath,
 				ctx: Context,
-				run: (git: Run, resolve: (path: string) => Promise<FolderPath>, regular: FileCheck) => Promise<T>,
+				run: (git: Run, resolve: (path: string) => Promise<FolderPath>) => Promise<T>,
 			) {
 				try {
 					if (kind.kind.value !== Project.name) throw Error("Select a Coding project");
@@ -82,12 +81,7 @@ export default defineFacet((host) => {
 						if (!result.ok) throw Error(result.error.message);
 						return result.value;
 					};
-					return await run(runner(at, await resolve(folder), ctx), resolve, async (path) => {
-						const info = await at.env.fileInfo(path, ctx);
-						if (!info.ok || info.value.kind !== "file") return false;
-						const canonical = await at.env.canonicalPath(path, ctx);
-						return canonical.ok && canonical.value === path;
-					});
+					return await run(runner(at, await resolve(folder), ctx), resolve);
 				} catch (error) {
 					const reason = error instanceof Error ? error.message : "Git operation failed";
 					throw invalid("args", reason, { message: messages.message("error", reason) });
@@ -96,7 +90,7 @@ export default defineFacet((host) => {
 			// A session's own use may be ignored only in the preview. The actual
 			// removal below always scans again, with no session excluded.
 			async function impact(session: WorkspaceId, folder: FolderPath, ctx: Context) {
-				return request(folder, ctx, async (git, resolve, regular) => {
+				return request(folder, ctx, async (git, resolve) => {
 					const repo = await inspect(git, workspace);
 					const row = repo.rows.find((r) => r.root === repo.root);
 					const main = repo.rows.find((r) => r.main);
@@ -140,6 +134,7 @@ export default defineFacet((host) => {
 					);
 					const target = { root: row.root as FolderPath, branch: row.branch, head: row.head };
 					const blocked = others.size > 0;
+					if (!blocked) await checkIndex(git, row.root);
 					return {
 						target,
 						main: await resolve(main.root),
@@ -147,13 +142,12 @@ export default defineFacet((host) => {
 						archives,
 						inUse: blocked,
 						mergedInto: blocked ? null : await mergedInto(git, repo, row),
-						...(blocked ? { changes: [], snapshot: "" } : await changes(git, row.root, regular)),
 					};
 				});
 			}
 			return {
 				impact: ({ session, folder }, ctx) => impact(session, folder, ctx),
-				deleteWithTree: async ({ session, folder, main, target, snapshot, discard, deleteMergedInto }, ctx) => {
+				deleteWithTree: async ({ session, folder, main, target, deleteMergedInto }, ctx) => {
 					const now = await impact(session, folder, ctx);
 					if (
 						now.inUse ||
@@ -161,8 +155,6 @@ export default defineFacet((host) => {
 						now.target.root !== target.root ||
 						now.target.branch !== target.branch ||
 						now.target.head !== target.head ||
-						now.snapshot !== snapshot ||
-						(now.changes.length && discard !== target.branch) ||
 						(deleteMergedInto !== undefined && deleteMergedInto !== now.mergedInto)
 					)
 						throw invalid("args", "Refresh and review the worktree again.");
@@ -177,7 +169,7 @@ export default defineFacet((host) => {
 						{ principal },
 					);
 					try {
-						await request(main, ctx, async (git, _resolve, regular) =>
+						await request(main, ctx, async (git) =>
 							remove(
 								git,
 								workspace,
@@ -185,7 +177,7 @@ export default defineFacet((host) => {
 								async () =>
 									!(await folders(ctx)).some((ref) => pathBelow(target.root, ref.folder) !== undefined),
 								deleteMergedInto,
-								{ snapshot, regular, ...(discard === undefined ? {} : { discard }) },
+								"discard",
 							),
 						);
 						return null;

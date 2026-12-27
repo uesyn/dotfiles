@@ -5,7 +5,6 @@ import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CheckRow,
 	ErrorLine,
-	InputRow,
 	RowList,
 	RowNote,
 	ValueRow,
@@ -45,13 +44,11 @@ export function DeleteSession({ project, session, close }: Props) {
 	const key = JSON.stringify([session, machine, folder, revision]);
 	const [tree, setTree] = useState(false);
 	const [branch, setBranch] = useState(false);
-	const [typed, setTyped] = useState("");
 	const [partial, report] = useState<string>();
 	useEffect(() => {
 		let live = true;
 		setTree(false);
 		setBranch(false);
-		setTyped("");
 		setReview(undefined);
 		if (api && folder)
 			void overlap((ctx) => api.impact({ session, folder }, ctx)).then((answer) => {
@@ -63,19 +60,10 @@ export function DeleteSession({ project, session, close }: Props) {
 	}, [api, key, overlap, session, folder]);
 	const result = api && review?.key === key ? review : undefined;
 	const data = result?.impact;
-	const force = !!data?.changes.length;
 	const removeTree = tree && data && !data.inUse;
 	const removeBranch = removeTree && branch && data.mergedInto;
-	const label = !tree
-		? "Delete session only"
-		: branch
-			? "Delete session, worktree & branch"
-			: "Delete session & worktree";
-	const disabled =
-		!move ||
-		action.pending ||
-		(tree && (!removeTree || (force && typed !== data?.target.branch))) ||
-		(branch && !removeBranch);
+	const label = tree ? "Delete" : "Delete session only";
+	const disabled = !move || action.pending || (tree && !removeTree) || (branch && !removeBranch);
 	async function submit() {
 		if (disabled || !move) return;
 		const answer = await action.run(async (ctx) => {
@@ -91,8 +79,6 @@ export function DeleteSession({ project, session, close }: Props) {
 					folder: location.folder,
 					main: data.main,
 					target: data.target,
-					snapshot: data.snapshot,
-					...(force ? { discard: typed } : {}),
 					...(removeBranch ? { deleteMergedInto: removeBranch } : {}),
 				},
 				ctx,
@@ -124,11 +110,10 @@ export function DeleteSession({ project, session, close }: Props) {
 	return (
 		<div className={styles.panel} data-delete-session="">
 			<fieldset disabled={action.pending} aria-busy={action.pending}>
-				<RowNote>This permanently deletes this session and its history. Other sessions are not deleted.</RowNote>
-				{folder && (
+				<RowNote>This session and its history will be permanently deleted.</RowNote>
+				{folder && !data && (
 					<RowList>
-						{folder !== data?.target.root && <ValueRow label="Folder" value={folder} />}
-						{data && <ValueRow label="Branch" value={data.target.branch} />}
+						<ValueRow label="Folder" value={folder} />
 					</RowList>
 				)}
 				{data ? (
@@ -136,14 +121,13 @@ export function DeleteSession({ project, session, close }: Props) {
 						<RowList>
 							<CheckRow
 								label="Remove worktree"
+								description={data.target.root}
 								data={{ "data-delete-tree": "" }}
 								checked={tree}
 								disabled={data.inUse}
-								description={data.target.root}
 								onChange={(on) => {
 									setTree(on);
 									setBranch(false);
-									setTyped("");
 								}}
 							/>
 							<CheckRow
@@ -154,46 +138,24 @@ export function DeleteSession({ project, session, close }: Props) {
 								onChange={setBranch}
 								description={
 									data.inUse
-										? "Worktree in use"
+										? `${data.target.branch} · Worktree in use`
 										: data.mergedInto
-											? `Merged into ${data.mergedInto}`
-											: "No verified merge into the recorded base. Branch will be kept."
+											? `${data.target.branch} → ${data.mergedInto} (merged)`
+											: `${data.target.branch} · Merge not verified. Branch will be kept.`
 								}
 							/>
 						</RowList>
-						{data.inUse ? (
+						{data.inUse && (
 							<div className={styles.warning} role="alert">
-								Another session or archive references this worktree. The folder and branch will be kept.
+								Another session or archive uses this worktree.
 								{data.sessions.length > 0 && <div>Session · {data.sessions.join(", ")}</div>}
 								{data.archives.length > 0 && <div>Archived · {data.archives.join(", ")}</div>}
 							</div>
-						) : (
-							<RowNote>
-								No other sessions or visible archives found here. Stop external editors and shells first.
-							</RowNote>
 						)}
-						{force && (
-							<div className={styles.warning} role="alert">
-								<b>
-									{data.changes.length} uncommitted, untracked or ignored{" "}
-									{data.changes.length === 1 ? "entry" : "entries"}
-								</b>
-								<div>
-									Removing this entire worktree discards these files and changes, even if you keep the branch.
-								</div>
-								<pre className={styles.files}>{data.changes.join("\n")}</pre>
+						{removeTree && (
+							<div className={styles.warning} role="alert" data-discard-warning="">
+								Removing this worktree permanently discards all uncommitted changes, untracked files and ignored files.
 							</div>
-						)}
-						{force && tree && (
-							<RowList>
-								<InputRow
-									label="Type branch to discard changes"
-									data={{ "data-discard": "" }}
-									value={typed}
-									placeholder={data.target.branch}
-									onChange={setTyped}
-								/>
-							</RowList>
 						)}
 					</>
 				) : loading ? (
@@ -214,7 +176,7 @@ export function DeleteSession({ project, session, close }: Props) {
 						Cancel
 					</Button>
 					<Button hierarchy="primary" semantic="negative" disabled={disabled} onClick={submit}>
-						{action.pending ? "Deleting…" : tree && force ? `Force ${label.toLowerCase()}` : label}
+						{action.pending ? "Deleting…" : label}
 					</Button>
 				</div>
 			</fieldset>

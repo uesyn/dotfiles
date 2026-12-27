@@ -5,7 +5,7 @@ import type { Run } from "./worktree-git.ts";
 export class NotRepository extends Error {}
 
 export function runner(at: MachineHost, cwd: FolderPath, context: Context): Run {
-	return async (...args) => {
+	async function execute(args: string[], consume?: (text: string) => void) {
 		const run = withCancel(context);
 		let output = "",
 			error = "";
@@ -17,6 +17,7 @@ export function runner(at: MachineHost, cwd: FolderPath, context: Context): Run 
 				env: { GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1", GIT_PAGER: "cat", LC_ALL: "C" },
 				onOutput(text, _, info) {
 					if (info.stream === "stderr") error = (error + text).slice(0, 2048);
+					else if (consume) consume(text);
 					else {
 						output += text;
 						if (output.length > 2_000_000) run.cancel(Error("Git output too large"));
@@ -34,7 +35,12 @@ export function runner(at: MachineHost, cwd: FolderPath, context: Context): Run 
 			/^fatal: not a git repository \(or any (?:of the parent directories|parent up to mount point )/.test(error)
 		)
 			throw new NotRepository(error.trim());
-		if (result.value.exitCode !== 0) throw Error(error.trim() || "Git failed");
+		if (result.value.exitCode !== 0 || (consume && error)) throw Error(error.trim() || "Git failed");
 		return output.replace(/\n$/, "");
+	}
+	const git: Run = (...args) => execute(args);
+	git.stream = async (args, consume) => {
+		await execute(args, consume);
 	};
+	return git;
 }

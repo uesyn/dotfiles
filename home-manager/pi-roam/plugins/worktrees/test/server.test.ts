@@ -85,25 +85,25 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 				assert.equal(clean.mergedInto, "main");
 				const otherSession = await make();
 				assert.deepEqual((await preview()).sessions, ["Example"]);
-				const request = { session, folder: root, main: clean.main, target, snapshot: clean.snapshot };
+				const request = { session, folder: root, main: clean.main, target };
 				await assert.rejects(api.deleteWithTree(request, r));
 				await db.setArchived({ parent: workspace, workspace: otherSession, archived: true }, ctx);
 				assert.deepEqual((await preview()).archives, ["Example"]);
 				await assert.rejects(api.deleteWithTree(request, r));
 				await db.setArchived({ parent: workspace, workspace: otherSession, archived: false }, ctx);
 				await db.removeWorkspace({ parent: workspace, workspace: otherSession }, ctx);
+				// A large tracked index must not hit the buffered Git output limit.
+				const blob = git("-C", root, "hash-object", "-w", "--stdin").trim();
+				const prefix = "a".repeat(200);
+				execFileSync("git", ["-C", root, "-c", "core.hooksPath=/dev/null", "update-index", "--index-info"], {
+					input: Array.from({ length: 10000 }, (_, i) => `100644 ${blob}\t${prefix}${i}\n`).join(""),
+				});
+				assert.equal((await preview()).mergedInto, "main");
+				git("-C", root, "update-index", "--skip-worktree", `${prefix}9999`);
+				await assert.rejects(preview());
+				git("-C", root, "update-index", "--no-skip-worktree", `${prefix}9999`);
 				await writeFile(join(root, "note"), "one");
-				const first = await preview();
-				assert.deepEqual(first.changes, ["?? note"]);
-				await assert.rejects(api.deleteWithTree({ ...request, snapshot: first.snapshot }, r));
-				await writeFile(join(root, "note"), "two");
-				await assert.rejects(api.deleteWithTree({ ...request, snapshot: first.snapshot, discard: branch }, r));
-				const current = await preview();
-				assert.notEqual(current.snapshot, first.snapshot);
-				assert.equal(
-					await api.deleteWithTree({ ...request, snapshot: current.snapshot, discard: branch }, r),
-					null,
-				);
+				assert.equal(await api.deleteWithTree(request, r), null);
 				assert.equal((await read()).rows.length, 1);
 				assert.ok(git("branch", "--list", branch).includes(branch));
 
@@ -135,7 +135,6 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 						...args,
 						main: checked.main,
 						target: checked.target,
-						snapshot: checked.snapshot,
 						deleteMergedInto: "feature-base",
 					},
 					r,

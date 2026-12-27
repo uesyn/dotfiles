@@ -57,15 +57,13 @@ const Impact = obj({
 	target: Target,
 	main: FolderPath,
 	mergedInto: nullable(str()),
-	changes: arr(str()),
-	snapshot: str(),
 	inUse: bool(),
 	sessions: arr(str()),
 	archives: arr(str()),
 });
 export type Impact = Static<typeof Impact>;
 export const Worktrees = worktrees.remote("git", {
-	version: 4,
+	version: 5,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -76,8 +74,6 @@ export const Worktrees = worktrees.remote("git", {
 				...sessionFolder,
 				target: Target,
 				main: FolderPath,
-				snapshot: str(),
-				discard: opt(str()),
 				deleteMergedInto: opt(str({ min: 1 })),
 			}),
 			nullable(str()),

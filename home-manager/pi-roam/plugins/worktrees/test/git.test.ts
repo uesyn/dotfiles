@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { FolderPath } from "@earendil-works/pi-roam/v1";
-import { changes, create, directory, inspect, remove } from "../worktree-git.ts";
+import { checkIndex, create, directory, inspect, remove, type Run } from "../worktree-git.ts";
 
 async function setup(t: TestContext) {
 	const dir = mkdtempSync(join(tmpdir(), "worktrees-"));
@@ -151,38 +151,38 @@ test("a changed ref after worktree removal prevents the second operation", async
 	assert.equal(await git("rev-parse", target.branch), await git("rev-parse", "HEAD"));
 });
 
-test("discard requires exact confirmation, unchanged content and a still unused checkout", async (t) => {
+test("session removal skips file scans but rechecks usage and locks", async (t) => {
 	const { git, target, sub } = await setup(t);
-	const regular = async () => true;
 	writeFileSync(join(sub, "ignored"), "discard");
 	writeFileSync(join(sub, "a"), "stage");
 	await git("-C", sub, "add", "a");
-	const review = { ...(await changes(git, target.root, regular)), regular, discard: target.branch };
-	assert.ok(review.changes.includes("!! sub folder/ignored"));
-	assert.ok(review.changes.includes("M  sub folder/a"));
-	await assert.rejects(
-		remove(git, "project", target, unused, undefined, { ...review, discard: "wrong" }),
-		/branch name/,
-	);
-	let calls = 0;
-	await assert.rejects(
-		remove(git, "project", target, async () => ++calls === 1, undefined, review),
-		/in use/,
-	);
-	writeFileSync(join(sub, "ignored"), "changed");
-	await assert.rejects(remove(git, "project", target, unused, undefined, review), /Repository changed/);
-	assert.equal(readFileSync(join(sub, "ignored"), "utf8"), "changed");
-	await git("worktree", "lock", target.root);
-	await assert.rejects(remove(git, "project", target, unused, undefined, review), /Protected checkout/);
-});
-
-test("clean sessions never use force, even with a discard argument", async (t) => {
-	const { git, target } = await setup(t);
-	const regular = async () => true;
-	const review = { ...(await changes(git, target.root, regular)), regular, discard: target.branch };
 	const guarded = async (...args: string[]) => {
-		assert.ok(!args.includes("--force"));
+		assert.ok(!args.includes("status") && !args.includes("hash-object"));
 		return git(...args);
 	};
-	await remove(guarded, "project", target, unused, undefined, review);
+	let calls = 0;
+	await assert.rejects(remove(guarded, "project", target, async () => ++calls === 1, undefined, "discard"), /in use/);
+	await git("worktree", "lock", target.root);
+	await assert.rejects(remove(guarded, "project", target, unused, undefined, "discard"), /Protected checkout/);
+	await git("worktree", "unlock", target.root);
+	await remove(guarded, "project", target, unused, undefined, "discard");
+});
+
+
+test("index checks handle split records and reject hidden, nested or truncated entries", async (t) => {
+	const { git, target, sub } = await setup(t);
+	const streamed: Run = async () => assert.fail("expected streaming");
+	let suffix = "";
+	streamed.stream = async (args, consume) => {
+		for (const char of (await git(...args)) + suffix) consume(char);
+	};
+	await checkIndex(streamed, target.root);
+	suffix = "H 100644 incomplete";
+	await assert.rejects(checkIndex(streamed, target.root));
+	suffix = "";
+	await git("-C", sub, "update-index", "--assume-unchanged", "a");
+	await assert.rejects(checkIndex(streamed, target.root));
+	await git("-C", sub, "update-index", "--no-assume-unchanged", "a");
+	await git("-C", sub, "update-index", "--add", "--cacheinfo", `160000,${target.head},module`);
+	await assert.rejects(checkIndex(streamed, target.root));
 });
