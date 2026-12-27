@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { DiffLinesProps, Selection } from "./diff-lines.tsx";
-import type { Side } from "./contract.ts";
+import type { Side } from "@earendil-works/pi-roam/v1/vcs";
 
 export function range(side: Side, start: number, end: number, extend?: Selection): Selection {
 	const prev = extend?.side === side ? extend : undefined;

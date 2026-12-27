@@ -18,16 +18,17 @@ import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions
 import type { FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { SourceBrowser } from "./source-tree.tsx";
-import { useLoad } from "./load.ts";
+import { SourceBrowser } from "pi-review-kit/source-tree.tsx";
+import { useLoad } from "pi-review-kit/load.ts";
 import { Files } from "@earendil-works/pi-roam/v1/files";
-import { Vcs, QUOTE_LINES_MAX } from "./contract.ts";
-import { DiffLines, type Selection } from "./diff-lines.tsx";
-import type { ParsedPatch } from "./patch.ts";
+import { Vcs, QUOTE_LINES_MAX, type Anchor } from "./contract.ts";
+import { DiffLines, type Selection } from "pi-review-kit/diff-lines.tsx";
+import { sourceLines } from "pi-review-kit/patch.ts";
 import { threadsOf, placeThreads } from "./anchors.ts";
 import { CommentForm, EditorScope, ThreadCard, useEditors } from "./comments.tsx";
 import { Media, type RegionFocus } from "./media.tsx";
-import { mediaExtensions } from "./region.ts";
+import { isMedia } from "pi-review-kit/media.ts";
+import { MediaSurface } from "pi-review-kit/media-surface.tsx";
 import { Batch, RegionNavigation } from "./batch.tsx";
 import styles from "./vcs.module.css";
 
@@ -89,7 +90,7 @@ function ReadOnly({ name, text }: Code) {
 		</pre>
 	);
 }
-type ChangesLink = { onChanges: () => void };
+type ChangesLink = { onChanges: (anchor: Anchor) => void };
 export function FilesPane({ session, conversation, onChanges }: Area & ChangesLink) {
 	const { t } = useMessages(messages);
 	const location = useConversationLocation(session, conversation);
@@ -167,8 +168,8 @@ function BrowseFiles({ folder, onChanges, ...scope }: FileScope & ChangesLink & 
 									},
 								}}
 							>
-								{mediaExtensions.some((ext) => name.toLowerCase().endsWith(`.${ext}`)) ? (
-									<Media {...scope} path={path} focus={picked?.focus} />
+								{isMedia(name) ? (
+									<Media {...scope} path={path} focus={picked?.focus} render={options => <MediaSurface {...scope} path={path} {...options}/>} />
 								) : (
 									<PickedSource {...scope} path={path} onChanges={onChanges} />
 								)}
@@ -181,7 +182,7 @@ function BrowseFiles({ folder, onChanges, ...scope }: FileScope & ChangesLink & 
 	);
 }
 
-function PickedSource({ path, ...scope }: FileScope & ChangesLink & { path: string }) {
+export function PickedSource({ path, ...scope }: FileScope & ChangesLink & { path: string }) {
 	const { t } = useMessages(messages);
 	const files = useHeld(Files, { workspace: scope.session, machine: scope.machine }, [] as const);
 	const ready = files.kind === "ready" ? files.held.plain : undefined;
@@ -210,24 +211,7 @@ function Annotated({ session, machine, onChanges, ...code }: Code & FileScope & 
 	const files = useHeld(Files, { workspace: session, machine }, [] as const);
 	const [selection, select] = useState<Selection>();
 	const [container] = useState(() => document.createElement("div"));
-	const parsed = useMemo<ParsedPatch>(() => {
-		const lines = text.split(/\r?\n/);
-		return {
-			new: lines,
-			old: [],
-			notes: [],
-			rows: lines.map((text, i) => ({
-				kind: "line",
-				change: "same",
-				old: undefined,
-				new: i + 1,
-				text,
-				newIndex: i,
-				oldIndex: undefined,
-				noNewline: false,
-			})),
-		};
-	}, [text]);
+	const parsed = useMemo(() => sourceLines(text), [text]);
 	const comments = hold.kind === "ready" ? hold.held.data.comments.rows : undefined;
 	const { placed, before } = useMemo(() => {
 		const here = threadsOf(comments ?? []).filter(
@@ -255,28 +239,35 @@ function Annotated({ session, machine, onChanges, ...code }: Code & FileScope & 
 	const quote = selection ? parsed.new.slice(selection.from - 1, selection.to) : [];
 	const tooBig = quote.length > QUOTE_LINES_MAX || quote.some((s) => s.length > 4000);
 	return (
-		<div className={styles.source}>
+		<div className={styles.source} data-source-lines="">
 			<div className={styles.bar}>
 				<Text className={styles.hint}>{t("selectLines")}</Text>
 				<Batch comments={comments} review={review} />
 			</div>
-			{onChanges && before.length > 0 && (
-				<>
-					<div className={styles.bar}>
-						<Text className={styles.hint}>{t("oldThreads")}</Text>
-						<Button data-threads-open-changes="" density="compact" hierarchy="tertiary" onClick={onChanges}>
-							{t("changesTab")}
-						</Button>
+			{onChanges && before.map((thread) => {
+				const { anchor, comment } = thread.start;
+				// Old-side comments on one file can refer to different comparisons.
+				return (
+					<div key={comment}>
+						<div className={styles.bar}>
+							<Text className={styles.hint}>{t("oldThreads")}</Text>
+							<Button
+								data-threads-open-changes=""
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => onChanges(anchor)}
+							>
+								{t("changesTab")}
+							</Button>
+						</div>
+						<ThreadCard thread={thread} apart="elsewhere" review={review} />
 					</div>
-					{before.map((thread) => (
-						<ThreadCard key={thread.start.comment} thread={thread} apart="elsewhere" review={review} />
-					))}
-				</>
-			)}
+				);
+			})}
 			{placed.outdated.map((thread) => (
 				<ThreadCard key={thread.start.comment} thread={thread} apart="outdated" review={review} />
 			))}
-			<DiffLines
+			<DiffLines limit={QUOTE_LINES_MAX}
 				layout="unified"
 				parsed={parsed}
 				language={codeLanguage(name)}

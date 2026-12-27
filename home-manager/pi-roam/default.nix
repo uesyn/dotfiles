@@ -7,6 +7,25 @@
 let
   json = pkgs.formats.json { };
   cfg = config.dotfiles.pi-roam;
+  reviewPlugin =
+    name: extra:
+    pkgs.callPackage ./plugins/review-package.nix {
+      inherit name;
+      media = name == "viewers";
+      src = lib.fileset.toSource {
+        root = ./plugins + "/${name}";
+        fileset = lib.fileset.unions (
+          [
+            (./plugins + "/${name}/package.json")
+            (./plugins + "/${name}/plugin.json")
+            (./plugins + "/${name}/plugin.ts")
+            (./plugins + "/${name}/web.tsx")
+            (./plugins + "/${name}/README.md")
+          ]
+          ++ extra
+        );
+      };
+    };
 in
 {
   imports = [ ./settings.nix ];
@@ -43,6 +62,16 @@ in
     xdg.configFile."pi/plugins/local.worktrees".source =
       pkgs.callPackage ./plugins/worktrees/package.nix
         { };
+    xdg.configFile."pi/plugins/local.explorer".source = reviewPlugin "explorer" [ ];
+    xdg.configFile."pi/plugins/local.changes".source = reviewPlugin "changes" [
+      ./plugins/changes/changes.module.css
+    ];
+    xdg.configFile."pi/plugins/local.viewers".source = reviewPlugin "viewers" [
+      ./plugins/viewers/ANNOTATIONS.md
+      ./plugins/viewers/annotations.tsx
+      ./plugins/viewers/route.ts
+      ./plugins/viewers/viewer.module.css
+    ];
     xdg.configFile."pi/plugins/local.threads".source =
       pkgs.callPackage ./plugins/threads/package.nix
         { };

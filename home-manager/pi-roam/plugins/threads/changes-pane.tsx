@@ -1,3 +1,4 @@
+import { rangeOf, type Picked } from "pi-review-kit/range.ts";
 import { FilesPane } from "./source.tsx";
 import { Batch } from "./batch.tsx";
 // The Changes pane, a side entry of a session view (`SessionParts`): the repository a conversation works in (the one its
@@ -10,7 +11,7 @@ import { Batch } from "./batch.tsx";
 // reads the repository as it opens, on Refresh and at each end of the agent's turn.
 
 import { Button, IconButton, SegmentedControl, Text, Tooltip } from "@earendil-works/elanor-react";
-import { appendedPath, type Context, type SessionId } from "@earendil-works/pi-roam/v1";
+import { type Context, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CallSplitIcon,
@@ -30,7 +31,7 @@ import {
 import { ConversationPicker, TimeAgo, useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Thread, threadsOf } from "./anchors.ts";
+import { type Thread, threadsByFile } from "./anchors.ts";
 import { type Review, StaleReview, ThreadCard } from "./comments.tsx";
 import {
 	type ChangedFile,
@@ -41,13 +42,13 @@ import {
 	Vcs,
 	type VcsRange,
 } from "./contract.ts";
-import type { Layout } from "./diff-lines.tsx";
+import type { Layout } from "pi-review-kit/diff-lines.tsx";
 import { FileSection, type SectionPlace, sameRange, sectionId } from "./file-section.tsx";
 import { FileTree, type TreeShared } from "./file-tree.tsx";
-import { type Loaded, LoadSlots, useLoad } from "./load.ts";
+import { type Loaded, LoadSlots, useLoad } from "pi-review-kit/load.ts";
 import { messages } from "./messages.ts";
 import { treeOf } from "./tree-model.ts";
-import { useTurnEnds } from "./turns.ts";
+import { useTurnEnds } from "pi-review-kit/turns.ts";
 import styles from "./vcs.module.css";
 
 type Tab = "files" | "changes";
@@ -204,10 +205,6 @@ function RepositoryReview({
 	);
 }
 
-/** A range as the reader picked it: all changes, or revisions by id (`anchor` where Shift extends from). */
-type Picked =
-	{ readonly kind: "all" } | { readonly kind: "revisions"; readonly anchor: string; readonly other: string };
-
 const ALL: Picked = { kind: "all" };
 
 /** What the pane shows: the uncommitted changes alone, or the branch (all changes since the base, or picked commits). */
@@ -275,7 +272,7 @@ function StackView({
 		(uncommitted ? { from: working.revision, to: working.revision } : rangeOf(stack.revisions, picked)) ?? {};
 	const range = useMemo(() => (from === undefined || to === undefined ? undefined : { from, to }), [from, to]);
 	// The comments of this repository, as threads by file.
-	const byFile = useMemo(() => threadsByFile(comments, stack, location), [comments, stack, location]);
+	const byFile = useMemo(() => threadsByFile(comments, stack.root, location.machine), [comments, stack, location]);
 	const place = useMemo(
 		(): SectionPlace | undefined =>
 			range === undefined
@@ -843,42 +840,3 @@ const RevisionRow = memo(function RevisionRow({
 		</button>
 	);
 });
-
-/** The range `picked` names in `revisions` (all of them for `all`, or a pick no longer there); none without any. */
-function rangeOf(revisions: readonly Revision[], picked: Picked): VcsRange | undefined {
-	const newest = revisions[0];
-	const oldest = revisions.at(-1);
-	if (newest === undefined || oldest === undefined) return undefined;
-	if (picked.kind === "revisions") {
-		const a = revisions.findIndex((revision) => revision.revision === picked.anchor);
-		const b = revisions.findIndex((revision) => revision.revision === picked.other);
-		// Newest first: the larger index is the older end.
-		if (a !== -1 && b !== -1)
-			return { from: revisions[Math.max(a, b)]!.revision, to: revisions[Math.min(a, b)]!.revision };
-	}
-	return { from: oldest.revision, to: newest.revision };
-}
-
-/** The threads of `stack`'s repository, by file. */
-function threadsByFile(
-	comments: readonly Comment[],
-	stack: Stack,
-	location: Location,
-): ReadonlyMap<string, readonly Thread[]> {
-	const byFile = new Map<string, Thread[]>();
-	const here = comments.filter(
-		({ anchor }) =>
-			!anchor.region && anchor.machine === location.machine && (anchor.root === stack.root || anchor.range.from === "source"),
-	);
-	const prefix = stack.root.replaceAll("\\", "/").replace(/\/$/, "") + "/";
-	for (const thread of threadsOf(here)) {
-		const a = thread.start.anchor;
-		const full = appendedPath(a.root, a.path)?.replaceAll("\\", "/");
-		if (!full?.startsWith(prefix)) continue;
-		const path = full.slice(prefix.length);
-		const list = byFile.get(path) ?? [];
-		list.push(thread);
-		byFile.set(path, list);
-	}
-	return byFile;
-}

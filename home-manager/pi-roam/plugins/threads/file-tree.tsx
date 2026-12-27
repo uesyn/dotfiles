@@ -10,7 +10,7 @@ import type { Thread } from "./anchors.ts";
 import type { Review } from "./comments.tsx";
 import type { ChangedFile, ChangedFiles } from "./contract.ts";
 import { type SectionPlace, StatusLetter } from "./file-section.tsx";
-import { type Loaded, useLoad } from "./load.ts";
+import { type Loaded, useLoad } from "pi-review-kit/load.ts";
 import { messages, treeLineCount } from "./messages.ts";
 import { type TreeNode, treeOf } from "./tree-model.ts";
 import styles from "./vcs.module.css";

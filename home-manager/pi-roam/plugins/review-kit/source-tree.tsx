@@ -1,4 +1,4 @@
-// Threads → Files. Keep navigation state across picks, but hold listings only while browsing.
+// Shared by Explorer and the legacy combined review tab. Counts come from an optional page component.
 import { Button, FileTree, IconButton, Text } from "@earendil-works/elanor-react";
 import { bool, lastName, parentPath, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
@@ -18,21 +18,19 @@ import {
 	useComponent,
 	useHeld,
 	useHeldEach,
-	useMessages,
 	usePageSlot,
 	useScreenId,
 	type PlainAccess,
 } from "@earendil-works/pi-roam/v1/web";
 import { FilePicker } from "@earendil-works/pi-roam/v1/web/files";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { threadedPaths, threadTree } from "./anchors.ts";
-import { Vcs } from "./contract.ts";
+import { countedTree } from "./tree.ts";
+import { FileIndex } from "./contract.web.ts";
 import { LoadSlots, useLoad } from "./load.ts";
-import { messages } from "./messages.ts";
-import styles from "./vcs.module.css";
+import "./tree.css";
 
 // pi.files keeps its own preference private. Store ours per person/device through the public page API.
-const ShowHidden = plugin("local.threads").pageSlot("show-hidden", {
+const ShowHidden = plugin("local.explorer").pageSlot("show-hidden", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
 });
@@ -42,9 +40,9 @@ export function SourceBrowser({
 	active,
 	onCancel,
 	...scope
-}: Scope & { folder: string | undefined; active: boolean; onCancel: () => void }) {
-	const { t } = useMessages(messages);
+}: Scope & { folder: string | undefined; active: boolean; onCancel?: () => void }) {
 	const Picker = useComponent(FilePicker);
+	const Index = useComponent(FileIndex);
 	const [start, setStart] = useState<string>();
 	const [expanded, setExpanded] = useState<string[]>([]);
 	const [hidden, setHidden] = usePageSlot(ShowHidden);
@@ -56,13 +54,13 @@ export function SourceBrowser({
 	const { current } = scope;
 	const controls = (
 		<>
-			{current && (
-				<IconButton hierarchy="tertiary" aria-label={t("cancel")} title={t("cancel")} onClick={onCancel}>
+			{current && onCancel && (
+				<IconButton hierarchy="tertiary" aria-label="Cancel" title="Cancel" onClick={onCancel}>
 					<ArrowBackIcon />
 				</IconButton>
 			)}
 			{folder && !start && (
-				<span className={styles.browseRoot} title={folder}>
+				<span className="pi-review-tree-browseRoot" title={folder}>
 					{lastName(folder) || folder}
 				</span>
 			)}
@@ -70,14 +68,14 @@ export function SourceBrowser({
 				Picker &&
 				(start ? (
 					<Button hierarchy="tertiary" data-threads-switch-browser="" onClick={() => setStart(undefined)}>
-						{t("treeView")}
+						{"Tree"}
 					</Button>
 				) : (
 					<IconButton
 						hierarchy="tertiary"
 						data-threads-switch-browser=""
-						aria-label={t("browseFolders")}
-						title={t("browseFolders")}
+						aria-label="Browse folders"
+						title="Browse folders"
 						onClick={() => setStart((current && parentPath(current)) || folder)}
 					>
 						<FolderOpenIcon />
@@ -87,8 +85,8 @@ export function SourceBrowser({
 	);
 	if (!folder || start)
 		return Picker ? (
-			<div className={styles.changes}>
-				<div className={styles.browseBar}>{controls}</div>
+			<div className="pi-review-tree-changes">
+				<div className="pi-review-tree-browseBar">{controls}</div>
 				<Picker
 					frame="inline"
 					workspace={scope.session}
@@ -98,47 +96,58 @@ export function SourceBrowser({
 						if (start) setStart(parentPath(path) ?? start);
 						scope.onPick(path);
 					}}
-					onClose={() => (current ? onCancel() : setStart(undefined))}
+					onClose={() => (current && onCancel ? onCancel() : setStart(undefined))}
 				/>
 			</div>
 		) : (
 			<NotAvailable />
 		);
-	return (
+	const tree = (counts?: ReadonlyMap<string, number>, indexError?: string) => (
 		<Tree
+			counts={counts}
+			indexError={indexError}
 			collapsed={collapsed}
 			onCollapsed={setCollapsed}
-			filtered={filtered}
+			filtered={!!Index && filtered}
 			{...scope}
 			folder={folder}
 			expanded={expanded}
 			onExpanded={setExpanded}
-			scroll={filtered ? filteredScroll : scroll}
+			scroll={Index && filtered ? filteredScroll : scroll}
 			hidden={hidden}
 			onBrowse={setStart}
 		>
 			{controls}
-			<IconButton
-				hierarchy="tertiary"
-				data-threads-filter=""
-				aria-label={t("onlyThreaded")}
-				title={t(filtered ? "allTreeFiles" : "onlyThreaded")}
-				aria-pressed={filtered}
-				onClick={() => setFiltered(!filtered)}
-			>
-				<ChatBubbleIcon />
-			</IconButton>
+			{Index && (
+				<IconButton
+					hierarchy="tertiary"
+					data-threads-filter=""
+					aria-label="Only files with threads"
+					title={filtered ? "Show all files" : "Only files with threads"}
+					aria-pressed={filtered}
+					onClick={() => setFiltered(!filtered)}
+				>
+					<ChatBubbleIcon />
+				</IconButton>
+			)}
 			<IconButton
 				hierarchy="tertiary"
 				data-threads-hidden=""
-				aria-label={t("showHidden")}
-				title={t(hidden ? "hideHidden" : "showHidden")}
+				aria-label="Show hidden files"
+				title={hidden ? "Hide hidden files" : "Show hidden files"}
 				aria-pressed={hidden}
 				onClick={() => setHidden(!hidden)}
 			>
 				{hidden ? <VisibilityIcon /> : <VisibilityOffIcon />}
 			</IconButton>
 		</Tree>
+	);
+	return Index ? (
+		<Index session={scope.session} machine={scope.machine} folder={folder} hidden={hidden}>
+			{tree}
+		</Index>
+	) : (
+		tree()
 	);
 }
 
@@ -166,7 +175,6 @@ function useTreeListings(
 		hidden,
 	}: Pick<Scope, "session" | "machine"> & { folder: string; expanded: readonly string[]; hidden: boolean },
 ) {
-	const { t } = useMessages(messages);
 	const screen = useScreenId();
 	const params = useMemo(() => {
 		// Remember descendants of a collapsed folder without holding their listings.
@@ -189,25 +197,25 @@ function useTreeListings(
 			const note = (name: string): Node[] => [{ id: `note:${path}`, name }];
 			if (!listing || listing.kind === "loading") {
 				loading = true;
-				return note(t("loading"));
+				return note("Loading…");
 			}
 			if (listing.kind === "failed") return note(listing.error);
-			if (listing.kind === "unavailable") return note(listing.why || t("folderUnavailable"));
+			if (listing.kind === "unavailable") return note(listing.why || "Folder unavailable");
 			const { entries, status } = listing.held.data;
-			if (status.kind === "failed") return note(status.details || t("folderUnavailable"));
+			if (status.kind === "failed") return note(status.details || "Folder unavailable");
 			if (status.kind === "reading") loading = true;
-			if (!entries.rows.length) return note(t(status.kind === "reading" ? "loading" : "emptyFolder"));
+			if (!entries.rows.length) return note(status.kind === "reading" ? "Loading…" : "Empty folder");
 			const result = entries.rows.map((entry) =>
 				entry.kind === "directory" && listings.has(entry.path)
 					? { ...leaf(entry), children: rows(entry.path) }
 					: leaf(entry),
 			);
-			if (entries.moreAfter) result.push({ id: `more:${path}`, name: t("showMore"), more: listing.held.plain });
+			if (entries.moreAfter) result.push({ id: `more:${path}`, name: "Show more", more: listing.held.plain });
 			return result;
 		}
 		const items = enabled ? rows(folder) : [];
 		return { items, loading };
-	}, [enabled, params, holds, folder, t]);
+	}, [enabled, params, holds, folder]);
 	const refresh = useAction();
 	const reload = () =>
 		void refresh.run(async (ctx) => {
@@ -223,30 +231,24 @@ function useTreeListings(
 
 // Probe each distinct anchor once, not every sibling in each directory. Keep the request key
 // stable across replies and resolution changes. Opening a file releases the holds and aborts probes.
-function useThreadListings(
+const emptyCounts = new Map<string, number>();
+function useIndexedListings(
 	filtered: boolean,
 	api: PlainAccess<typeof Files> | undefined,
-	session: SessionId,
-	machine: MachineId,
 	folder: string,
-	hidden: boolean,
+	counts: ReadonlyMap<string, number> | undefined,
 ) {
-	const [review] = useHeldEach(Vcs, filtered ? [{ session }] : [], ["comments"] as const);
-	const comments = review?.kind === "ready" ? review.held.data.comments.rows : undefined;
-	const counts = useMemo(
-		() => threadedPaths(comments ?? [], machine, folder, hidden),
-		[comments, machine, folder, hidden],
-	);
-	const paths = useMemo(() => JSON.stringify([...counts.keys()].sort()), [counts]);
+	const entries = counts ?? emptyCounts;
+	const paths = useMemo(() => JSON.stringify([...entries.keys()].sort()), [entries]);
 	const [version, setVersion] = useState(0);
-	const ready = comments !== undefined;
+	const ready = filtered && counts !== undefined;
 	const request = useMemo(() => (ready && api ? { api, paths, version } : undefined), [ready, api, paths, version]);
 	const result = useLoad(request, async ({ api }, ctx) => {
 		const slots = new LoadSlots(4);
 		const present = new Set<string>();
 		let failed = false;
 		await Promise.all(
-			[...counts.keys()].map((path) =>
+			[...entries.keys()].map((path) =>
 				slots.run(async () => {
 					try {
 						const found = await api.entry({ folder: parentPath(path)!, name: lastName(path) }, ctx);
@@ -261,10 +263,9 @@ function useThreadListings(
 		return { present, failed };
 	});
 	const checked = result.kind === "ready" && !result.stale ? result.value : undefined;
-	const tree = useMemo(() => threadTree(folder, counts, checked?.present ?? new Set()), [folder, counts, checked]);
+	const tree = useMemo(() => countedTree(folder, entries, checked?.present ?? new Set()), [folder, entries, checked]);
 	return {
 		...tree,
-		review,
 		loading: result.kind === "loading" || (result.kind === "ready" && result.stale),
 		failed: checked?.failed,
 		error: result.kind === "failed" ? result.error : undefined,
@@ -299,13 +300,15 @@ function TreeViewport({
 		el.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
 	}, [loading, scroll]);
 	return (
-		<div ref={viewport} className={styles.fileScroll} data-threads-tree="">
+		<div ref={viewport} className="pi-review-tree-fileScroll" data-threads-tree="">
 			{children}
 		</div>
 	);
 }
 
 function Tree({
+	counts,
+	indexError,
 	collapsed,
 	onCollapsed,
 	filtered,
@@ -321,6 +324,8 @@ function Tree({
 	onBrowse,
 	children,
 }: Scope & {
+	counts?: ReadonlyMap<string, number>;
+	indexError?: string;
 	collapsed: ReadonlySet<string>;
 	onCollapsed: (paths: Set<string>) => void;
 	filtered: boolean;
@@ -332,20 +337,18 @@ function Tree({
 	onBrowse: (folder: string) => void;
 	children: ReactNode;
 }) {
-	const { t } = useMessages(messages);
 	const files = useHeld(Files, { workspace: session, machine }, [] as const);
 	const api = files.kind === "ready" ? files.held.plain : undefined;
 	const normal = useTreeListings(!filtered, { session, machine, folder, expanded, hidden });
-	const threads = useThreadListings(filtered, api, session, machine, folder, hidden);
-	const { review } = threads;
-	const loading = filtered ? threads.loading : normal.loading;
-	const pending = filtered ? threads.loading && review?.kind === "ready" && !!api : normal.refresh.pending;
+	const indexed = useIndexedListings(filtered, api, folder, counts);
+	const loading = filtered ? indexed.loading : normal.loading;
+	const pending = filtered ? indexed.loading && !!counts && !!api : normal.refresh.pending;
 	const error = filtered
-		? (threads.error ?? (threads.failed ? t("threadCheckFailed") : undefined))
+		? (indexed.error ?? (indexed.failed ? "Some files could not be checked. Refresh to retry." : undefined))
 		: normal.refresh.error;
 	const shown = useMemo(
-		() => (filtered ? threads.folders.filter((path) => !collapsed.has(path)) : expanded),
-		[filtered, threads.folders, collapsed, expanded],
+		() => (filtered ? indexed.folders.filter((path) => !collapsed.has(path)) : expanded),
+		[filtered, indexed.folders, collapsed, expanded],
 	);
 	const link = useAction(api);
 	const latest = useRef(0);
@@ -362,8 +365,11 @@ function Tree({
 	}, [filtered, hidden, cancelLookup]);
 	const open = useCallback(
 		async (entry: FolderEntry) => {
+			if (entry.kind !== "symlink") {
+				cancelLookup();
+				return onPick(entry.path);
+			}
 			const request = ++latest.current;
-			if (entry.kind !== "symlink") return onPick(entry.path);
 			if (!api) return;
 			setLookup({ path: entry.path });
 			const result = await link.overlap((ctx) => api.info({ path: entry.path }, ctx));
@@ -377,7 +383,7 @@ function Tree({
 			if (result.value.kind === "directory") onBrowse(result.value.path);
 			else onPick(result.value.path);
 		},
-		[api, link.overlap, onPick, onBrowse],
+		[api, cancelLookup, link.overlap, onPick, onBrowse],
 	);
 	const row = useCallback(
 		({ node }: { node: Node }) => {
@@ -393,9 +399,9 @@ function Tree({
 						<FileTree.ItemIcon />
 						<FileTree.ItemLabel>{node.name}</FileTree.ItemLabel>
 						<span
-							className={styles.treeCount}
+							className="pi-review-tree-treeCount"
 							data-threads-count={node.count}
-							aria-label={t("threadCount", node.count)}
+							aria-label={`${node.count} threads`}
 						>
 							{node.count}
 						</span>
@@ -404,7 +410,7 @@ function Tree({
 			if (!entry)
 				return (
 					<FileTree.Item>
-						<FileTree.ItemLabel className={styles.hint}>{node.name}</FileTree.ItemLabel>
+						<FileTree.ItemLabel className="pi-review-tree-hint">{node.name}</FileTree.ItemLabel>
 					</FileTree.Item>
 				);
 			const symlink = entry.kind === "symlink";
@@ -417,25 +423,30 @@ function Tree({
 				>
 					<FileTree.ItemIcon>{symlink ? <LinkIcon /> : undefined}</FileTree.ItemIcon>
 					<FileTree.ItemLabel>{node.name}</FileTree.ItemLabel>
+					{counts?.has(entry.path) && (
+						<span className="pi-review-tree-treeCount" data-review-count="">
+							{counts.get(entry.path)}
+						</span>
+					)}
 				</FileTree.Item>
 			);
 		},
-		[open, api, onPick, t],
+		[open, api, onPick, counts],
 	);
 	return (
-		<div className={styles.changes}>
-			<div className={styles.browseBar}>
+		<div className="pi-review-tree-changes">
+			<div className="pi-review-tree-browseBar">
 				{children}
 				<IconButton
 					hierarchy="tertiary"
 					data-threads-refresh=""
-					aria-label={t("refresh")}
-					title={t("refresh")}
+					aria-label="Refresh"
+					title="Refresh"
 					disabled={pending}
 					aria-busy={pending}
 					onClick={() => {
 						cancelLookup();
-						if (filtered) threads.reload();
+						if (filtered) indexed.reload();
 						else normal.reload();
 					}}
 				>
@@ -450,36 +461,32 @@ function Tree({
 					</div>
 				) : (
 					<Text role="status">
-						{lastName(lookup.path)} · {t("loading")}
+						{lastName(lookup.path)} · {"Loading…"}
 					</Text>
 				))}
-			<TreeViewport key={filtered ? "threads" : "all"} scroll={scroll} loading={loading}>
-				{review?.kind === "loading" ? (
-					<Text>{t("loading")}</Text>
-				) : review?.kind === "failed" ? (
-					<ErrorLine text={review.error} />
-				) : review?.kind === "unavailable" ? (
-					<NotAvailable />
+			<TreeViewport key={filtered ? "indexed" : "all"} scroll={scroll} loading={loading}>
+				{filtered && indexError ? (
+					<ErrorLine text={indexError} />
 				) : files.kind === "failed" ? (
 					<ErrorLine text={files.error} />
 				) : files.kind === "unavailable" ? (
 					<NotAvailable />
 				) : filtered && loading ? (
-					<Text>{t("loading")}</Text>
-				) : filtered && !threads.items.length ? (
-					<Text className={styles.hint}>{t("noThreadedFiles")}</Text>
+					<Text>Loading…</Text>
+				) : filtered && !indexed.items.length ? (
+					<Text className="pi-review-tree-hint">No visible files with threads in this folder.</Text>
 				) : (
 					<FileTree.Root<Node>
-						className={styles.browseTree}
+						className="pi-review-tree-browseTree"
 						aria-label={folder}
-						items={filtered ? threads.items : normal.items}
+						items={filtered ? indexed.items : normal.items}
 						currentId={current ?? null}
 						expanded={shown}
 						onExpandedChange={(next) => {
 							cancelLookup();
 							if (!filtered) return onExpanded(next);
 							const open = new Set(next);
-							onCollapsed(new Set(threads.folders.filter((path) => !open.has(path))));
+							onCollapsed(new Set(indexed.folders.filter((path) => !open.has(path))));
 						}}
 					>
 						{row}
@@ -491,14 +498,13 @@ function Tree({
 }
 
 function More({ calls }: { calls: Calls }) {
-	const { t } = useMessages(messages);
 	const action = useAction(calls);
 	return (
 		<FileTree.Item
 			render={<button type="button" disabled={action.pending} />}
 			onClick={() => void action.run((ctx) => calls.more({}, ctx))}
 		>
-			<FileTree.ItemLabel>{action.error ?? t(action.pending ? "loading" : "showMore")}</FileTree.ItemLabel>
+			<FileTree.ItemLabel>{action.error ?? (action.pending ? "Loading…" : "Show more")}</FileTree.ItemLabel>
 		</FileTree.Item>
 	);
 }

@@ -133,3 +133,23 @@ function noteOf(line: string): PatchNote | undefined {
 	if (line.startsWith("new mode ")) return { kind: "mode", from: "", to: line.slice("new mode ".length) };
 	return undefined;
 }
+
+/** One numbered new-side row per line, including a final empty line. */
+export function sourceLines(text: string): ParsedPatch {
+	const lines = text.split(/\r?\n/);
+	return {
+		new: lines,
+		old: [],
+		notes: [],
+		rows: lines.map((text, i) => ({
+			kind: "line",
+			change: "same",
+			old: undefined,
+			new: i + 1,
+			text,
+			newIndex: i,
+			oldIndex: undefined,
+			noNewline: false,
+		})),
+	};
+}

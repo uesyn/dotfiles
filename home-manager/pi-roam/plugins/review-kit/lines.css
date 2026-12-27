@@ -1,0 +1,243 @@
+/* Dependencies are bundled independently without Chord CSS-module scoping.
+ * Explicit names prevent different facets from colliding on minified classes. */
+/* The diff: rows of the code typeface, scrolled sideways as one, each row as wide as the widest; a tab two columns
+ * wide, as everywhere code shows. */
+.pi-review-lines-diff {
+	overflow-x: auto;
+	tab-size: 2;
+	font: var(--semantic-typography-code-secondary);
+	color: var(--semantic-color-text-primary);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.pi-review-lines-diff > span {
+	display: block;
+	inline-size: max-content;
+	min-inline-size: 100%;
+}
+
+.pi-review-lines-diff [data-code-block] {
+	display: block;
+}
+
+.pi-review-lines-row,
+.pi-review-lines-half {
+	display: grid;
+	grid-template-columns: 4ch 4ch 2ch auto;
+	min-block-size: 1lh;
+	white-space: pre;
+}
+
+.pi-review-lines-half {
+	grid-template-columns: 4ch 2ch auto;
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+/* The split layout: two halves of equal width, each scrolling its long lines under its own edge. */
+.pi-review-lines-pair {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	inline-size: 100%;
+}
+
+.pi-review-lines-diff[data-vcs-diff="split"] > span {
+	inline-size: 100%;
+}
+
+.pi-review-lines-half + .pi-review-lines-half {
+	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.pi-review-lines-row[data-change="add"],
+.pi-review-lines-half[data-change="add"] {
+	background: var(--semantic-color-background-fill-secondary-positive);
+}
+
+.pi-review-lines-row[data-change="remove"],
+.pi-review-lines-half[data-change="remove"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+}
+
+.pi-review-lines-half[data-change="empty"] {
+	background: var(--semantic-color-background-fill-secondary);
+	opacity: 0.4;
+}
+
+.pi-review-lines-row[data-selected],
+.pi-review-lines-half[data-selected] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.pi-review-lines-number {
+	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	border: none;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+	text-align: end;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+button.pi-review-lines-number {
+	cursor: pointer;
+}
+
+/* Block stale gutters without making the inline editors inert or redrawing the rows. */
+[data-stale] button.pi-review-lines-number {
+	/* biome-ignore lint/correctness/noUnknownProperty: CSS UI 4, with native disabled fallback in FileBody. */
+	interactivity: inert;
+	pointer-events: none;
+}
+
+button.pi-review-lines-number:hover {
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.pi-review-lines-sign {
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.pi-review-lines-row[data-change="add"] .pi-review-lines-sign,
+.pi-review-lines-half[data-change="add"] .pi-review-lines-sign {
+	color: var(--semantic-color-text-positive);
+}
+
+.pi-review-lines-row[data-change="remove"] .pi-review-lines-sign,
+.pi-review-lines-half[data-change="remove"] .pi-review-lines-sign {
+	color: var(--semantic-color-text-negative);
+}
+
+.pi-review-lines-code {
+	padding-inline-end: var(--semantic-dimension-space-padding-large);
+}
+
+.pi-review-lines-half .pi-review-lines-code {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.pi-review-lines-word {
+	border-radius: 2px;
+	color: inherit;
+}
+
+.pi-review-lines-row[data-change="add"] .pi-review-lines-word,
+.pi-review-lines-half[data-change="add"] .pi-review-lines-word {
+	background: var(--semantic-color-background-fill-secondary-positive-active);
+}
+
+.pi-review-lines-row[data-change="remove"] .pi-review-lines-word,
+.pi-review-lines-half[data-change="remove"] .pi-review-lines-word {
+	background: var(--semantic-color-background-fill-secondary-negative-active);
+}
+
+.pi-review-lines-noNewline::after {
+	content: "⏎̸";
+	margin-inline-start: 0.5ch;
+	color: var(--semantic-color-text-negative);
+}
+
+.pi-review-lines-hunk {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: 2px var(--semantic-dimension-space-padding-small);
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+	white-space: pre;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.pi-review-lines-gap {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.pi-review-lines-expandContext {
+	min-inline-size: 2em;
+	padding: 0 0.5em;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.pi-review-lines-expandContext:enabled:hover,
+.pi-review-lines-expandContext:focus-visible {
+	background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.pi-review-lines-expandContext:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.pi-review-lines-hunkSection {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* What shows under a row: its threads and the form, in the prose typeface, not scrolled with the code. */
+.pi-review-lines-under {
+	position: sticky;
+	inset-inline-start: 0;
+	box-sizing: border-box;
+	inline-size: min(100cqi, 48rem);
+	padding: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-primary);
+	white-space: normal;
+}
+
+[data-source-lines] .pi-review-lines-row {
+	grid-template-columns: 2ch 6ch 1ch auto;
+}
+[data-source-lines] .pi-review-lines-row[data-files-line-mark] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+button.pi-review-lines-number {
+	touch-action: none;
+}
+[data-source-lines] .pi-review-lines-row:hover .pi-review-lines-number:first-child::before {
+	content: "+";
+}
+.pi-review-lines-diff[data-dragging],
+.pi-review-lines-diff[data-dragging] * {
+	user-select: none;
+	-webkit-user-select: none;
+	cursor: ns-resize;
+}
+.pi-review-lines-diff[data-dragging] :is(.pi-review-lines-row, .pi-review-lines-half)[data-selected] {
+	background: var(--semantic-color-background-fill-secondary-information);
+	box-shadow: inset var(--semantic-dimension-border-width-medium) 0 var(--semantic-color-border-information);
+}
+.pi-review-lines-diff[data-dragging="new"] [data-selected] [data-vcs-line^="new:"],
+.pi-review-lines-diff[data-dragging="old"] [data-selected] [data-vcs-line^="old:"] {
+	background: var(--semantic-color-background-fill-primary-information);
+	color: var(--semantic-color-text-on-primary-fill);
+}
+.pi-review-lines-dragBadge {
+	position: fixed;
+	pointer-events: none;
+	z-index: 1000;
+	top: -100px;
+	left: 0;
+	font: var(--semantic-typography-ui-primary);
+	white-space: nowrap;
+	border-radius: var(--semantic-dimension-radius-medium);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	background: var(--semantic-color-background-fill-primary-information);
+	color: var(--semantic-color-text-on-primary-fill);
+}
+.pi-review-lines-dragBadge[data-over] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}

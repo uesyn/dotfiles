@@ -31,11 +31,11 @@ import {
 	QUOTE_LINES_MAX,
 	type VcsRange,
 } from "./contract.ts";
-import { expand, matchesPatch, withContext, type Direction, type Expansion } from "./diff-context.ts";
-import { DiffLines, type Layout, type Selection } from "./diff-lines.tsx";
-import { type Loaded, type LoadSlots, useLoad } from "./load.ts";
+import { expand, matchesPatch, withContext, type Direction, type Expansion } from "pi-review-kit/diff-context.ts";
+import { DiffLines, type Layout, type Selection } from "pi-review-kit/diff-lines.tsx";
+import { type Loaded, type LoadSlots, useLoad } from "pi-review-kit/load.ts";
 import { messages } from "./messages.ts";
-import { type DiffRow, type Gap, type ParsedPatch, parsePatch } from "./patch.ts";
+import { type DiffRow, type Gap, type ParsedPatch, parsePatch } from "pi-review-kit/patch.ts";
 import styles from "./vcs.module.css";
 
 /** Where a section's file is: the location asked from, the repository's root and machine, the range shown. */
@@ -67,6 +67,7 @@ export const FileSection = memo(function FileSection({
 	onViewed,
 	opened,
 	onOpen,
+	onFile,
 }: {
 	readonly file: ChangedFile;
 	readonly stale: boolean;
@@ -75,10 +76,11 @@ export const FileSection = memo(function FileSection({
 	readonly threads: readonly Thread[];
 	readonly layout: Layout;
 	readonly viewed: boolean;
-	readonly onViewed: (path: string, viewed: boolean) => void;
+	readonly onViewed?: (path: string, viewed: boolean) => void;
 	/** The section shows its diff (unless viewed): the reader's choice, else the pane's default for the file. */
 	readonly opened: boolean;
-	readonly onOpen: (path: string, open: boolean) => void;
+	readonly onFile?: () => void;
+	readonly onOpen?: (path: string, open: boolean) => void;
 }) {
 	const { t } = useMessages(messages);
 	const [whole, setWhole] = useState(false);
@@ -122,23 +124,25 @@ export const FileSection = memo(function FileSection({
 	return (
 		<section className={styles.file} data-vcs-file={path} id={sectionId(path)} ref={near.ref}>
 			<header className={styles.fileHead}>
-				<IconButton
-					aria-expanded={open}
-					aria-label={open ? t("collapse") : t("expand")}
-					className={styles.chevron}
-					disabled={stale}
-					hierarchy="tertiary"
-					onClick={() => (viewed ? onViewed(path, false) : onOpen(path, !open))}
-				>
-					{open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
-				</IconButton>
+				{onOpen && (
+					<IconButton
+						aria-expanded={open}
+						aria-label={open ? t("collapse") : t("expand")}
+						className={styles.chevron}
+						disabled={stale}
+						hierarchy="tertiary"
+						onClick={() => (viewed ? onViewed?.(path, false) : onOpen(path, !open))}
+					>
+						{open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+					</IconButton>
+				)}
 				<StatusLetter status={file.status} />
 				<span className={styles.fileLabel} data-long={added.length + removed.length > 10 || undefined}>
 					<button
 						className={styles.filePath}
 						data-vcs-open-file=""
 						disabled={stale}
-						onClick={openFile}
+						onClick={onFile ?? openFile}
 						title={`${t("openFile")}: ${path}`}
 						type="button"
 					>
@@ -166,16 +170,18 @@ export const FileSection = memo(function FileSection({
 							{t("allLines")}
 						</Button>
 					) : null}
-					<label className={styles.viewed}>
-						<input
-							checked={viewed}
-							data-vcs-viewed=""
-							disabled={stale}
-							onChange={(event) => onViewed(path, event.target.checked)}
-							type="checkbox"
-						/>
-						{t("viewed")}
-					</label>
+					{onViewed && (
+						<label className={styles.viewed}>
+							<input
+								checked={viewed}
+								data-vcs-viewed=""
+								disabled={stale}
+								onChange={(event) => onViewed(path, event.target.checked)}
+								type="checkbox"
+							/>
+							{t("viewed")}
+						</label>
+					)}
 				</span>
 			</header>
 			{previous === undefined || !open ? null : <Text className={styles.note}>{t("renamedFrom", previous)}</Text>}
@@ -394,6 +400,7 @@ function FileBody({
 				<Text className={styles.note}>{t("noTextChange")}</Text>
 			) : (
 				<DiffLines
+					limit={QUOTE_LINES_MAX}
 					language={codeLanguage(file.path)}
 					layout={layout}
 					onSelect={onSelect}
@@ -448,8 +455,8 @@ function NewComment({
 	readonly close: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const tooLong=draft.to-draft.from+1>QUOTE_LINES_MAX;
- const quote = draft.lines.slice(0, QUOTE_LINES_MAX).map((line) => line.text);
+	const tooLong = draft.to - draft.from + 1 > QUOTE_LINES_MAX;
+	const quote = draft.lines.slice(0, QUOTE_LINES_MAX).map((line) => line.text);
 	const anchor = {
 		path: draft.path,
 		side: draft.side,
@@ -467,7 +474,7 @@ function NewComment({
 				</>
 			) : null}
 			<CommentForm
-				heading={tooLong?`Select up to ${QUOTE_LINES_MAX} lines`:t("commentOn", draft.from, draft.to)}
+				heading={tooLong ? `Select up to ${QUOTE_LINES_MAX} lines` : t("commentOn", draft.from, draft.to)}
 				label={t("commentLabel")}
 				review={review}
 				onClose={close}
@@ -591,7 +598,10 @@ export function PathText({ path }: { readonly path: string }) {
  * Whether a section stayed near the screen (a screen's height above or below) for `NEAR_DWELL_MS` once: then its
  * patch is asked. A section a scroll only passes (a jump through the file list) asks for nothing. With `retain` off, leaving the margin releases a preview.
  */
-export function useNear(retain = true): { readonly ref: (element: HTMLElement | null) => void; readonly seen: boolean } {
+export function useNear(retain = true): {
+	readonly ref: (element: HTMLElement | null) => void;
+	readonly seen: boolean;
+} {
 	const [seen, setSeen] = useState(false);
 	const [mounted, setMounted] = useState<HTMLElement | null>(null);
 	const ref = useCallback((node: HTMLElement | null) => setMounted(node), []);

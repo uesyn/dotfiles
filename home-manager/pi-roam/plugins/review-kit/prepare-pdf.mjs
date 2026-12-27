@@ -3,7 +3,7 @@
 // or dynamic loaders. Bind the worker and both JS image decoders locally.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-const src = join(import.meta.dirname, "node_modules/pdfjs-dist");
+const src = join(import.meta.dirname, "../pdfjs-dist");
 const out = join(import.meta.dirname, "generated");
 mkdirSync(out, { recursive: true });
 function build(file, changes) {

@@ -1,0 +1,13 @@
+{
+  "name": "local.viewers",
+  "version": "0.1.0",
+  "title": "Viewers",
+  "description": "Open files and revision comparisons in independent session tabs.",
+  "icon": "code",
+  "requires": [
+    "pi.sessions",
+    "pi.transcript",
+    "pi.files",
+    "pi.vcs"
+  ]
+}

@@ -781,203 +781,6 @@
 	padding: var(--semantic-dimension-space-padding-small);
 }
 
-/* The diff: rows of the code typeface, scrolled sideways as one, each row as wide as the widest; a tab two columns
- * wide, as everywhere code shows. */
-.diff {
-	overflow-x: auto;
-	tab-size: 2;
-	font: var(--semantic-typography-code-secondary);
-	color: var(--semantic-color-text-primary);
-	-webkit-user-select: text;
-	user-select: text;
-}
-
-.diff > span {
-	display: block;
-	inline-size: max-content;
-	min-inline-size: 100%;
-}
-
-.diff [data-code-block] {
-	display: block;
-}
-
-.row,
-.half {
-	display: grid;
-	grid-template-columns: 4ch 4ch 2ch auto;
-	min-block-size: 1lh;
-	white-space: pre;
-}
-
-.half {
-	grid-template-columns: 4ch 2ch auto;
-	min-inline-size: 0;
-	overflow: hidden;
-}
-
-/* The split layout: two halves of equal width, each scrolling its long lines under its own edge. */
-.pair {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	inline-size: 100%;
-}
-
-.diff[data-vcs-diff="split"] > span {
-	inline-size: 100%;
-}
-
-.half + .half {
-	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-}
-
-.row[data-change="add"],
-.half[data-change="add"] {
-	background: var(--semantic-color-background-fill-secondary-positive);
-}
-
-.row[data-change="remove"],
-.half[data-change="remove"] {
-	background: var(--semantic-color-background-fill-secondary-negative);
-}
-
-.half[data-change="empty"] {
-	background: var(--semantic-color-background-fill-secondary);
-	opacity: 0.4;
-}
-
-.row[data-selected],
-.half[data-selected] {
-	background: var(--semantic-color-background-fill-secondary-warning);
-}
-
-.number {
-	padding: 0 var(--semantic-dimension-space-padding-x-small);
-	border: none;
-	background: transparent;
-	color: var(--semantic-color-text-secondary);
-	font: inherit;
-	text-align: end;
-	-webkit-user-select: none;
-	user-select: none;
-}
-
-button.number {
-	cursor: pointer;
-}
-
-/* Block stale gutters without making the inline editors inert or redrawing the rows. */
-:is(.files, .fileBody)[data-stale] button.number {
-	/* biome-ignore lint/correctness/noUnknownProperty: CSS UI 4, with native disabled fallback in FileBody. */
-	interactivity: inert;
-	pointer-events: none;
-}
-
-button.number:hover {
-	color: var(--semantic-color-text-primary);
-	background: var(--semantic-color-background-fill-secondary-warning);
-}
-
-.sign {
-	color: var(--semantic-color-text-secondary);
-	text-align: center;
-	-webkit-user-select: none;
-	user-select: none;
-}
-
-.row[data-change="add"] .sign,
-.half[data-change="add"] .sign {
-	color: var(--semantic-color-text-positive);
-}
-
-.row[data-change="remove"] .sign,
-.half[data-change="remove"] .sign {
-	color: var(--semantic-color-text-negative);
-}
-
-.code {
-	padding-inline-end: var(--semantic-dimension-space-padding-large);
-}
-
-.half .code {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.word {
-	border-radius: 2px;
-	color: inherit;
-}
-
-.row[data-change="add"] .word,
-.half[data-change="add"] .word {
-	background: var(--semantic-color-background-fill-secondary-positive-active);
-}
-
-.row[data-change="remove"] .word,
-.half[data-change="remove"] .word {
-	background: var(--semantic-color-background-fill-secondary-negative-active);
-}
-
-.noNewline::after {
-	content: "⏎̸";
-	margin-inline-start: 0.5ch;
-	color: var(--semantic-color-text-negative);
-}
-
-.hunk {
-	display: flex;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: 2px var(--semantic-dimension-space-padding-small);
-	background: var(--semantic-color-background-fill-secondary-information);
-	color: var(--semantic-color-text-on-secondary-fill-information);
-	white-space: pre;
-	-webkit-user-select: none;
-	user-select: none;
-}
-
-.gap {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.expandContext {
-	min-inline-size: 2em;
-	padding: 0 0.5em;
-	border: 0;
-	border-radius: 3px;
-	background: transparent;
-	color: inherit;
-	font: inherit;
-	cursor: pointer;
-}
-
-.expandContext:enabled:hover,
-.expandContext:focus-visible {
-	background: color-mix(in srgb, currentColor 15%, transparent);
-}
-
-.expandContext:disabled {
-	opacity: 0.5;
-	cursor: default;
-}
-
-.hunkSection {
-	color: var(--semantic-color-text-secondary);
-}
-
-/* What shows under a row: its threads and the form, in the prose typeface, not scrolled with the code. */
-.under {
-	position: sticky;
-	inset-inline-start: 0;
-	box-sizing: border-box;
-	inline-size: min(100cqi, 48rem);
-	padding: var(--semantic-dimension-space-padding-small);
-	font: var(--semantic-typography-ui-primary);
-	white-space: normal;
-}
-
 /* The threads whose lines are gone, above the diff: inset as the ones under a row are. */
 .apart {
 	box-sizing: border-box;
@@ -1134,18 +937,6 @@ button.number:hover {
 	container-type: inline-size;
 	min-inline-size: 0;
 }
-.source .row {
-	grid-template-columns: 2ch 6ch 1ch auto;
-}
-.source .row[data-files-line-mark] {
-	background: var(--semantic-color-background-fill-secondary-warning);
-}
-button.number {
-	touch-action: none;
-}
-.source .row:hover .number:first-child::before {
-	content: "+";
-}
 .bar {
 	display: flex;
 	align-items: center;
@@ -1228,39 +1019,6 @@ button.number {
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	padding-block-start: var(--semantic-dimension-space-padding-medium);
 }
-.diff[data-dragging],
-.diff[data-dragging] * {
-	user-select: none;
-	-webkit-user-select: none;
-	cursor: ns-resize;
-}
-.diff[data-dragging] :is(.row, .half)[data-selected] {
-	background: var(--semantic-color-background-fill-secondary-information);
-	box-shadow: inset var(--semantic-dimension-border-width-medium) 0 var(--semantic-color-border-information);
-}
-.diff[data-dragging="new"] [data-selected] [data-vcs-line^="new:"],
-.diff[data-dragging="old"] [data-selected] [data-vcs-line^="old:"] {
-	background: var(--semantic-color-background-fill-primary-information);
-	color: var(--semantic-color-text-on-primary-fill);
-}
-.dragBadge {
-	position: fixed;
-	pointer-events: none;
-	z-index: 1000;
-	top: -100px;
-	left: 0;
-	font: var(--semantic-typography-ui-primary);
-	white-space: nowrap;
-	border-radius: var(--semantic-dimension-radius-medium);
-	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
-	background: var(--semantic-color-background-fill-primary-information);
-	color: var(--semantic-color-text-on-primary-fill);
-}
-.dragBadge[data-over] {
-	background: var(--semantic-color-background-fill-secondary-negative);
-	color: var(--semantic-color-text-on-secondary-fill-negative);
-}
-
 .changes[hidden] {
 	display: none;
 }
@@ -1270,43 +1028,10 @@ button.number {
 	overflow: auto;
 }
 
-.mediaBar,
-.mediaHint {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-.mediaHint,
 .attach {
-	padding: 0.5rem;
-	overflow-wrap: anywhere;
-}
-.attach {
-	display: block;
-}
-.mediaHint {
-	justify-content: space-between;
-}
-.pageNumber {
-	width: 5ch;
-	font: inherit;
-	background: transparent;
-	color: inherit;
-	border: 1px solid var(--semantic-color-border-secondary);
-}
-.sheetScroll {
-	overflow: auto;
-	max-height: 70vh;
-}
-.sheet {
-	position: relative;
-	user-select: none;
-	margin-inline: auto;
-}
-.sheet canvas {
-	display: block;
-	width: 100%;
+ display:block;
+ padding:0.5rem;
+ overflow-wrap:anywhere;
 }
 .outline {
 	position: absolute;
@@ -1345,61 +1070,12 @@ button.number {
 	outline: 3px solid #f59e0b;
 }
 
-.browseBar {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+[data-threads-inbox] .batch {
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
-
-.browseRoot {
-	flex: 1;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font: var(--semantic-typography-ui-secondary);
-	color: var(--semantic-color-text-secondary);
-}
-
-/* Keep native keyboard activation without the browser's button chrome. */
-.browseTree button[role="treeitem"] {
-	appearance: none;
-	border: 0;
-	background-color: transparent;
-	font: inherit;
-	text-align: start;
-}
-
-/* Elanor supplies the hover, selection and focus layer. Extend it across the indent. */
-.browseTree button[role="treeitem"]::after {
-	inset-inline-start: 0;
-}
-
-.browseTree button[aria-current="page"]::after {
-	background: transparent;
-}
-
-.browseBar [aria-pressed="true"],
-.browseTree button[aria-current="page"] {
-	background: var(--semantic-color-background-fill-secondary-information);
-	color: var(--semantic-color-text-on-secondary-fill-information);
-}
-
-@media (pointer: fine) {
-	.browseTree button[role="treeitem"] {
-		font: var(--semantic-typography-ui-secondary);
-	}
-}
-
-@media (pointer: coarse) {
-	.browseBar button {
-		min-inline-size: var(--semantic-dimension-size-large);
-		min-block-size: var(--semantic-dimension-size-large);
-	}
-
-	.browseTree,
-	.scope {
-		margin-inline: var(--semantic-dimension-space-padding-small);
-	}
+[data-threads-inbox] .reviewFoot {
+	position: sticky;
+	inset-block-end: 0;
+	background: var(--semantic-color-background-canvas);
+	padding-block-end: var(--semantic-dimension-space-padding-small);
 }

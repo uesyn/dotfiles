@@ -1,0 +1,13 @@
+{
+  "name": "local.changes",
+  "version": "0.1.0",
+  "title": "Review changes",
+  "description": "Browse revision ranges and open individual diffs.",
+  "icon": "call_split",
+  "requires": [
+    "pi.sessions",
+    "pi.transcript",
+    "pi.vcs",
+    "local.viewers"
+  ]
+}

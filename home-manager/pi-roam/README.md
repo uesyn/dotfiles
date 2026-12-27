@@ -122,6 +122,48 @@ Run the source tests with Node 24 or newer: `npm test` in
 check additionally require the Pi Roam SDK (`npm install --ignore-scripts` in
 that directory).
 
+## Review plugins
+
+The review stack works with Pi Roam session hosts, without patching the host or
+requiring Studio. In Coding use the session + menu. In Studio try **Explorer**
+as the Filer and **Threads** in Upper right; **Review changes** can be placed
+in another group. A file or comparison opens as a grouped preview. The host
+owns layout, navigation history and preview replacement.
+
+| Plugin | Responsibility | Without Threads |
+|---|---|---|
+| [Explorer](plugins/explorer/README.md) | Working tree and optional path counts | Opens Viewers or falls back to Files |
+| [Review changes](plugins/changes/README.md) | Revision selection, changed paths, Viewed | Uses pi.vcs and Viewers |
+| [Viewers](plugins/viewers/README.md) | Resource routes, validation, renderer selection | Source, unified/split patches, images and PDFs |
+| [Threads](plugins/threads/README.md) | Private drafts, inline review, inbox, delivery | Optional for the other three |
+
+`plugins/review-kit/` is a local source package, not a fifth plugin. Each
+bundle gets its own copy. `contract.web.ts` contains the named side token,
+optional FileIndex and ReviewAnnotations components and the versioned
+ViewerExtensions registry. The host shows every matching toolbar contribution
+(e.g. Viewed) and the first matching replacement renderer in plugin order.
+The built-in viewers compose all matching [annotation providers](plugins/viewers/ANNOTATIONS.md).
+The user chooses a tool when multiple providers can edit. Threads contributes
+its provider and file index through Components so it also works without Viewers.
+
+The line renderer, drag selection, tree and media surface are shared with the
+combined view. Viewers selects the surface for a file and manages patch
+expansion. Threads adds region markers, inline forms and saved crops. To keep both
+plugins usable independently, Viewers and Threads each bundle the same
+PDF.js build. Explorer and Review changes do not bundle it.
+Only session-local, permission-checked Files
+and VCS calls fetch data; route segments never carry comments or patch data.
+
+For local development install the Pi Roam peer, TypeScript and type packages
+in a parent directory. Install each review plugin's runtime dependencies with
+`npm install --install-links --ignore-scripts --omit=dev --legacy-peer-deps`
+inside its directory, then `npm run prepare` in both `plugins/viewers/`
+and `plugins/threads/`. The
+copy rather than a symlink matters: plugin bundles cannot escape their roots.
+Run `npm run typecheck` in each of the four plugins. Run `npm test` in Threads
+and Viewers, with `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` for the browser
+cases. They use disposable servers; the Studio test loads the sibling plugin.
+
 ## Threads plugin
 
 `plugins/threads/` provides `local.threads` in the shared plugin root

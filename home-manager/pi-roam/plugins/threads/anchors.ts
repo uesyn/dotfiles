@@ -2,9 +2,10 @@
 // side, at its number when that line's text is still the anchor's, else wherever the anchor's lines stand together on
 // that side; a thread found nowhere is outdated (its lines changed or left the range), listed apart rather than lost.
 
-import { appendedPath, lastName, pathBelow } from "@earendil-works/pi-roam/v1";
-import type { Comment, Side } from "./contract.ts";
-import type { DiffRow } from "./patch.ts";
+import { appendedPath, pathBelow } from "@earendil-works/pi-roam/v1";
+import { rowOf } from "pi-review-kit/annotations.ts";
+import type { Comment } from "./contract.ts";
+import type { DiffRow } from "pi-review-kit/patch.ts";
 
 /** A thread: its first comment (which holds the anchor) and its replies, oldest first. */
 export type Thread = { readonly start: Comment; readonly replies: readonly Comment[] };
@@ -62,38 +63,6 @@ export function threadedPaths(
 	return counts;
 }
 
-export type ThreadNode = { id: string; name: string; count: number; children?: ThreadNode[] };
-/** Only verified files contribute folders and counts. Folder IDs double as the default expansion. */
-export function threadTree(folder: string, counts: ReadonlyMap<string, number>, present: ReadonlySet<string>) {
-	const items: ThreadNode[] = [];
-	const folders = new Map<string, ThreadNode>();
-	for (const [id, count] of counts) {
-		if (!present.has(id)) continue;
-		const names = pathBelow(folder, id);
-		if (!names?.length) continue;
-		let children = items;
-		let path = folder;
-		for (const name of names.slice(0, -1)) {
-			path = appendedPath(path, name)!;
-			let dir = folders.get(path);
-			if (!dir) {
-				dir = { id: path, name, count: 0, children: [] };
-				folders.set(path, dir);
-				children.push(dir);
-			}
-			dir.count += count;
-			children = dir.children!;
-		}
-		children.push({ id, name: lastName(id), count });
-	}
-	const sort = (nodes: ThreadNode[]) =>
-		nodes.sort(
-			(a, b) => Number(!!b.children) - Number(!!a.children) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-		);
-	for (const dir of folders.values()) sort(dir.children!);
-	return { items: sort(items), folders: [...folders.keys()] };
-}
-
 /** Where `threads` (a file's) show among `rows` (see the file's head). */
 export function placeThreads(rows: readonly DiffRow[], threads: readonly Thread[]): Placed {
 	const at = new Map<number, Thread[]>();
@@ -111,35 +80,25 @@ export function placeThreads(rows: readonly DiffRow[], threads: readonly Thread[
 	return { at, outdated };
 }
 
-/** Match the full selection, never just its last line (often `}`).
- * If it moved, a unique contiguous match is required. */
-function rowOf(
-	rows: readonly DiffRow[],
-	anchor: { readonly side: Side; readonly endLine: number; readonly quote: readonly string[] },
-): number | undefined {
-	const { side, endLine, quote } = anchor;
-	const onSide: number[] = [];
-	let candidate: number | undefined;
-	let ambiguous = false;
-	for (const [i, row] of rows.entries()) {
-		if (row.kind !== "line" || row[side] === undefined) continue;
-		if (!quote.length) {
-			if (row[side] === endLine) return i;
-			continue;
-		}
-		onSide.push(i);
-		if (row.text !== quote.at(-1) || onSide.length < quote.length) continue;
-		const first = row[side] - quote.length + 1;
-		if (
-			!quote.every((line, j) => {
-				const other = rows[onSide[onSide.length - quote.length + j]];
-				return other.kind === "line" && other[side] === first + j && other.text === line;
-			})
-		)
-			continue;
-		if (row[side] === endLine) return i;
-		if (candidate !== undefined) ambiguous = true;
-		candidate = i;
+/** The threads of a repository, by file. */
+export function threadsByFile(
+	comments: readonly Comment[],
+	root: string,
+	machine: Comment["anchor"]["machine"],
+): ReadonlyMap<string, readonly Thread[]> {
+	const byFile = new Map<string, Thread[]>();
+	const here = comments.filter(
+		({ anchor }) =>
+			!anchor.region && anchor.machine === machine && (anchor.root === root || anchor.range.from === "source"),
+	);
+	for (const thread of threadsOf(here)) {
+		const a = thread.start.anchor;
+		const full = appendedPath(a.root, a.path);
+		const path = full && pathBelow(root, full)?.join("/");
+		if (!path) continue;
+		const list = byFile.get(path) ?? [];
+		list.push(thread);
+		byFile.set(path, list);
 	}
-	return ambiguous ? undefined : candidate;
+	return byFile;
 }

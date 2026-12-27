@@ -6,20 +6,13 @@
 // comment being written show under the row they belong to.
 
 import type { CodeToken } from "@earendil-works/elanor-react";
-import {
-	createPortal,
-	CodeLines,
-	type ShownLines,
-	useCodeColors,
-	useMessages,
-} from "@earendil-works/pi-roam/v1/web";
+import { createPortal, CodeLines, type ShownLines, useCodeColors } from "@earendil-works/pi-roam/v1/web";
 import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
 import { STEP, type Direction } from "./diff-context.ts";
 import { useLineDrag } from "./drag.ts";
-import { QUOTE_LINES_MAX, type Side } from "./contract.ts";
-import { messages } from "./messages.ts";
+import type { Side } from "@earendil-works/pi-roam/v1/vcs";
 import type { DiffRow, Gap, ParsedPatch } from "./patch.ts";
-import styles from "./vcs.module.css";
+import "./lines.css";
 import { type Marks, wordChanges } from "./word-diff.ts";
 
 /** How a diff is laid out. */
@@ -31,6 +24,7 @@ export type Selection = { readonly side: Side; readonly from: number; readonly t
 /** What `DiffLines` draws (see the file's head). */
 export type DiffLinesProps = {
 	readonly mark?: number;
+	readonly limit?: number;
 	readonly onExpand?: (gap: Gap, direction: Direction) => void;
 	readonly expandDisabled?: boolean;
 	readonly expandStatus?: string | undefined;
@@ -87,7 +81,7 @@ export const DiffLines = memo(function DiffLines(props: DiffLinesProps) {
 	);
 	return (
 		<div
-			className={styles.diff}
+			className="pi-review-lines-diff"
 			data-vcs-diff={layout}
 			data-selectable=""
 			data-dragging={preview?.side}
@@ -95,8 +89,13 @@ export const DiffLines = memo(function DiffLines(props: DiffLinesProps) {
 		>
 			{preview &&
 				createPortal(
-					<div ref={badge} className={styles.dragBadge} data-over={size > QUOTE_LINES_MAX || undefined}>
-						L{preview.from}–{preview.to} · {size} / {QUOTE_LINES_MAX}
+					<div
+						ref={badge}
+						className="pi-review-lines-dragBadge"
+						data-over={(props.limit && size > props.limit) || undefined}
+					>
+						L{preview.from}–{preview.to} · {size}
+						{props.limit && ` / ${props.limit}`}
 					</div>,
 					document.body,
 				)}
@@ -129,7 +128,7 @@ function UnifiedRow({
 	return (
 		<>
 			<div
-				className={styles.row}
+				className="pi-review-lines-row"
 				data-drag-row=""
 				data-files-line-mark={row.new === props.mark ? props.mark : undefined}
 				data-change={row.change}
@@ -137,12 +136,12 @@ function UnifiedRow({
 			>
 				<LineNumber number={row.old} onSelect={props.onSelect} side="old" />
 				<LineNumber number={row.new} onSelect={props.onSelect} side="new" />
-				<span aria-hidden="true" className={styles.sign}>
+				<span aria-hidden="true" className="pi-review-lines-sign">
 					{SIGNS[row.change]}
 				</span>
 				<Code marks={marks.get(index)} row={row} tokens={tokensOf(row, side)} />
 			</div>
-			{props.underRows.has(index) ? <div className={styles.under}>{props.under(index)}</div> : null}
+			{props.underRows.has(index) ? <div className="pi-review-lines-under">{props.under(index)}</div> : null}
 		</>
 	);
 }
@@ -166,16 +165,16 @@ function SplitLine({
 	}
 	const half = (index: number | undefined, side: Side) => {
 		const row = index === undefined ? undefined : rows[index];
-		if (row === undefined || row.kind !== "line") return <div className={styles.half} data-change="empty" />;
+		if (row === undefined || row.kind !== "line") return <div className="pi-review-lines-half" data-change="empty" />;
 		return (
 			<div
-				className={styles.half}
+				className="pi-review-lines-half"
 				data-files-line-mark={row.new === props.mark ? props.mark : undefined}
 				data-change={row.change}
 				data-selected={(selected(props.selection, row) && props.selection?.side === side) || undefined}
 			>
 				<LineNumber number={row[side]} onSelect={props.onSelect} side={side} />
-				<span aria-hidden="true" className={styles.sign}>
+				<span aria-hidden="true" className="pi-review-lines-sign">
 					{SIGNS[row.change]}
 				</span>
 				<Code marks={index === undefined ? undefined : marks.get(index)} row={row} tokens={tokensOf(row, side)} />
@@ -183,17 +182,16 @@ function SplitLine({
 		);
 	};
 	const under = [split.left, split.right].filter(
-		(index, at, all): index is number =>
-			index !== undefined && props.underRows.has(index) && all.indexOf(index) === at,
+		(index, at, all): index is number => index !== undefined && props.underRows.has(index) && all.indexOf(index) === at,
 	);
 	return (
 		<>
-			<div className={styles.pair} data-drag-row="">
+			<div className="pi-review-lines-pair" data-drag-row="">
 				{half(split.left, "old")}
 				{half(split.right, "new")}
 			</div>
 			{under.map((index) => (
-				<div className={styles.under} key={index}>
+				<div className="pi-review-lines-under" key={index}>
 					{props.under(index)}
 				</div>
 			))}
@@ -206,14 +204,13 @@ const SIGNS = { same: " ", add: "+", remove: "-" } as const;
 
 /** A hunk's head: where it starts on each side, and its section (a function's name, as the diff found it). */
 function HunkRow({ row, props }: { readonly row: Extract<DiffRow, { kind: "hunk" }>; readonly props: DiffLinesProps }) {
-	const { t } = useMessages(messages);
 	const { gap } = row;
 	const count = gap?.remaining;
 	function button(direction: Direction, label: string, icon: string) {
 		return (
 			<button
 				type="button"
-				className={styles.expandContext}
+				className="pi-review-lines-expandContext"
 				data-vcs-expand={direction}
 				aria-label={label}
 				title={label}
@@ -225,21 +222,26 @@ function HunkRow({ row, props }: { readonly row: Extract<DiffRow, { kind: "hunk"
 		);
 	}
 	return (
-		<div className={styles.hunk} data-vcs-hunk="">
+		<div className="pi-review-lines-hunk" data-vcs-hunk="">
 			{gap && (
-				<span className={styles.gap}>
+				<span className="pi-review-lines-gap">
 					{gap.position !== "start" &&
 						(count === undefined || count > STEP) &&
-						button("down", t("expandDown", STEP), "↓")}
+						button("down", `Show up to ${STEP} lines below`, "↓")}
 					{count !== undefined &&
 						(gap.position === "middle" || count <= STEP) &&
-						button("all", t("expandAll", count), `↕ ${count}`)}
-					{gap.position !== "end" && count !== undefined && count > STEP && button("up", t("expandUp", STEP), "↑")}
+						button("all", `Show all ${count} hidden lines`, `↕ ${count}`)}
+					{gap.position !== "end" &&
+						count !== undefined &&
+						count > STEP &&
+						button("up", `Show up to ${STEP} lines above`, "↑")}
 					{props.expandStatus && <span role="status">{props.expandStatus}</span>}
 				</span>
 			)}
-			{gap?.position !== "end" && <span className={styles.hunkHead}>{`@@ -${row.oldStart} +${row.newStart} @@`}</span>}
-			{row.section === "" ? null : <span className={styles.hunkSection}>{row.section}</span>}
+			{gap?.position !== "end" && (
+				<span className="pi-review-lines-hunkHead">{`@@ -${row.oldStart} +${row.newStart} @@`}</span>
+			)}
+			{row.section === "" ? null : <span className="pi-review-lines-hunkSection">{row.section}</span>}
 		</div>
 	);
 }
@@ -254,12 +256,11 @@ function LineNumber({
 	readonly side: Side;
 	readonly onSelect: DiffLinesProps["onSelect"];
 }) {
-	const { t } = useMessages(messages);
-	if (number === undefined) return <span aria-hidden="true" className={styles.number} />;
+	if (number === undefined) return <span aria-hidden="true" className="pi-review-lines-number" />;
 	return (
 		<button
-			aria-label={t("commentOn", number, number)}
-			className={styles.number}
+			aria-label={`Select ${side} line ${number}`}
+			className="pi-review-lines-number"
 			data-vcs-line={`${side}:${number}`}
 			onClick={(e) => {
 				if (!e.detail) onSelect({ side, from: number, to: number }, e.shiftKey);
@@ -283,17 +284,17 @@ function Code({
 }) {
 	const parts = useMemo(() => pieces(row.text, tokens, marks), [row.text, tokens, marks]);
 	return (
-		<span className={styles.code}>
+		<span className="pi-review-lines-code">
 			{parts.map((part) => {
 				const Tag = part.marked ? "mark" : "span";
 				const style = part.color === undefined ? undefined : { color: part.color };
 				return (
-					<Tag className={part.marked ? styles.word : undefined} key={part.at} style={style}>
+					<Tag className={part.marked ? "pi-review-lines-word" : undefined} key={part.at} style={style}>
 						{part.text}
 					</Tag>
 				);
 			})}
-			{row.noNewline ? <span className={styles.noNewline} title="No newline at end of file" /> : null}
+			{row.noNewline ? <span className="pi-review-lines-noNewline" title="No newline at end of file" /> : null}
 		</span>
 	);
 }

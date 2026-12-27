@@ -2,13 +2,16 @@
 	"name": "pi-threads",
 	"private": true,
 	"scripts": {
-		"prepare": "node prepare-pdf.mjs",
-		"test": "node --test tests/*.mjs",
+		"prepare": "node node_modules/pi-review-kit/prepare-pdf.mjs",
+		"test": "node --import @earendil-works/pi-roam/v1/testing/register --test tests/*.mjs",
 		"typecheck": "tsc --noEmit"
 	},
 	"type": "module",
 	"version": "0.1.0",
-	"dependencies": { "pdfjs-dist": "6.5.438" },
+	"dependencies": {
+		"pi-review-kit": "file:../review-kit",
+		"pdfjs-dist": "6.5.438"
+	},
 	"devDependencies": {
 		"typescript": "^5.9.3",
 		"@types/node": "^26",

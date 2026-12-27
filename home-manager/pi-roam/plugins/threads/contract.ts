@@ -22,6 +22,7 @@ import {
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { LocationInput, toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { ChangedFiles, FilePatch, RepoPath, StackRead, VcsRange } from "@earendil-works/pi-roam/v1/vcs";
+import { MEDIA_BYTES_MAX, REGION_SCALE } from "pi-review-kit/media.ts";
 import { persisted } from "./legacy.ts";
 import { vcsPlugin } from "./plugin.ts";
 
@@ -69,8 +70,7 @@ export const COMMENT_MAX = 8000;
 export const CommentBody = str({ min: 1, max: COMMENT_MAX });
 
 // Page-local coordinates in ten-thousandths. Keep pixels out of the live comments list.
-export const MEDIA_BYTES_MAX = 32 * 1024 * 1024;
-export const REGION_SCALE = 10000;
+export { MEDIA_BYTES_MAX, REGION_SCALE };
 const edge = int({ min: 0, max: REGION_SCALE });
 export const Region = obj({
 	page: int({ min: 1, max: 1000000 }),

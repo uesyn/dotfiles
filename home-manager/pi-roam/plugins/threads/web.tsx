@@ -1,16 +1,17 @@
 import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { Source, BindArea } from "./source.tsx";
-// The version control plugin's web facet: the Changes pane as a side entry of a session view (`SessionParts`), a
-// person's sent review comments in the transcript, and the plugin's texts.
+// Keep the original tab token for saved layouts and register a separate session inbox.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CallSplitIcon, CheckRow } from "@earendil-works/pi-roam/v1/web";
+import { CallSplitIcon, ChatBubbleIcon, CheckRow, Components, componentOf } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { FileIndex, ReviewAnnotations } from "pi-review-kit/contract.web.ts";
+import { Inbox, ThreadIndex, ThreadAnnotations } from "./integration.tsx";
 import { ThreadsPane } from "./changes-pane.tsx";
-import { changesRoute } from "./changes-route.ts";
+import { conversationRoute } from "pi-review-kit/conversation.ts";
 import { REVIEW_SWITCHES, ReviewComments, ReviewToolsKind } from "./contract.ts";
-import { ChangesPaneToken } from "./contract.web.ts";
+import { ChangesPaneToken, InboxToken } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { ReviewCommentsBody } from "./sent-row.tsx";
 
@@ -25,14 +26,22 @@ export default defineFacet((_host, self) => {
 		holds: "text",
 		component: Source,
 	});
+	self.contribute(Components, [componentOf(FileIndex, ThreadIndex), componentOf(ReviewAnnotations, ThreadAnnotations)]);
 	self.contribute(SessionParts, [
 		sidePart({
-			token: ChangesPaneToken,
+			token: InboxToken,
 			title: messages.message("title"),
+			icon: ChatBubbleIcon,
+			component: Inbox,
+			keepMounted: true,
+		}),
+		sidePart({
+			token: ChangesPaneToken,
+			title: messages.message("combined"),
 			icon: CallSplitIcon,
 			component: ThreadsPane,
 			commands: BindArea,
-			route: changesRoute,
+			route: conversationRoute,
 			// Drawing it again reads the repository and the patches anew and drops the range, the layout, Viewed and the
 			// scroll: kept mounted while another view shows.
 			keepMounted: true,

@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inputFor, history, selectedDrafts, clip, MAX_INPUT } from "../budget.ts";
-import { placeThreads, threadedPaths, threadTree } from "../anchors.ts";
-import { expand, matchesPatch, withContext } from "../diff-context.ts";
-import { parsePatch } from "../patch.ts";
+import { countedTree as threadTree } from "pi-review-kit/tree.ts";
+import { placeThreads, threadedPaths, threadsByFile } from "../anchors.ts";
+import { expand, matchesPatch, withContext } from "pi-review-kit/diff-context.ts";
+import { parsePatch } from "pi-review-kit/patch.ts";
 function row(comment, body = "hello", parent = "", state = "draft") {
 	return {
 		comment,
@@ -96,7 +97,7 @@ test("patch tracks both sides and their line numbers", () => {
 	assert.equal(parsed.rows.at(-1).new, 13);
 });
 
-import { range } from "../drag.ts";
+import { range } from "pi-review-kit/drag.ts";
 test("upward and downward drags include both ends", () => {
 	assert.deepEqual(range("new", 4, 9), range("new", 9, 4));
 	assert.deepEqual(range("new", 9, 4), { side: "new", from: 4, to: 9 });
@@ -240,4 +241,14 @@ test("thread tree skips missing files and respects hidden folders and project do
 		tree.items.map((node) => node.name),
 		[".github", "README.md"],
 	);
+});
+
+test("diff thread paths follow the machine's rules, not the browser's", () => {
+	const start = row("a");
+	start.anchor.range = { from: "source", to: "source" };
+	start.anchor.path = "src\\example.ts";
+	assert.deepEqual([...threadsByFile([start], "/work", "local").keys()], ["src\\example.ts"]);
+	start.anchor.root = "C:\\work\\src";
+	start.anchor.path = "example.ts";
+	assert.deepEqual([...threadsByFile([start], "C:\\work", "local").keys()], ["src/example.ts"]);
 });

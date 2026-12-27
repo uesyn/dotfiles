@@ -1,26 +1,11 @@
 import { getDocument } from "./generated/pdf.mjs";
-import { clip } from "./budget.ts";
-import { MEDIA_BYTES_MAX, REGION_SCALE, type Region } from "./contract.ts";
+import { MEDIA_BYTES_MAX, REGION_SCALE, type Box } from "./media.ts";
 import type { PDFPageProxy } from "pdfjs-dist";
 
 const MAX_IMAGE_EDGE = 3200;
 const MAX_PDF_EDGE = 2800;
 const MAX_PDF_IMAGE_PIXELS = 32_000_000;
 const SNAPSHOT_EDGES = [1600, 1200, 800, 512];
-
-export const mediaExtensions = ["png", "jpg", "jpeg", "webp", "pdf"];
-export type Box = Pick<Region, "left" | "top" | "right" | "bottom">;
-type Point = { x: number; y: number };
-
-export function rectangle(a: Point, b: Point): Box {
-	const edge = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * REGION_SCALE);
-	return {
-		left: edge(Math.min(a.x, b.x)),
-		top: edge(Math.min(a.y, b.y)),
-		right: edge(Math.max(a.x, b.x)),
-		bottom: edge(Math.max(a.y, b.y)),
-	};
-}
 
 export async function download(url: string, signal?: AbortSignal) {
 	const response = await fetch(url, { signal });
@@ -39,7 +24,7 @@ export async function download(url: string, signal?: AbortSignal) {
 		chunks.push(value);
 	}
 	const blob = new Blob(chunks);
-	if (!crypto.subtle) throw new Error("Open Pi over HTTPS or localhost to review images and PDFs.");
+	if (!crypto.subtle) throw new Error("Open Pi over HTTPS or localhost to view images and PDFs.");
 	const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
 	const hash = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("");
 	return { blob, hash };
@@ -120,7 +105,7 @@ export async function textIn(page: PDFPageProxy, box: Box) {
 			if (text.length >= 480) break;
 		}
 	}
-	return clip(text.trim(), 480);
+	return text.trim();
 }
 
 export function snapshot(canvas: HTMLCanvasElement, box: Box, max: number) {
