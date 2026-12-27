@@ -397,3 +397,14 @@ function sideShown(
 	}
 	return from === undefined ? { from: 0, to: 0 } : { from, to };
 }
+
+// Independent of the visual row, so switching layouts does not unmount a form.
+export function Slot({ node }: { node: HTMLElement }) {
+	const attach = useCallback(
+		(slot: HTMLDivElement | null) => {
+			if (slot && node.parentElement !== slot) slot.replaceChildren(node);
+		},
+		[node],
+	);
+	return <div ref={attach} />;
+}

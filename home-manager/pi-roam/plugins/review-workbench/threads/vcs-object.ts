@@ -2,7 +2,7 @@
 // naming a location reads what the caller reaches on its machine at the session (`placeReachNow`: Use or Read for a
 // person, Work for an agent), reaches the machine anew, places the folder and asks the backends, highest priority
 // first, for the repository holding it. A person with Read alone reads only a repository inside the session's folders
-// (the folder and the repository's root both in them), so a review never shows a diff from elsewhere on the machine. The
+// (the folder and the repository's root both in them), so a thread cannot read lines from elsewhere on the machine. The
 // comments are the session's (`CommentsStore`); only a comment's author changes or removes it, anyone present resolves.
 
 import { createHash } from "node:crypto";
@@ -53,8 +53,8 @@ import { selectedDrafts, history, clip } from "./budget.ts";
 import { type Deliveries, sendDrafts } from "./send.ts";
 import { CommentsStore } from "./store.ts";
 
-/** A repository as a call found it: the machine's host, the backend reading it, its root. */
-type Found = { readonly host: MachineHost; readonly backend: VcsBackend; readonly root: FolderPath };
+/** A repository as a call found it: the machine's host and repository root. */
+type Found = { readonly host: MachineHost; readonly root: FolderPath };
 
 /** Serves `Vcs` on `host`: for a person or an agent present in the session. */
 export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliveries): void {
@@ -67,15 +67,6 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 			const keep = self.registry(MachineConnections);
 			const backends = self.registry(VcsBackends);
 			const runtime = self.registry(ServerRuntime);
-			/** The repository holding `at`'s folder, the machine rule checked first; none outside any. */
-			const find = async (at: LocationInput, ctx: Ctx): Promise<Found | undefined> =>
-				foundAt({ things, keep: keep.value, backends: backends.value }, session, at, caller, ctx);
-			/** As `find`, refused outside any repository. */
-			const must = async (at: LocationInput, ctx: Ctx): Promise<Found> => {
-				const found = await find(at, ctx);
-				if (found === undefined) throw noRepository(at.folder);
-				return found;
-			};
 			/** Comment `comment`, refused unless the caller wrote it. */
 			const own = async (comment: CommentId, ctx: Ctx): Promise<Comment> => {
 				const row = await store.get({ session, comment }, ctx);
@@ -94,19 +85,6 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 							anchor: { ...r.anchor, quote: thread && !r.parent ? [clip(r.anchor.quote.join("\n"), 480)] : [] },
 						})),
 					};
-				},
-				stack: async ({ at }, ctx) => {
-					const found = await find(at, ctx);
-					if (found === undefined) return NONE;
-					return { kind: "repository", stack: await found.backend.stack(found.host.env, found.root, ctx) };
-				},
-				files: async ({ at, range, folder }, ctx) => {
-					const { host: on, backend, root } = await must(at, ctx);
-					return backend.files(on.env, root, range, folder, ctx);
-				},
-				patch: async ({ at, range, path, previous, full }, ctx) => {
-					const { host: on, backend, root } = await must(at, ctx);
-					return backend.patch(on.env, root, range, { path, previous }, full ?? false, ctx);
 				},
 				region: async ({ thread }, ctx) => {
 					await deliveries.wait(session, thread, ctx);
@@ -163,7 +141,7 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 					);
 				},
 				comment: async ({ at, anchor, body }, ctx) => {
-					const found = await must(at, ctx);
+					const found = await foundAt({ things, keep: keep.value, backends: backends.value }, session, at, caller, ctx);
 					return store.add(
 						{
 							session,
@@ -260,9 +238,6 @@ async function verifyMedia(on: MachineHost, path: string, expected: string, ctx:
 	}
 }
 
-/** No repository: one value. */
-const NONE = { kind: "none" } as const;
-
 /** What a call finds a repository through: the World, the keeper, the backends and the place kinds' folders sources. */
 type Finding = {
 	readonly things: Reference<typeof Things>;
@@ -281,7 +256,7 @@ async function foundAt(
 	at: LocationInput,
 	caller: Caller,
 	ctx: Ctx,
-): Promise<Found | undefined> {
+): Promise<Found> {
 	const machine: MachineId = at.machine;
 	const reach = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
 	if (reach.kind === "none") throw forbidden(reach.denial.text, { message: reach.denial.message });
@@ -297,9 +272,9 @@ async function foundAt(
 		const root = await backend.root(on.env, placed.value, ctx);
 		if (root === undefined) continue;
 		if (reach.kind === "read" && !inFolders(reach.folders, root)) throw outsideFolders(root);
-		return { host: on, backend, root };
+		return { host: on, root };
 	}
-	return undefined;
+	throw noRepository(at.folder);
 }
 
 /** Machine `machine`'s host as the server reaches it in `session` now; refused when it can't. */

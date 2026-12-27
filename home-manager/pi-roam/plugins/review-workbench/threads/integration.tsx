@@ -8,7 +8,7 @@ import { type FileIndexProps, Viewer, useOpenFile } from "../review-sdk/contract
 import type { Binding, Decoration, Edit, Mark } from "../review-sdk/annotations.ts";
 import { bounds } from "../review-sdk/media.ts";
 import { threadedPaths, threadsByFile, threadsOf } from "./anchors.ts";
-import { Batch, SeparateInbox } from "./batch.tsx";
+import { Batch } from "./batch.tsx";
 import { EditorScope, ThreadCard, CommentForm, type Review } from "./comments.tsx";
 import { type Comment, Vcs, QUOTE_LINES_MAX } from "./contract.ts";
 import { SelectionForm, type RegionFocus } from "./media.tsx";
@@ -190,11 +190,7 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 		publish({
 			marks,
 			focus: destination,
-			toolbar: (
-				<SeparateInbox value={true}>
-					<Batch comments={comments} review={review} />
-				</SeparateInbox>
-			),
+			toolbar: <Batch separateInbox comments={comments} review={review} />,
 			tool: {
 				label: "Comment",
 				lineLimit: QUOTE_LINES_MAX,

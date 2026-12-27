@@ -51,4 +51,4 @@ export default defineFacet((_host, self) => collect(self, ViewerExtensions, [{
 
 ## 検証
 
-`tests/annotations.mjs` は本番の配置、合成、Lease を検証する。`tests/workflow.mjs` の `providers` は配布対象外の `tests/probe.tsx` を独立した web プラグインとして一時配置し、Threads と同じ文書で動かす。旧 Review (combined) は引き続き独自のホストとして動作し、同じ描画部品を使う。保存形式や既存リンクの移行は不要。
+`tests/annotations.mjs` は本番の配置、合成、Lease を検証する。`tests/workflow.mjs` の `providers` は配布対象外の `tests/probe.tsx` を独立した web プラグインとして一時配置し、Threads と同じ文書で動かす。

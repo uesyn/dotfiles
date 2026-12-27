@@ -1,6 +1,5 @@
 import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { Source, BindArea } from "./source.tsx";
-// Keep the original tab token for saved layouts and register a separate session inbox.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CallSplitIcon, ChatBubbleIcon, CheckRow, Components, componentOf } from "@earendil-works/pi-roam/v1/web";
@@ -8,10 +7,8 @@ import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { FileIndex, ReviewAnnotations } from "../review-sdk/contract.web.ts";
 import { Inbox, ThreadIndex, ThreadAnnotations } from "./integration.tsx";
-import { ThreadsPane } from "./changes-pane.tsx";
-import { conversationRoute } from "../review-sdk/conversation.ts";
 import { REVIEW_SWITCHES, ReviewComments, ReviewToolsKind } from "./contract.ts";
-import { ChangesPaneToken, InboxToken } from "./contract.web.ts";
+import { InboxToken } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { ReviewCommentsBody } from "./sent-row.tsx";
 
@@ -33,17 +30,7 @@ export default defineFacet((_host, self) => {
 			title: messages.message("title"),
 			icon: ChatBubbleIcon,
 			component: Inbox,
-			keepMounted: true,
-		}),
-		sidePart({
-			token: ChangesPaneToken,
-			title: messages.message("combined"),
-			icon: CallSplitIcon,
-			component: ThreadsPane,
 			commands: BindArea,
-			route: conversationRoute,
-			// Drawing it again reads the repository and the patches anew and drops the range, the layout, Viewed and the
-			// scroll: kept mounted while another view shows.
 			keepMounted: true,
 		}),
 	]);

@@ -1,4 +1,4 @@
-// One file's unified diff read into rows (`parsePatch`): its notes (a rename, a mode change, a binary file), its hunks'
+// One file's unified diff read into rows (`parsePatch`): its hunks'
 // heads, and its lines, each with its number on the old side, the new side or both. Every backend writes this form
 // (git's `diff --git` head, `---`/`+++`, `@@` hunks, `\ No newline at end of file`), so the page reads it once for all.
 // Each side's code is gathered too (`old`, `new`): the page colors a side as one text, so a comment or a string that
@@ -38,18 +38,8 @@ export type DiffRow =
 			readonly noNewline: boolean;
 	  };
 
-/** A file's note from its patch's head. */
-export type PatchNote =
-	| { readonly kind: "binary" }
-	| { readonly kind: "renamed"; readonly from: string }
-	| { readonly kind: "copied"; readonly from: string }
-	| { readonly kind: "mode"; readonly from: string; readonly to: string }
-	| { readonly kind: "new"; readonly mode: string }
-	| { readonly kind: "deleted"; readonly mode: string };
-
-/** One file's patch, read: its notes, its rows, and each side's code (the lines of its rows on that side, in order). */
+/** One file's patch, read: its rows, and each side's code (the lines of its rows on that side, in order). */
 export type ParsedPatch = {
-	readonly notes: readonly PatchNote[];
 	readonly rows: readonly DiffRow[];
 	readonly old: readonly string[];
 	readonly new: readonly string[];
@@ -60,7 +50,6 @@ const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$/;
 
 /** Reads `text`, one file's unified diff (the first file's, if it holds several). */
 export function parsePatch(text: string): ParsedPatch {
-	const notes: PatchNote[] = [];
 	const rows: DiffRow[] = [];
 	const old: string[] = [];
 	const added: string[] = [];
@@ -68,17 +57,7 @@ export function parsePatch(text: string): ParsedPatch {
 	// A diff ends with a newline: the empty text after it is no line.
 	if (lines.at(-1) === "") lines.pop();
 	let at = 0;
-	// The head: up to the first hunk, or the next file's head.
-	for (; at < lines.length; at++) {
-		const line = lines[at]!;
-		if (line.startsWith("@@")) break;
-		if (line.startsWith("diff --git ") && rows.length > 0) break;
-		const note = noteOf(line);
-		const last = notes.at(-1);
-		// `old mode` and `new mode` are one change: one note.
-		if (note?.kind === "mode" && last?.kind === "mode") notes[notes.length - 1] = { ...last, to: note.to };
-		else if (note !== undefined) notes.push(note);
-	}
+	while (at < lines.length && !lines[at]!.startsWith("@@")) at++;
 	let oldNumber = 0;
 	let newNumber = 0;
 	for (; at < lines.length; at++) {
@@ -107,7 +86,7 @@ export function parsePatch(text: string): ParsedPatch {
 			rows.push(lineRow("same", oldNumber++, newNumber++, code, old.push(code) - 1, added.push(code) - 1));
 		}
 	}
-	return { notes, rows, old, new: added };
+	return { rows, old, new: added };
 }
 
 /** A line's row. */
@@ -122,25 +101,12 @@ function lineRow(
 	return { kind: "line", change, old: oldNumber, new: newNumber, text, oldIndex, newIndex, noNewline: false };
 }
 
-/** The note a head's line makes, if any. */
-function noteOf(line: string): PatchNote | undefined {
-	if (line.startsWith("Binary files ") || line === "GIT binary patch") return { kind: "binary" };
-	if (line.startsWith("rename from ")) return { kind: "renamed", from: line.slice("rename from ".length) };
-	if (line.startsWith("copy from ")) return { kind: "copied", from: line.slice("copy from ".length) };
-	if (line.startsWith("new file mode ")) return { kind: "new", mode: line.slice("new file mode ".length) };
-	if (line.startsWith("deleted file mode ")) return { kind: "deleted", mode: line.slice("deleted file mode ".length) };
-	if (line.startsWith("old mode ")) return { kind: "mode", from: line.slice("old mode ".length), to: "" };
-	if (line.startsWith("new mode ")) return { kind: "mode", from: "", to: line.slice("new mode ".length) };
-	return undefined;
-}
-
 /** One numbered new-side row per line, including a final empty line. */
 export function sourceLines(text: string): ParsedPatch {
 	const lines = text.split(/\r?\n/);
 	return {
 		new: lines,
 		old: [],
-		notes: [],
 		rows: lines.map((text, i) => ({
 			kind: "line",
 			change: "same",

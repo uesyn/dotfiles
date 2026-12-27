@@ -1,4 +1,4 @@
-// Threads owns the review contract. Repository queries use the standard VCS wire schemas.
+// Threads owns the review contract. Comment anchors use the standard VCS wire schemas.
 
 import {
 	agentKind,
@@ -21,32 +21,13 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { LocationInput, toolSwitches } from "@earendil-works/pi-roam/v1/harness";
-import { ChangedFiles, FilePatch, RepoPath, StackRead, VcsRange } from "@earendil-works/pi-roam/v1/vcs";
+import { RepoPath, VcsRange } from "@earendil-works/pi-roam/v1/vcs";
 import { MEDIA_BYTES_MAX, REGION_SCALE } from "../review-sdk/media.ts";
 import { persisted } from "./legacy.ts";
 import { vcsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations.
 export { messages } from "./messages.ts";
-
-// Keep existing imports for consumers of this plugin's public contract.
-export {
-	ChangedFile,
-	ChangedFiles,
-	FILES_MAX,
-	FilePatch,
-	FileStatus,
-	NEW_FOLDER_FILES,
-	NewFolder,
-	PATCH_MAX,
-	RepoPath,
-	Revision,
-	RevisionId,
-	STACK_MAX,
-	Stack,
-	StackRead,
-	VcsRange,
-} from "@earendil-works/pi-roam/v1/vcs";
 
 /** A comment's id, the plugin's own. */
 export const CommentId = str<CommentId>({ min: 1, max: 64, pattern: "^[0-9a-f-]+$" });
@@ -156,13 +137,10 @@ export type NewAnchor = Static<typeof NewAnchor>;
 
 /**
  * A session's review, for a person or an agent present in the session: `comments`, sent comments plus the reader’s own drafts,
- * oldest first (whole: a review holds tens); a repository's stack, a range's files and a file's patch, read anew on the
- * machine at each call where the caller may use it (the machine rule: Use for a person, Work for an agent); writes of
- * comments. `at` is where the review looks (a conversation's location as typed: the server places it, finds the
- * repository holding it and answers its root).
+ * oldest first. Repository anchors are resolved on the caller’s machine with a fresh access check.
  */
 export const Vcs = vcsPlugin.remote("review", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
@@ -179,20 +157,8 @@ export const Vcs = vcsPlugin.remote("review", {
 			}),
 			obj({ page: arr(Comment, { max: 8 }), more: bool() }),
 		),
-		/** The repository holding `at`'s folder, as its backend reads it now; `none` outside any. */
-		stack: method(obj({ at: LocationInput }), StackRead),
-		/** The files `range` of `at`'s repository changed (`folder`: those under that folder alone). */
-		files: method(obj({ at: LocationInput, range: VcsRange, folder: opt(RepoPath) }), ChangedFiles),
 		/**
-		 * File `path`'s patch for `range` (`previous`: its path before a rename or copy, as `files` answered it; `full`:
-		 * every line of the file as context).
-		 */
-		patch: method(
-			obj({ at: LocationInput, range: VcsRange, path: RepoPath, previous: opt(RepoPath), full: opt(bool()) }),
-			FilePatch,
-		),
-		/**
-		 * A new thread on `anchor` in `at`'s repository: a person's starts as a draft, an agent's open. Answers its id.
+		 * Start a thread on a source file or media selection without requiring a repository.
 		 */
 		source: method(
 			obj({

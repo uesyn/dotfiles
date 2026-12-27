@@ -98,5 +98,5 @@ export function withContext(base: ParsedPatch, full?: ParsedPatch, expanded?: Ex
 		cursor += size ?? 0;
 		show(cursor - up, up);
 	}
-	return full ? { notes: base.notes, rows, old, new: added } : { ...base, rows };
+	return full ? { rows, old, new: added } : { ...base, rows };
 }

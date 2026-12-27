@@ -12,7 +12,6 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Deliveries, reviewKey } from "../send.ts";
 import { CommentsStore, serveStore } from "../store.ts";
-import * as standard from "@earendil-works/pi-roam/v1/vcs";
 import * as local from "../contract.ts";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -64,48 +63,26 @@ test("Threads renames the review API without changing stored identities", () => 
 	assert.deepEqual(tables.sort(), ["local.code-threads.comments", "local.code-threads.crops"]);
 });
 
-test("Threads reads the standard Git backend through its own RPC", { timeout: 45000 }, async (t) => {
+test("Threads resolves old-side anchors against the standard Git backend", { timeout: 45000 }, async (t) => {
 	const { run, at, server, session } = await fixture(t);
 	const { comment } = await run(async (review, ctx) => {
-		assert.equal((await review.stack({ at }, ctx)).kind, "none");
 		const cwd = join(at.folder, "repo");
 		await mkdir(cwd);
 		const git = fixtureGit(cwd);
 		git("init", "-q", "-b", "main");
 		const path = "demo.ts";
-		await writeFile(join(cwd, path), "const a=1;\n");
+		await writeFile(join(cwd, path), "const a=2;\n");
 		git("add", path);
 		git("commit", "-qm", "base");
-		git("checkout", "-qb", "topic");
-		await writeFile(join(cwd, path), "const a=2;\n");
-		git("commit", "-qam", "second");
 		const revision = git("rev-parse", "HEAD");
 		await writeFile(join(cwd, path), "const a=3;\n");
 		const location = { ...at, folder: cwd };
-		const result = await review.stack({ at: location }, ctx);
-		assert.equal(result.kind, "repository");
-		assert.equal(result.stack.backend, "git");
-		const working = result.stack.revisions.find((r) => r.kind === "working").revision;
-		for (const [id, n] of [
-			[revision, 2],
-			[working, 3],
-		]) {
-			const query = { at: location, range: { from: id, to: id } };
-			const changes = await review.files(query, ctx);
-			assert.deepEqual(
-				changes.files.map((f) => f.path),
-				[path],
-			);
-			const patch = await review.patch({ ...query, path }, ctx);
-			assert.ok(patch.text.includes(`-const a=${n - 1};`));
-			assert.ok(patch.text.includes(`+const a=${n};`));
-		}
 		return review.comment(
 			{
 				at: location,
 				anchor: {
 					path,
-					range: { from: working, to: working },
+					range: { from: revision, to: revision },
 					side: "old",
 					line: 1,
 					endLine: 1,
@@ -126,22 +103,6 @@ test("Threads reads the standard Git backend through its own RPC", { timeout: 45
 	assert.deepEqual(server.errors, []);
 });
 
-test("repository responses use upstream schemas, not independent copies", () => {
-	for (const name of [
-		"StackRead",
-		"Stack",
-		"Revision",
-		"ChangedFile",
-		"ChangedFiles",
-		"VcsRange",
-		"FilePatch",
-		"RepoPath",
-	]) {
-		assert.ok(standard[name], name);
-		assert.equal(local[name], standard[name], name);
-	}
-});
-
 test(
 	"extensionless files can be read and their source drafts survive restart without pi.git",
 	{ timeout: 45000 },
@@ -155,7 +116,10 @@ test(
 			const content = await files.read({ path: join(at.folder, path) }, ctx);
 			assert.equal(content.kind, "text");
 			assert.equal(content.text, quote[0]);
-			await assert.rejects(review.stack({ at }, ctx), /no backend|no version control/i);
+			await assert.rejects(
+				review.comment({ at, anchor: { path, side: "new", line: 1, endLine: 1 }, body: "Check this line" }, ctx),
+				/no backend|no version control/i,
+			);
 			return review.source(
 				{
 					machine: at.machine,

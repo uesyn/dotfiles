@@ -30,7 +30,6 @@ function Explorer({ session, conversation, route }: SidePartProps<ConversationKe
 			<ConversationPicker session={session} value={selected} onPick={route.go} />
 			<SourceBrowser
 				key={scope}
-				active
 				session={session}
 				machine={machine}
 				folder={folder}

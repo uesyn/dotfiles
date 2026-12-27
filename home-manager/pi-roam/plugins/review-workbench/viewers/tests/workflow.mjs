@@ -242,6 +242,7 @@ for (const mode of [
 		await visible('[data-resource="file"]');
 		if (mode !== "without-threads") {
 			const line = '[data-resource="file"] [data-vcs-line="new:1"]';
+			await visible('[data-resource="file"] [data-threads-batch]');
 			await visible(line);
 			if (mode === "providers") {
 				await visible("[data-probe-note]");

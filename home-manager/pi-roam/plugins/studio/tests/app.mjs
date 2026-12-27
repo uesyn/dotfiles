@@ -293,7 +293,7 @@ for (const withWorktrees of [false, true]) {
         }
         // An unassigned beside shortcut creates the missing right split
         // directly, without opening the panel default or disturbing Terminal.
-        const shortcut = threads ? "local.threads.changes" : "pi.vcs.changes";
+        const shortcut = threads ? "local.threads.inbox" : "pi.vcs.changes";
         const tool = `[data-studio-tool="${shortcut}"]`;
         await b.click(tool);
         await wait(tool + "[data-focused]");

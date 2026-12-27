@@ -1,10 +1,9 @@
-// Shared by Explorer and the legacy combined review tab. Counts come from an optional page component.
+// Explorer’s working tree. Counts come from an optional page component.
 import { Button, FileTree, IconButton, Text } from "@earendil-works/elanor-react";
 import { bool, lastName, parentPath, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { Files, FolderListing, type FolderEntry } from "@earendil-works/pi-roam/v1/files";
 import {
-	ArrowBackIcon,
 	ChatBubbleIcon,
 	ErrorLine,
 	FolderOpenIcon,
@@ -35,12 +34,7 @@ const ShowHidden = plugin("local.explorer").pageSlot("show-hidden", {
 	stored: { version: 1, schema: bool() },
 });
 type Scope = { session: SessionId; machine: MachineId; current: string | undefined; onPick: (path: string) => void };
-export function SourceBrowser({
-	folder,
-	active,
-	onCancel,
-	...scope
-}: Scope & { folder: string | undefined; active: boolean; onCancel?: () => void }) {
+export function SourceBrowser({ folder, ...scope }: Scope & { folder: string | undefined }) {
 	const Picker = useComponent(FilePicker);
 	const Index = useComponent(FileIndex);
 	const [start, setStart] = useState<string>();
@@ -50,15 +44,9 @@ export function SourceBrowser({
 	const filteredScroll = useRef(0);
 	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
 	const [filtered, setFiltered] = useState(false);
-	if (!active) return null;
 	const { current } = scope;
 	const controls = (
 		<>
-			{current && onCancel && (
-				<IconButton hierarchy="tertiary" aria-label="Cancel" title="Cancel" onClick={onCancel}>
-					<ArrowBackIcon />
-				</IconButton>
-			)}
 			{folder && !start && (
 				<span className="pi-review-tree-browseRoot" title={folder}>
 					{lastName(folder) || folder}
@@ -96,7 +84,7 @@ export function SourceBrowser({
 						if (start) setStart(parentPath(path) ?? start);
 						scope.onPick(path);
 					}}
-					onClose={() => (current && onCancel ? onCancel() : setStart(undefined))}
+					onClose={() => setStart(undefined)}
 				/>
 			</div>
 		) : (

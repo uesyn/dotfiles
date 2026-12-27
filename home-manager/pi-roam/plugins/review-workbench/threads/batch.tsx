@@ -1,5 +1,5 @@
 import { Button, Checkbox, SegmentedControl, Text, TextArea } from "@earendil-works/elanor-react";
-import { createContext, use, useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { appendedPath } from "@earendil-works/pi-roam/v1";
 import {
 	ChatBubbleIcon,
@@ -15,29 +15,36 @@ import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { InboxToken } from "./contract.web.ts";
 import type { Comment, CommentId } from "./contract.ts";
 import { EditorScope, ThreadCard, useEditors, useLinesText, type Review } from "./comments.tsx";
-import { useNear } from "./file-section.tsx";
 import { LoadSlots, useLoad } from "../review-sdk/load.ts";
 import { threadsOf } from "./anchors.ts";
 import { MAX_BATCH, MAX_INPUT, inputFor } from "./budget.ts";
 import { messages } from "./messages.ts";
 import styles from "./vcs.module.css";
 
-export const SeparateInbox = createContext(false);
-export const RegionNavigation = createContext<
-	| {
-			machine: Comment["anchor"]["machine"];
-			blocked: boolean;
-			jump: (row: Comment) => void;
-	  }
-	| undefined
->(undefined);
-
 const previewSlots = new LoadSlots(3);
 function Preview({ row, review }: { row: Comment; review: Review }) {
-	const near = useNear(false);
+	const ref = useRef<HTMLSpanElement>(null);
+	const [seen, setSeen] = useState(false);
+	// Only load crops that stay near the viewport. Release them when they leave.
+	useEffect(() => {
+		let dwell: ReturnType<typeof setTimeout> | undefined;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				clearTimeout(dwell);
+				if (entries.at(-1)?.isIntersecting) dwell = setTimeout(() => setSeen(true), 150);
+				else setSeen(false);
+			},
+			{ rootMargin: "100% 0px" },
+		);
+		observer.observe(ref.current!);
+		return () => {
+			observer.disconnect();
+			clearTimeout(dwell);
+		};
+	}, []);
 	return (
-		<span ref={near.ref} className={styles.preview}>
-			{near.seen ? <PreviewImage row={row} review={review} /> : "…"}
+		<span ref={ref} className={styles.preview}>
+			{seen ? <PreviewImage row={row} review={review} /> : "…"}
 		</span>
 	);
 }
@@ -63,18 +70,17 @@ export function Batch({
 	comments,
 	review,
 	embedded,
+	separateInbox,
 }: {
 	comments: readonly Comment[];
 	review: Review;
+	separateInbox?: boolean;
 	embedded?: (row: Comment) => void;
 }) {
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
-	const navigation = use(RegionNavigation);
-	const separate = use(SeparateInbox);
 	const sheet = useSheet();
 	const { register, blocked: editing } = useEditors();
-	const preventJump = editing || navigation?.blocked;
 	const afterClose = useRef<(() => void) | undefined>(undefined);
 	const drafts = comments.filter((r) => r.state === "draft");
 	const [chosen, setChosen] = useState<CommentId[]>(() =>
@@ -101,7 +107,7 @@ export function Batch({
 			hierarchy={drafts.length ? "secondary" : "tertiary"}
 			iconStart={<ChatBubbleIcon />}
 			onClick={() => {
-				if (separate && side) return side.open(InboxToken);
+				if (separateInbox && side) return side.open(InboxToken);
 				select(drafts.slice(0, MAX_BATCH).map((d) => d.comment));
 				setTab(drafts.length ? "drafts" : "threads");
 				sheet.open("review", {
@@ -164,11 +170,10 @@ export function Batch({
 			</SegmentedControl.Root>
 			{tab !== "drafts" ? (
 				<EditorScope value={register}>
-					{preventJump && <Text className={styles.note}>{t("finishEditor")}</Text>}
+					{editing && <Text className={styles.note}>{t("finishEditor")}</Text>}
 					{!threads.length && <Text className={styles.note}>{t("emptyThreads")}</Text>}
 					{threads.map((thread) => {
 						const { machine, root, path, region } = thread.start.anchor;
-						const locate = region && navigation?.machine === machine ? navigation.jump : undefined;
 						const full = appendedPath(root, path)!;
 						return (
 							<section key={thread.start.comment} className={styles.reviewGroup}>
@@ -177,13 +182,10 @@ export function Batch({
 									hierarchy="tertiary"
 									iconEnd={<OpenInNewIcon />}
 									title={full}
-									data-threads-locate={locate ? "" : undefined}
-									disabled={preventJump || (!side && !locate)}
+									disabled={editing || !side}
 									onClick={() => {
 										if (embedded) return embedded(thread.start);
-										afterClose.current = locate
-											? () => locate(thread.start)
-											: () => side?.open(FilePane, { machine, path: full });
+										afterClose.current = () => side?.open(FilePane, { machine, path: full });
 										sheet.close();
 									}}
 								>

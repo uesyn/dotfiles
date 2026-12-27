@@ -20,7 +20,8 @@ import {
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { type ConversationId, chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, type CodeModeTool, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
-import { type Comment, CommentBody, CommentId, Region, RepoPath, REVIEW_TOOL_ID, Side, Vcs } from "./contract.ts";
+import { RepoPath } from "@earendil-works/pi-roam/v1/vcs";
+import { type Comment, CommentBody, CommentId, Region, REVIEW_TOOL_ID, Side, Vcs } from "./contract.ts";
 
 /** Where a conversation works now (`OpenHarness.location`); none when it works nowhere. */
 export type LocationOf = (conversation: ConversationId, context: Context) => Promise<Location | undefined>;

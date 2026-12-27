@@ -24,6 +24,19 @@ and `pi-threads/contract.server.ts` imports become `pi-roam-review-workbench/thr
 `pi-roam-review-workbench/threads/contract.web` and `pi-roam-review-workbench/threads/contract.server`.
 The former SDK is now part of this package, not a separate dependency.
 
+### Migrating to the Threads review RPC v2
+
+`local.threads.review` no longer provides `stack`, `files` or `patch`. Use the
+standard `Vcs` remote for these calls. Import VCS schemas, types and constants
+directly from Pi Roam instead of relying on the Threads contract to re-export them:
+
+```ts
+import { Vcs, RepoPath, VcsRange, type ChangedFile } from "@earendil-works/pi-roam/v1/vcs";
+import { Vcs as Threads } from "pi-roam-review-workbench/threads/contract";
+```
+
+Use `Threads` for comments and drafts. Existing stored threads need no migration.
+
 ## Interfaces
 
 The review stack works with Pi Roam session hosts, without patching the host or
@@ -48,11 +61,9 @@ The built-in viewers compose all matching [annotation providers](viewers/ANNOTAT
 The user chooses a tool when multiple providers can edit. Threads contributes
 its provider and file index through Components so it also works without Viewers.
 
-The line renderer, drag selection, tree and media surface are shared with the
-combined view. Viewers selects the surface for a file and manages patch
-expansion. Threads adds region markers, inline forms and saved crops. To keep both
-plugins usable independently, Viewers and Threads each bundle the same
-PDF.js build. Explorer and Review changes do not bundle it.
+Viewers selects the surface for a file, manages patch expansion and bundles PDF.js.
+Threads adds region markers, inline forms and saved crops. Its standard Files
+integration shares the line renderer and drag selection with Viewers.
 Only session-local, permission-checked Files
 and VCS calls fetch data; route segments never carry comments or patch data.
 

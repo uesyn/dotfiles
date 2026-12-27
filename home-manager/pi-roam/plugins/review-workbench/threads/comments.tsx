@@ -30,9 +30,6 @@ import styles from "./vcs.module.css";
 /** The review's methods as a page calls them. */
 export type Review = PlainAccess<typeof Vcs>;
 
-/** Disable actions, not the editor: making its ancestors inert would blur it on every background refresh. */
-export const StaleReview = createContext(false);
-
 /**
  * Where a thread shows apart from its lines: `outdated`, its file is in the diff but its lines are not any more;
  * `elsewhere`, its file is not in the range shown.
@@ -56,7 +53,6 @@ export const ThreadCard = memo(function ThreadCard({
 	const { t } = useMessages(messages);
 	const linesText = useLinesText();
 	const action = useAction(review);
-	const stale = use(StaleReview);
 	const [replying, setReplying] = useState(false);
 	const [editing, setEditing] = useState(false);
 	const { start, replies } = thread;
@@ -86,7 +82,7 @@ export const ThreadCard = memo(function ThreadCard({
 				<IconButton
 					aria-label={t("reply")}
 					data-vcs-reply=""
-					disabled={stale || start.state === "draft"}
+					disabled={start.state === "draft"}
 					density="default"
 					hierarchy="tertiary"
 					onClick={() => setReplying(true)}
@@ -98,7 +94,7 @@ export const ThreadCard = memo(function ThreadCard({
 						aria-label={resolved ? t("reopen") : t("resolve")}
 						data-vcs-resolve={resolved ? "reopen" : "resolve"}
 						density="default"
-						disabled={stale || action.pending}
+						disabled={action.pending}
 						hierarchy="tertiary"
 						onClick={() =>
 							void action.run((ctx) => review.resolve({ comment: start.comment, resolved: !resolved }, ctx))
@@ -154,24 +150,16 @@ function OwnActions({
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(review);
-	const stale = use(StaleReview);
 	return (
 		<>
-			<IconButton
-				aria-label={t("edit")}
-				data-vcs-edit=""
-				disabled={stale}
-				density="default"
-				hierarchy="tertiary"
-				onClick={onEdit}
-			>
+			<IconButton aria-label={t("edit")} data-vcs-edit="" density="default" hierarchy="tertiary" onClick={onEdit}>
 				<EditIcon />
 			</IconButton>
 			<IconButton
 				aria-label={t("remove")}
 				data-vcs-remove=""
 				density="default"
-				disabled={stale || action.pending}
+				disabled={action.pending}
 				hierarchy="tertiary"
 				onClick={() => void action.run((ctx) => review.remove({ comment: comment.comment }, ctx))}
 			>
@@ -291,13 +279,12 @@ export function CommentForm({
 	useLayoutEffect(() => register?.(), [register]);
 	const body = text.trim();
 	const action = useAction(review);
-	const stale = use(StaleReview);
 	const locked = action.pending || !!saved;
 	const cancel = () => {
 		if (!action.pending) onClose();
 	};
 	const save = async (now = false) => {
-		if (stale || !onSave || action.pending || !body || body.length > COMMENT_MAX) return;
+		if (!onSave || action.pending || !body || body.length > COMMENT_MAX) return;
 		const done = await action.run(async (ctx) => {
 			const row = saved ? { comment: saved } : await onSave(body, ctx);
 			if (now && row) {
@@ -329,7 +316,7 @@ export function CommentForm({
 				<Button
 					data-vcs-cancel=""
 					className={styles.cancel}
-					disabled={stale || action.pending}
+					disabled={action.pending}
 					density="compact"
 					hierarchy="tertiary"
 					onClick={cancel}
@@ -340,7 +327,7 @@ export function CommentForm({
 					data-vcs-comment-save=""
 					hierarchy={initial ? "primary" : "secondary"}
 					density="compact"
-					disabled={stale || !onSave || action.pending || !body || body.length > COMMENT_MAX}
+					disabled={!onSave || action.pending || !body || body.length > COMMENT_MAX}
 					onClick={() => void save()}
 				>
 					{saved ? t("keepDraft") : initial ? t("save") : t("addToReview")}
@@ -348,7 +335,7 @@ export function CommentForm({
 				{!initial && (
 					<Button
 						density="compact"
-						disabled={stale || !onSave || action.pending || !body || body.length > COMMENT_MAX}
+						disabled={!onSave || action.pending || !body || body.length > COMMENT_MAX}
 						onClick={() => void save(true)}
 					>
 						{saved ? t("retrySend") : t("sendNow")}

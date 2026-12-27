@@ -43,5 +43,4 @@ provide `MediaOptions` from `../review-sdk/contract.web.ts`:
   to position an overlay. Extracted text may include invisible content; ask
   before sharing it. The surface itself neither stores nor sends annotations.
 
-The legacy combined view calls the same `MediaSurface` directly. PDF.js is
-prepared at build time from the pinned package without a CDN or CSP changes.
+PDF.js is prepared at build time from the pinned package without a CDN or CSP changes.

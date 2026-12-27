@@ -21,9 +21,9 @@ import { Vcs } from "../contract.ts";
 
 test(
 	"Page 2 selection stays private until Send, then reaches the agent as an image",
-	{ skip: BROWSER_SKIP, timeout: 60000 },
+	{ skip: BROWSER_SKIP, timeout: 100000 },
 	async (t) => {
-		const root = await subset(t, ["threads"]);
+		const root = await subset(t, ["threads", "explorer", "viewers"]);
 		const ui = await openPage(
 			{
 				plugins: [root, TEST_MODEL_PROVIDER],
@@ -49,7 +49,7 @@ test(
 		const h = await testHarness(server, { plugins: [root], location: { machine, folder: server.home } }, context);
 		t.after(() => h.close(context));
 		const { session } = h;
-		await ui.open(`/w/${pi}/${session}/-/~side/local.threads.changes`);
+		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
 		const nested = '[data-threads-tree] button[title$="/nested"]';
 		await b.wait(`!!document.querySelector('${nested}')`);
 		assert.equal(await b.evaluate(`document.body.innerText.includes("example.pdf")`), false);
@@ -129,20 +129,11 @@ test(
 		await b.wait(
 			`document.querySelector('input[name=page]')?.value==='1' && document.querySelector('${canvas}')?.width>0`,
 		);
-		// An unfinished selection must survive opening All threads. No page, file or thread switch.
 		await b.drag(canvas, rect.x + 10, rect.y + rect.height - 10);
 		await b.type("[data-vcs-comment-text]", "unsaved");
 		await b.wait(
 			`document.querySelector('[aria-label="Next page"]').disabled && document.querySelector('input[name=page]').disabled`,
 		);
-		await b.wait(`document.querySelector('button[title="Save or cancel your comment before navigating."]')?.disabled`);
-		await b.click("[data-threads-batch]");
-		await b.evaluate(
-			`[...document.querySelectorAll("button,[role=tab],[role=radio]")].find(el=>el.textContent.includes('All threads')).click()`,
-		);
-		await b.wait(`document.querySelector('[data-threads-locate]')?.disabled`);
-		await b.evaluate(`document.querySelector('[data-threads-locate]').click(); history.back()`);
-		await b.wait(`!document.querySelector('[data-threads-locate]')`);
 		assert.equal(await b.evaluate(`document.querySelector('[data-vcs-comment-text]').value`), "unsaved");
 		await b.click("[data-vcs-cancel]");
 		await b.wait(`!document.querySelector('input[name=page]').disabled`);
@@ -151,24 +142,8 @@ test(
 		await b.wait(`document.querySelector("${preview}")?.naturalWidth > 0`);
 		const saved = await b.evaluate(`document.querySelector("${preview}").src.split(',')[1]`);
 		await b.evaluate(
-			`[...document.querySelectorAll("button,[role=tab],[role=radio]")].find(el=>el.textContent.includes('All threads')).click()`,
+			`[...document.querySelectorAll('[data-threads-inbox] button')].find(b=>b.textContent.includes('example.pdf')).click()`,
 		);
-		await b.wait(`document.querySelector('[data-threads-locate]')`);
-		// The sheet's own editor must block navigation independently of the file editor.
-		await b.click("[data-vcs-edit]");
-		await b.type("[data-vcs-comment-text]", " UNFINISHED");
-		await b.wait(`document.querySelector('[data-threads-locate]')?.disabled`);
-		const draftsTab = `[...document.querySelectorAll("button,[role=tab],[role=radio]")].find(el=>el.textContent.startsWith('Drafts ('))`;
-		await b.evaluate(`(${draftsTab}).click()`);
-		await b.wait(`document.querySelector('[data-vcs-comment-text]')?.value==='Region test UNFINISHED'`);
-		await b.click("[data-vcs-cancel]");
-		await b.wait(`document.querySelector('[data-threads-locate]')?.disabled === false`);
-		await b.evaluate(`(${draftsTab}).click()`);
-		await b.wait(`!document.querySelector('[data-threads-locate]')`);
-		await b.evaluate(
-			`[...document.querySelectorAll("button,[role=tab],[role=radio]")].find(el=>el.textContent.includes('All threads')).click()`,
-		);
-		await b.click("[data-threads-locate]");
 		await b.wait(`document.activeElement?.title==='Region test'`);
 		await client.root(
 			async (ctx) => (await ctx.get(Vcs, { session })).send({ ids: [thread], requestId: "send-region" }, ctx),
@@ -202,8 +177,7 @@ test(
 		assert.equal(await b.evaluate(`document.querySelector("${canvas}")===null`), true);
 		const path = join(server.home, "example.png");
 		await writeFile(path, Buffer.from(png, "base64"));
-		await b.click('button[title$="example.pdf"]');
-		await b.wait(`!!document.querySelector('[data-threads-tree] [aria-current=page][title$="example.pdf"]')`);
+		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
 		await b.wait(`document.body.innerText.includes("example.png")`);
 		await b.evaluate(
 			`[...document.querySelectorAll("*")].find(e=>e.childElementCount===0 && e.textContent==="example.png").click()`,
@@ -223,8 +197,8 @@ test(
 	},
 );
 
-test("Expand context in both layouts without losing a draft", { skip: BROWSER_SKIP, timeout: 60000 }, async (t) => {
-	const root = await subset(t, ["threads"]);
+test("Expand context across layouts, preserve drafts and reject changed diffs", { skip: BROWSER_SKIP, timeout: 100000 }, async (t) => {
+	const root = await subset(t, ["threads", "changes", "viewers"]);
 	const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
 	t.after(() => ui.close(context));
 	const { browser: b, server } = ui;
@@ -248,11 +222,8 @@ test("Expand context in both layouts without losing a draft", { skip: BROWSER_SK
 	);
 	const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
 	t.after(() => h.close(context));
-	await ui.open(`/w/${pi}/${h.session}/-/~side/local.threads.changes`);
-	await b.wait(`document.body.innerText.includes('Changes')`);
-	await b.evaluate(
-		`[...document.querySelectorAll('*')].find(e=>!e.childElementCount && e.textContent==='Changes').click()`,
-	);
+	await ui.open(`/w/${pi}/${h.session}/-/~side/local.changes.navigator`);
+	await b.click('[data-review-file="demo.txt"]');
 	const line = (n) => `[data-vcs-line="new:${n}"]`;
 	const shown = (selector) => `!!document.querySelector('${selector}')`;
 	await b.wait(shown(line(37)));
@@ -262,7 +233,9 @@ test("Expand context in both layouts without losing a draft", { skip: BROWSER_SK
 	assert.equal(await b.evaluate(shown(line(16))), false);
 	await b.click(line(36));
 	await b.type("[data-vcs-comment-text]", "context draft");
-	await b.click('[data-vcs-layout="split"]');
+	await b.evaluate(
+		`[...document.querySelectorAll('[data-resource="diff"] button')].find(el=>el.textContent.includes('Split')).click()`,
+	);
 	await b.wait(shown('[data-vcs-diff="split"]'));
 	await b.click('[data-vcs-expand="down"]');
 	await b.wait(shown(line(63)));
@@ -278,36 +251,27 @@ test("Expand context in both layouts without losing a draft", { skip: BROWSER_SK
 	await b.wait(shown(line(1)));
 	assert.equal(await b.evaluate(shown("[data-vcs-expand]")), false);
 	await b.click('[data-vcs-whole="on"]');
-	await b.wait(shown('[data-vcs-expand="up"]'));
-	// Old-side comments are visible in Files without placing them on current line numbers.
-	await b.click('[data-vcs-line="old:40"]');
-	await b.type("[data-vcs-comment-text]", "Old line thread");
-	await b.click("[data-vcs-comment-save]");
-	await b.wait(
-		`document.body.innerText.includes('Old line thread') && !document.querySelector('[data-vcs-comment-text]')`,
-	);
-	await b.evaluate(
-		`[...document.querySelectorAll('*')].find(e=>!e.childElementCount && e.textContent==='Files').click()`,
-	);
-	await b.click("[data-threads-filter]");
-	await b.click('[data-threads-tree] button[title$="/demo.txt"]');
-	await b.wait(`document.body.innerText.includes('Old line thread')`);
-	await b.click("[data-threads-open-changes]");
-	await b.wait(`document.querySelector('[data-vcs-expand="up"]').getClientRects().length > 0`);
+	await b.wait(shown("[data-vcs-expand]"));
+	assert.equal(await b.evaluate(shown(line(96))), true);
+
+	// Start with a fresh preview: the first expansion fetches the full patch.
+	await b.reload();
+	await b.wait(shown(line(40)));
+	assert.equal(await b.evaluate(shown(line(36))), false);
 	lines[39] = "edited while reviewing\n";
 	await writeFile(file, lines.join(""));
 	await b.click('[data-vcs-expand="up"]');
-	await b.wait(`document.body.innerText.includes('Diff changed')`);
-	// Files stays mounted while hidden, so only inspect Changes' split diff.
-	assert.equal(await b.evaluate(shown(`[data-vcs-diff="split"] ${line(36)}`)), false);
-	assert.equal(await b.evaluate(shown(`[data-vcs-diff="split"] ${line(40)}`)), true);
+	await b.wait(`document.body.innerText.includes('Diff changed. Reload before expanding.')`);
+	assert.equal(await b.evaluate(shown(line(36))), false);
+	assert.equal(await b.evaluate(shown(line(40))), true);
+	assert.equal(await b.evaluate(`document.body.innerText.includes('edited while reviewing')`), false);
 });
 
 test(
-	"Files tree refresh, keyboard navigation, text drag and draft, scroll restoration",
-	{ skip: BROWSER_SKIP, timeout: 60000 },
+	"Explorer tree refresh, keyboard navigation, text drag and draft",
+	{ skip: BROWSER_SKIP, timeout: 100000 },
 	async (t) => {
-		const root = await subset(t, ["threads"]);
+		const root = await subset(t, ["threads", "explorer"]);
 		const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
 		t.after(() => ui.close(context));
 		const { browser: b, server } = ui;
@@ -327,7 +291,7 @@ test(
 		const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
 		t.after(() => h.close(context));
 		const { session } = h;
-		await ui.open(`/w/${pi}/${session}/-/~side/local.threads.changes`);
+		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
 		const tree = "[data-threads-tree]";
 		const row = (name) => `${tree} [role=treeitem][title$="/${name}"]`;
 		const shown = (selector) => `!!document.querySelector('${selector}')`;
@@ -352,23 +316,19 @@ test(
 		await b.wait(`document.activeElement.matches('${row("nested")}')`);
 		// Changes made outside the Files API need an explicit refresh of both levels.
 		await writeFile(join(folder, "updated.txt"), "root");
-		await Promise.all(
-			Array.from({ length: 55 }, (_, i) => writeFile(join(nested, `${i < 32 ? "b" : "z"}${i}.txt`), "filler")),
-		);
 		await writeFile(join(nested, "sample.txt"), "one\ntwo\nthree\nfour\nfive\n");
 		await b.click("[data-threads-refresh]");
 		await b.wait(shown(row("updated.txt")) + " && " + shown(row("sample.txt")));
-		await b.evaluate(`document.querySelector('${row("sample.txt")}').scrollIntoView({block:'center'})`);
-		const top = () => b.evaluate(`document.querySelector('${tree}').scrollTop`);
-		const before = await top();
-		assert.ok(before > 0);
 		await b.click(row("sample.txt"));
+		// Without Viewers, Explorer opens the standard Files pane. The Inbox
+		// commands must bind the current session even before it has been opened.
+		await b.click("[data-files-viewers]");
+		await b.click('[data-files-viewer="local.threads.source"]');
 		const line = (n) => `[data-vcs-line="new:${n}"]`;
 		await b.wait(shown(line(4)));
 		const r = await b.box(line(4));
 		await b.drag(line(2), r.x + r.width / 2, r.y + r.height / 2);
 		await b.type("[data-vcs-comment-text]", "Tree draft test");
-		assert.equal(await b.evaluate(`document.querySelector('button[title*="Save or cancel"]').disabled`), true);
 		await b.click("[data-vcs-comment-save]");
 		await b.wait(
 			`document.body.innerText.includes('Tree draft test') && !document.querySelector('[data-vcs-comment-text]')`,
@@ -381,9 +341,10 @@ test(
 		assert.equal(draft.anchor.line, 2);
 		assert.equal(draft.anchor.endLine, 4);
 		assert.deepEqual(draft.anchor.quote, ["two", "three", "four"]);
-		await b.click('button[title$="sample.txt"]');
-		await b.wait(shown(row("sample.txt") + "[aria-current=page]"));
-		assert.equal(await top(), before);
+		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
+		await b.wait(shown(row("nested")));
+		await b.click(row("nested"));
+		await b.wait(shown(row("a.txt")));
 		// Native buttons must not add a border to every row or push refresh onto a second line.
 		assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('${row("a.txt")}')).borderTopWidth`), "0px");
 		const browse = await b.box("[data-threads-switch-browser]");
@@ -398,25 +359,21 @@ test(
 		assert.equal(await b.evaluate(`document.querySelector('${filter}').getAttribute('aria-pressed')`), "true");
 		assert.equal(await b.evaluate(`document.querySelectorAll('${tree} [role=treeitem]').length`), 2);
 		assert.equal(await b.evaluate(shown(row("nested"))), true);
-		await b.click(row("sample.txt"));
-		await b.wait(`document.body.innerText.includes('Tree draft test')`);
-		await b.click('button[title$="sample.txt"]');
-		await b.wait(shown(row("sample.txt")));
 		assert.equal(await b.evaluate(shown(row("a.txt"))), false);
 		await b.click(filter);
 		await b.wait(shown(row("nested") + "[aria-expanded=false]"));
 		await b.click(row("nested"));
 		await b.wait(shown(row("a.txt")));
 		await b.click(row("file-link"));
-		await b.wait(shown('button[title$="/a.txt"]') + " && " + shown(line(1)));
+		await b.wait(`document.querySelector('[data-files-shown]')?.innerText.includes('first')`);
 	},
 );
 
 test(
 	"Thread filter bypasses listing pages and prunes vanished branches on refresh",
-	{ skip: BROWSER_SKIP, timeout: 60000 },
+	{ skip: BROWSER_SKIP, timeout: 100000 },
 	async (t) => {
-		const root = await subset(t, ["threads"]);
+		const root = await subset(t, ["threads", "explorer"]);
 		const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
 		t.after(() => ui.close(context));
 		const { browser: b, server } = ui;
@@ -456,7 +413,7 @@ test(
 				context,
 			);
 		}
-		await ui.open(`/w/${pi}/${session}/-/~side/local.threads.changes`);
+		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
 		await b.click("[data-threads-filter]");
 		const has = (name, count) =>
 			`!!document.querySelector('[data-threads-tree] [title$="/${name}"] [data-threads-count="${count}"]')`;

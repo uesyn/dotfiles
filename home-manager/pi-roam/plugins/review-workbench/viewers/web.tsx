@@ -37,7 +37,7 @@ import { expand, matchesPatch, withContext, type Expansion, type Direction } fro
 import type { Gap } from "../review-sdk/patch.ts";
 import { useOpenFile } from "../review-sdk/contract.web.ts";
 import { useLoad } from "../review-sdk/load.ts";
-import { DiffLines, type Selection } from "../review-sdk/diff-lines.tsx";
+import { DiffLines, Slot, type Selection } from "../review-sdk/diff-lines.tsx";
 import { sourceLines, parsePatch } from "../review-sdk/patch.ts";
 import { isMedia } from "../review-sdk/media.ts";
 import { MediaSurface } from "../review-sdk/media-surface.tsx";
@@ -256,16 +256,6 @@ export default defineFacet((host, self) => {
 	]);
 });
 
-// Independent of the visual row, so switching layouts does not unmount a form.
-function Slot({ node }: { node: HTMLElement }) {
-	const attach = useCallback(
-		(slot: HTMLDivElement | null) => {
-			if (slot && node.parentElement !== slot) slot.replaceChildren(node);
-		},
-		[node],
-	);
-	return <div ref={attach} />;
-}
 function Lines({
 	session,
 	resource,
