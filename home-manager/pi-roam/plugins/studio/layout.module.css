@@ -238,10 +238,6 @@
   height: 26px;
   color: var(--muted);
 }
-.project .add[data-custom] {
-  color: var(--accent);
-  background: var(--wash);
-}
 .project .add:hover {
   color: var(--accent);
   background: var(--wash);
@@ -672,20 +668,6 @@
   border-radius: 5px;
   padding: 4px;
 }
-.preferences details > .methodSettings {
-  display: block;
-  border: 0;
-}
-.methodSettings p {
-  font-size: 12px;
-  color: var(--muted);
-  margin: 5px 0;
-}
-.methodSettings label {
-  margin: 8px 0;
-  justify-content: space-between;
-}
-.preferences select[data-studio-default],
 .preferences > label select {
   max-width: 58%;
   min-width: 0;
@@ -1090,4 +1072,18 @@
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
+}
+
+.methodSettings label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+}
+.methodSettings select {
+  max-width: 100%;
+  font: inherit;
+  text-overflow: ellipsis;
 }

@@ -1,20 +1,21 @@
-import { type MessageData, type WorkspaceId, plugin, idOf, mayMake } from "@earendil-works/pi-roam/v1";
+import { type MessageData, type WorkspaceId, plugin, idOf, type Static } from "@earendil-works/pi-roam/v1";
 import {
   useMessages,
   useMessageText,
   ErrorLine,
   useAction,
-  useMakeIn,
+  useMakeState,
+  type MakeProps,
+  type ThingSettingsProps,
+  RowNote,
   useThing,
   useThings,
-  useWorkspace,
-  SettingsIcon,
   useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions, type RailAction } from "@earendil-works/pi-roam/v1/web/coding";
-import { createContext, useContext, useId, useMemo, type ComponentType, type ReactNode } from "react";
+import { createContext, useContext, useState, useMemo, type ComponentType, type ReactNode } from "react";
 import { messages } from "./plugin.ts";
-import { ProjectDefaults, Defaults } from "./defaults.ts";
+import { ProjectDefaults, Defaults, MethodChange } from "./defaults.ts";
 import styles from "./layout.module.css";
 
 // Adapters can name another plugin's rail actions. A rail item alone never makes it a default.
@@ -33,12 +34,10 @@ export const SessionProviders = plugin("local.studio").registry<
 type Choice = { provider: SessionProvider; action: RailAction };
 type Operation = "create" | "delete";
 const read = ["settings"] as const;
-const makes = ["makes"] as const;
 const inherit = ":inherit";
 
 // Read the two scopes separately: a project may override only one operation.
 function useScope(place: WorkspaceId, global: boolean) {
-  const { t } = useMessages(messages);
   const kind = global ? Defaults : ProjectDefaults;
   const list = useThings(place, global ? { kind } : { kind, from: "here" });
   const row = list.kind === "ready" ? list.rows[0] : undefined;
@@ -52,14 +51,7 @@ function useScope(place: WorkspaceId, global: boolean) {
     !global && row ? idOf(ProjectDefaults, row) : undefined,
     read,
   );
-  const hold = global ? shared : local;
-  const held = hold.kind === "ready" ? hold.held : undefined;
-  const edit = held?.can.edit;
   const absent = list.kind === "ready" && !row && !global;
-  const parent = useWorkspace(absent ? place : undefined, makes);
-  const canMake = absent && parent.kind === "ready" && mayMake(parent.held.data.makes, ProjectDefaults);
-  const make = useMakeIn();
-  const action = useAction();
   const settings = global
     ? shared.kind === "ready"
       ? (shared.held.data.preferences.sessions ?? {})
@@ -67,26 +59,12 @@ function useScope(place: WorkspaceId, global: boolean) {
     : local.kind === "ready"
       ? local.held.data.settings
       : undefined;
-  function save(operation: Operation, value: string) {
-    const id = !global && value === inherit ? null : value;
-    const patch = operation === "create" ? { createAction: id } : { deleteAction: id };
-    if (edit) void action.run((ctx) => edit.setMethods(patch, ctx));
-    else if (canMake)
-      void action.run((ctx) =>
-        make(place, ProjectDefaults, { name: t("methodSettings"), input: patch }, ctx),
-      );
-  }
   return {
     ready: absent || !!settings,
     absent,
     hasProject: shared.kind === "ready" ? shared.held.data.hasProjectDefaults : undefined,
     create: settings?.createAction ?? null,
     delete: settings?.deleteAction ?? null,
-    save,
-    disabled: action.pending || !(edit || canMake),
-    error:
-      action.error ??
-      (list.kind === "failed" ? list.error : row && hold.kind === "failed" ? hold.error : undefined),
   };
 }
 type Scope = ReturnType<typeof useScope>;
@@ -100,7 +78,7 @@ export function useMethods() {
     if (project && !project.ready) return undefined;
     return project?.[key] ?? (global.ready ? (global[key] ?? "") : undefined);
   }
-  return { ...methods, project, createId: resolve("create"), deleteId: resolve("delete") };
+  return { ...methods, createId: resolve("create"), deleteId: resolve("delete") };
 }
 export function ProjectMethods({ place, children }: { place: WorkspaceId; children: ReactNode }) {
   const scope = useScope(place, false);
@@ -116,9 +94,14 @@ export function ProjectMethods({ place, children }: { place: WorkspaceId; childr
 }
 export function SessionMethods({ pi, children }: { pi: WorkspaceId; children: ReactNode }) {
   const global = useScope(pi, true);
+  const choices = useChoices();
+  return <Context.Provider value={{ ...choices, global }}>{children}</Context.Provider>;
+}
+
+function useChoices() {
   const providers = useRegistry(SessionProviders);
   const actions = useRegistry(CodingRailActions);
-  const value = useMemo(() => {
+  return useMemo(() => {
     const rail = new Map(actions?.map((a) => [a.id, a]));
     const additions = new Map<string, Choice>();
     const removals = new Map<string, Choice>();
@@ -137,23 +120,85 @@ export function SessionMethods({ pi, children }: { pi: WorkspaceId; children: Re
       delete: [...removals.values()],
     };
   }, [providers, actions]);
-  return <Context.Provider value={{ ...value, global }}>{children}</Context.Provider>;
 }
 
-export function MethodSettings({ place, name }: { place?: WorkspaceId; name?: string }) {
-  const methods = useMethods();
-  const { project, global } = methods;
-  const scope = project ?? global;
+type Patch = Static<typeof MethodChange>;
+
+export function ProjectMake({ workspace, prefill, blocked, onState }: MakeProps<Patch>) {
+  const [values, set] = useState<Patch>(prefill ?? {});
+  useMakeState(onState, () => ({ kind: "ready", input: values }), [values]);
+  return (
+    <ProjectFields
+      place={workspace}
+      values={values}
+      disabled={blocked}
+      save={(patch) => set((current) => ({ ...current, ...patch }))}
+    />
+  );
+}
+
+export function ProjectSettings({
+  workspace,
+  held,
+  readOnly,
+}: ThingSettingsProps<typeof ProjectDefaults, readonly ["settings"]>) {
+  const action = useAction(held);
+  const edit = readOnly ? undefined : held.can.edit;
+  return (
+    <>
+      <ProjectFields
+        place={workspace}
+        values={held.data.settings}
+        disabled={!edit || action.pending}
+        save={(patch) => edit && void action.run((ctx) => edit.setMethods(patch, ctx))}
+      />
+      <ErrorLine text={action.error} />
+    </>
+  );
+}
+
+export function GlobalSettings({
+  held,
+  readOnly,
+}: ThingSettingsProps<typeof Defaults, readonly ["preferences"]>) {
+  const action = useAction(held);
+  const edit = readOnly ? undefined : held.can.edit;
+  return (
+    <>
+      <Fields
+        values={held.data.preferences.sessions ?? {}}
+        disabled={!edit || action.pending}
+        save={(patch) => edit && void action.run((ctx) => edit.setMethods(patch, ctx))}
+      />
+      <ErrorLine text={action.error} />
+    </>
+  );
+}
+
+type FieldProps = { values: Patch; disabled: boolean; save: (patch: Patch) => void };
+function ProjectFields({ place, ...props }: FieldProps & { place: WorkspaceId }) {
+  const global = useScope(place, true);
+  return <Fields {...props} place={place} global={global} />;
+}
+
+function Fields({
+  values,
+  disabled,
+  save,
+  place,
+  global,
+}: FieldProps & { place?: WorkspaceId; global?: Scope }) {
+  const methods = useChoices();
   const { t } = useMessages(messages);
   const text = useMessageText();
-  const target = useId();
   function picker(operation: Operation) {
     const choices = methods[operation];
     const label = operation === "create" ? t("defaultCreation") : t("deletionMethod");
-    const id = scope[operation] ?? (project ? inherit : "");
-    const inherited = global[operation];
+    const key = operation === "create" ? "createAction" : "deleteAction";
+    const id = values[key] ?? (place ? inherit : "");
+    const inherited = global?.[operation];
     const source = choices.find(({ action }) => action.id === inherited);
-    const inheritedLabel = !global.ready
+    const inheritedLabel = !global?.ready
       ? t("unavailable")
       : !inherited
         ? t("standard")
@@ -165,14 +210,16 @@ export function MethodSettings({ place, name }: { place?: WorkspaceId; name?: st
         {label}
         <select
           aria-label={label}
-          data-studio-default={!project ? operation : undefined}
+          data-studio-default={!place ? operation : undefined}
           data-studio-method={operation === "create" ? place : undefined}
           data-studio-project-delete={operation === "delete" ? place : undefined}
-          disabled={!scope.ready || scope.disabled}
+          disabled={disabled}
           value={id}
-          onChange={(e) => scope.save(operation, e.currentTarget.value)}
+          onChange={(e) =>
+            save({ [key]: place && e.currentTarget.value === inherit ? null : e.currentTarget.value })
+          }
         >
-          {project && (
+          {place && (
             <option value={inherit}>
               {t("inheritMethod")} · {inheritedLabel}
             </option>
@@ -194,48 +241,11 @@ export function MethodSettings({ place, name }: { place?: WorkspaceId; name?: st
       </label>
     );
   }
-  const fields = (
-    <>
-      <strong>{name ?? t("global")}</strong>
-      <p>{t("sharedMethods")}</p>
-      {scope.ready ? (
-        <>
-          {picker("create")}
-          {picker("delete")}
-        </>
-      ) : (
-        <p>{t("unavailable")}</p>
-      )}
-      <ErrorLine text={scope.error} />
-    </>
-  );
-  if (!project) return <div className={styles.methodSettings}>{fields}</div>;
-  if (
-    project.ready &&
-    !methods.create.length &&
-    !methods.delete.length &&
-    project.create === null &&
-    project.delete === null &&
-    !global.create &&
-    !global.delete
-  )
-    return null;
   return (
-    <>
-      <button
-        type="button"
-        className={styles.add}
-        popoverTarget={target}
-        data-studio-project-settings={place}
-        data-custom={project.create !== null || project.delete !== null || undefined}
-        title={t("methodSettings")}
-        aria-label={t("methodSettings")}
-      >
-        <SettingsIcon />
-      </button>
-      <div id={target} popover="auto" className={`${styles.preferences} ${styles.methodSettings}`}>
-        {fields}
-      </div>
-    </>
+    <div className={styles.methodSettings}>
+      <RowNote>{t("sharedMethods")}</RowNote>
+      {picker("create")}
+      {picker("delete")}
+    </div>
   );
 }

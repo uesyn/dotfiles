@@ -30,6 +30,7 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import { openMethods, setMethod } from "./fixtures/settings.mjs";
 
 // Only edit copies in the test's temporary roots. Never apply against the installed Pi.
 function stage(from, to) {
@@ -103,10 +104,6 @@ test(
     const url = `/w/${db.pi}/${project}/${session}?app=local.studio.app`;
     const picker = `[data-studio-method="${project}"]`;
     const deletion = '[data-studio-default="delete"]';
-    const select = (selector, value) =>
-      b.evaluate(
-        `(()=>{const s=document.querySelector('${selector}');s.value='${value}';if(s.value!=='${value}')throw Error('Missing option');s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-      );
     async function check(upgraded) {
       await b.wait(
         `document.querySelector('[data-studio-sidebar] [role="separator"][aria-orientation="vertical"]')?.getAttribute('aria-valuenow') === '313'`,
@@ -115,7 +112,7 @@ test(
         `document.querySelector('[data-studio-session="${session}"]')?.textContent.includes('Existing session')`,
       );
       await b.wait(`document.querySelector('[data-studio-branches]')?.checked === false`);
-      await b.wait(`!!document.querySelector('${deletion}') === ${upgraded}`);
+      await b.wait(`!!document.querySelector('[data-studio-global-settings]') === ${upgraded}`);
       assert.deepEqual(server.pageErrors, []);
     }
     async function upgrade() {
@@ -144,6 +141,7 @@ test(
       const defaults = await context.get(Defaults.contract, { workspace: db.pi, thing });
       await defaults.setMethods({ deleteAction: "missing.delete" }, context);
     }, ctx);
+    await openMethods(b, db);
     await b.wait(`document.querySelector('${deletion}')?.value === 'missing.delete'`);
     // An older client still sees exactly its v1 schema, even after a v2 write.
     const preferences = await legacy.root(
@@ -152,12 +150,16 @@ test(
       ctx,
     );
     assert.deepEqual(preferences, { sidebar: { width: 313 }, sessions: { showBranches: false } });
+    await page.open(url);
+    await openMethods(b, db, project);
     await b.wait(`document.querySelector('${picker}')?.value === ':inherit'`);
-    await select(picker, "");
-    await b.wait(`document.querySelector('[data-studio-project-settings="${project}"]')?.hasAttribute('data-custom')`);
+    await setMethod(b, picker, "");
     await page.open(url);
     await check(true);
+    await openMethods(b, db, project);
     await b.wait(`document.querySelector('${picker}')?.value === ''`);
+    await page.open(url);
+    await openMethods(b, db);
     await b.wait(`document.querySelector('${deletion}')?.value === 'missing.delete'`);
     assert.deepEqual(server.pageErrors, []);
     assert.deepEqual(server.errors, []);
@@ -309,7 +311,7 @@ test(
     assert.equal((await server.apply(ctx)).record.stopped, null);
     await b.open(origin + path + "?app=local.studio.app");
     await b.wait(saved);
-    await b.wait(`document.querySelector('[data-studio-default="delete"]')?.matches(':enabled')`);
+    await b.wait(`document.querySelector('[data-studio-global-settings]')?.matches(':enabled')`);
     await b.wait(`document.body.innerText.includes('After failure')`);
     await b.open("about:blank");
     await server.close(ctx);

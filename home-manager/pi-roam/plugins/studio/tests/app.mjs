@@ -17,6 +17,7 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import { openMethods, setMethod } from "./fixtures/settings.mjs";
 
 import { studioRoot as root } from "./fixtures/studio.mjs";
 const app = "?app=local.studio.app";
@@ -85,13 +86,10 @@ for (const withWorktrees of [false, true]) {
       await b.click('[data-command-row="New session"]');
       await b.wait(`document.activeElement?.matches('${add}')`);
       if (withWorktrees) {
-        await wait('[data-studio-method] option[value="local.worktree-session.new-session"]');
-        await b.click(`[data-studio-project-settings="${project}"]`);
-        await b.wait(`document.querySelector('[data-studio-method]')?.matches(':enabled')`);
-        await b.evaluate(`(() => { const s = document.querySelector('[data-studio-method]');
-        s.value = 'local.worktree-session.new-session'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        await openMethods(b, db, project);
+        await setMethod(b, "[data-studio-method]", "local.worktree-session.new-session");
+        await page.open(`/w/${db.pi}/${project}${app}`);
         await b.wait(`document.querySelector('${add}')?.title === 'New session with worktree…'`);
-        await b.click(`[data-studio-project-settings="${project}"]`);
         await b.click(add);
         await wait("[data-worktrees-start]");
         await b.wait(`document.body.innerText.includes('Local only')`);
@@ -123,27 +121,21 @@ for (const withWorktrees of [false, true]) {
         await b.wait(`!document.querySelector('[data-delete-session]')`);
 
         // The adapter is separate from the plugin that owns both rail actions.
-        const preference = '[aria-label="Customize layout"]';
-        const set = async (selector, value) => {
-          await b.wait(`document.querySelector('${selector}')?.matches(':enabled')`);
-          await b.evaluate(`(() => {
-          const s = document.querySelector('${selector}'); s.value = '${value}';
-          if (s.value !== '${value}') throw Error('Missing choice: ' + '${value}');
-          s.dispatchEvent(new Event('change', { bubbles: true }));
-        })()`);
-          await b.wait(
-            `document.querySelector('${selector}')?.value === '${value}' && !document.querySelector('${selector}').disabled`,
-          );
-        };
-        await b.click(preference);
+        const back = () => page.open(`/w/${db.pi}/${project}/${id}${app}`);
+        const set = (selector, value) => setMethod(b, selector, value);
+        await openMethods(b, db);
         await set('[data-studio-default="create"]', "local.worktree-session.new-session");
         await set('[data-studio-default="delete"]', "local.worktree-session.delete-session");
-        await b.click(preference);
-        const method = `document.querySelector('${add}').title`;
+        const method = `document.querySelector('${add}')?.title`;
+        await back();
         await b.wait(`${method} === 'New session with worktree…'`);
+        await openMethods(b, db, project);
         await set("[data-studio-method]", "");
+        await back();
         await b.wait(`${method} === 'New session'`);
+        await openMethods(b, db, project);
         await set("[data-studio-method]", ":inherit");
+        await back();
         await b.wait(`${method} === 'New session with worktree…'`);
         await b.click(add);
         await wait("[data-worktrees-start]");
@@ -160,12 +152,16 @@ for (const withWorktrees of [false, true]) {
           windowsVirtualKeyCode: 27,
         });
         await b.wait(`!document.querySelector('[data-worktrees-start]')`);
+        await openMethods(b, db, project);
         await set("[data-studio-method]", "");
         await set("[data-studio-project-delete]", "");
+        await back();
         await b.click(`[data-studio-more="${id}"]`);
         await wait('[data-studio-action="delete"]');
         await b.click(`[data-studio-more="${id}"]`);
+        await openMethods(b, db, project);
         await set("[data-studio-project-delete]", ":inherit");
+        await back();
         await b.wait(`${method} === 'New session'`);
         await b.click(`[data-studio-more="${id}"]`);
         await wait('[data-studio-action="local.worktree-session.delete-session"]');
@@ -643,6 +639,8 @@ test(
     await b.wait(`!!document.querySelector('[data-studio-view="pi.debug.session-info"]')`);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-message]')`), false);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add]')`), false);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-global-settings]')`), false);
+    await b.wait(`!!document.querySelector('[data-studio-project-settings="${project}"]')`);
     const db = await thingsStore(page.server.host, ctx);
     await db.setArchived({ parent: project, workspace: archived, archived: true }, ctx);
     await b.click("[data-studio-archive]");

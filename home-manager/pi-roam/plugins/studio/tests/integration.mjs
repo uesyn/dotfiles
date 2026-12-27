@@ -21,6 +21,7 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import { openMethods, setMethod } from "./fixtures/settings.mjs";
 
 import { stagePlugin, studioRoot } from "./fixtures/studio.mjs";
 
@@ -333,7 +334,7 @@ test(
       { mode: 0o600 },
     );
     await page.open(url);
-    await b.wait(`document.querySelector('[data-studio-default="create"]')?.value === 'missing.create'`);
+    const db = await thingsStore(page.server.host, ctx);
     // A configured action without a provider must not silently run built-in creation or deletion.
     await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.disabled`);
     await b.click(`[data-studio-more="${session}"]`);
@@ -345,12 +346,14 @@ test(
     await b.click('button[aria-label="Customize layout"]');
     await b.click("[data-studio-reset]");
     assert.equal(await b.evaluate(`document.querySelector('[data-studio-add="${project}"]').disabled`), true);
-    await b.evaluate(
-      `(()=>{const select=document.querySelector('[data-studio-default="create"]');select.value='';select.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-    );
-    await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.matches(':enabled')`);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-default]')`), false);
+    await page.open(url);
+    await openMethods(b, db);
+    await b.wait(`document.querySelector('[data-studio-default="create"]')?.value === 'missing.create'`);
+    await setMethod(b, '[data-studio-default="create"]', "");
     await page.open(url);
     await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.matches(':enabled')`);
+    await openMethods(b, db);
     await b.wait(`document.querySelector('[data-studio-default="delete"]')?.value === 'missing.delete'`);
     assert.deepEqual(page.server.pageErrors, []);
   },
@@ -382,7 +385,9 @@ test(
     const picker = `[data-studio-method="${project}"]`;
     const chooser = `document.querySelector('${picker}')`;
     const add = `document.querySelector('[data-studio-add="${project}"]')`;
-    await b.wait(`${chooser}?.matches(':enabled') && ${add}?.disabled`);
+    await b.wait(`${add}?.disabled`);
+    await openMethods(b, db, project);
+    await b.wait(`${chooser}?.value === ':inherit'`);
     const reader = await person(server, { name: "Collaborator", in: [project, other], role: "editor" }, ctx);
     const second = await Browser.start();
     t.after(() => second.close());
@@ -407,50 +412,40 @@ test(
       `localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)},${JSON.stringify(issued.token)})`,
     );
     await second.open(origin + `/w/${db.pi}/${project}?app=local.studio.app`);
-    await second.wait(
-      `${add}?.disabled && ${chooser}?.disabled && document.querySelector('[data-studio-project-delete="${project}"]')?.selectedOptions[0]?.textContent.includes('Selected action unavailable')`,
-    );
-    await b.evaluate(
-      `(()=>{const s=${chooser};s.value='';s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-    );
-    await b.wait(`${chooser}?.value === '' && ${add}?.matches(':enabled')`);
-    await second.wait(`${add}?.matches(':enabled')`);
-    await second.wait(`${chooser}?.disabled && ${chooser}.value === ''`);
-    await b.click(`[data-studio-more="${session}"]`);
-    await b.wait(`!!document.querySelector('[data-studio-action="missing.delete"]')`);
-    await page.open(`/w/${db.pi}/${other}?app=local.studio.app`);
-    await b.wait(
-      `document.querySelector('[data-studio-method="${other}"]')?.value === ':inherit' && document.querySelector('[data-studio-add="${other}"]')?.disabled`,
-    );
-    await page.open(url);
-    await b.wait(`${chooser}?.value === ''`);
-    await b.evaluate(
-      `(()=>{const s=${chooser};s.value=':inherit';s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-    );
-    await second.wait(`${add}?.disabled && ${chooser}?.value === ':inherit'`);
-    // Changes from another browser invalidate a pending Standard confirmation.
-    const set = async (selector, value) => {
-      await b.wait(`document.querySelector('${selector}')?.matches(':enabled')`);
-      await b.evaluate(
-        `(()=>{const s=document.querySelector('${selector}');s.value='${value}';s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-      );
-      await b.wait(`document.querySelector('${selector}')?.value === '${value}'`);
-    };
+    await second.wait(`${add}?.disabled`);
+    await openMethods(second, db, project);
     const deletion = `[data-studio-project-delete="${project}"]`;
-    await set(deletion, "");
-    await second.wait(`document.querySelector('${deletion}')?.value === ''`);
+    await second.wait(
+      `${chooser}?.disabled && document.querySelector('${deletion}')?.selectedOptions[0]?.textContent.includes('Selected action unavailable')`,
+    );
+    await setMethod(b, picker, "");
+    await second.wait(`${chooser}?.disabled && ${chooser}.value === ''`);
+    await second.open(origin + url);
+    await second.wait(`${add}?.matches(':enabled')`);
+    await second.click(`[data-studio-more="${session}"]`);
+    await second.wait(`!!document.querySelector('[data-studio-action="missing.delete"]')`);
+    await second.open(origin + `/w/${db.pi}/${other}?app=local.studio.app`);
+    await second.wait(`document.querySelector('[data-studio-add="${other}"]')?.disabled`);
+    await second.open(origin + url);
+    await second.wait(`${add}?.matches(':enabled')`);
+    await setMethod(b, picker, ":inherit");
+    await second.wait(`${add}?.disabled`);
+    // Changes from another browser invalidate a pending Standard confirmation.
+    await setMethod(b, deletion, "");
     await second.click(`[data-studio-more="${session}"]`);
     await second.wait(`document.querySelector('[data-studio-action="delete"]')?.checkVisibility()`);
     await second.click('[data-studio-action="delete"]');
     const dialog = `document.querySelector('[data-studio-delete="${session}"]')`;
     await second.wait(`${dialog}?.checkVisibility()`);
-    await set(deletion, ":inherit");
+    await setMethod(b, deletion, ":inherit");
     await second.wait(`!${dialog}`);
-    await set(deletion, "");
-    await second.wait(`document.querySelector('${deletion}')?.value === ''`);
+    await setMethod(b, deletion, "");
+
     assert.equal(await second.evaluate(`!!${dialog}`), false);
     // Hide the override alone, leaving the editor's project Move permission intact.
-    await set('[data-studio-default="delete"]', "");
+    await page.open(url);
+    await openMethods(b, db);
+    await setMethod(b, '[data-studio-default="delete"]', "");
     const override = (await db.placesIn(project, ctx)).find(
       (row) => row.kind === "local.studio.project-defaults",
     );
@@ -466,7 +461,7 @@ test(
       },
       ctx,
     );
-    await second.wait(`document.querySelector('${deletion}')?.value !== ''`);
+
     await second.click(`[data-studio-more="${session}"]`);
     await second.wait(
       `document.querySelector('[data-studio-action="delete"]')?.matches('[aria-disabled="true"], :disabled, [data-disabled]')`,

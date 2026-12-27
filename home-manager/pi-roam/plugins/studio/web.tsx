@@ -37,7 +37,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { StudioMark, Contours } from "./mark.tsx";
 import { type ArchiveAction, ArchiveActions, messages, Studio } from "./plugin.ts";
-import { SessionMethods, SessionProviders, type SessionProvider } from "./session-providers.tsx";
+import {
+  GlobalSettings,
+  ProjectSettings,
+  ProjectMake,
+  SessionMethods,
+  SessionProviders,
+  type SessionProvider,
+} from "./session-providers.tsx";
 import { destination, Sessions } from "./sessions.tsx";
 import styles from "./layout.module.css";
 
@@ -85,12 +92,15 @@ export default defineFacet((host, self) => {
   self.contribute(Translations, messages.translations);
   thingPage(self, ProjectDefaults, {
     title: messages.message("methodSettings"),
+    make: { component: ProjectMake },
+    settings: { component: ProjectSettings, read: ["settings"] as const },
     icon: StudioMark,
     views: [],
     configuration: true,
   });
   thingPage(self, Defaults, {
     title: messages.message("defaultsTitle"),
+    settings: { component: GlobalSettings, read: ["preferences"] as const },
     icon: StudioMark,
     views: [],
     configuration: true,
@@ -112,27 +122,27 @@ function StudioView({ root: appRoot, path, focus }: AppProps) {
   // A session cannot host a session list; use its containing workspace.
   const index = path.findIndex((step) => step.workspace === appRoot);
   const scoped = path[index]?.kind === SessionWorkspace.name ? path[index - 1] : path[index];
-  const root =
-    scoped?.workspace ??
-    path[0]?.workspace ??
-    (home.kind === "ready" ? home.held.data.info.workspace : undefined);
-  if (!root) return null;
-  if (home.kind === "loading") return null;
+  const global = home.kind === "ready" ? home.held.data.info : undefined;
+  const pi = global?.workspace;
+  const root = scoped?.workspace ?? path[0]?.workspace ?? pi;
+  if (!root || home.kind === "loading") return null;
   const shell = (
-    <SessionMethods
-      pi={home.kind === "ready" ? home.held.data.info.workspace : (path.at(-1)?.workspace ?? root)}
-    >
-      <Shell key={root} root={root} path={path} />
+    <SessionMethods pi={pi ?? path.at(-1)?.workspace ?? root}>
+      <Shell pi={global?.present ? pi : undefined} key={root} root={root} path={path} />
     </SessionMethods>
   );
-  return home.kind === "ready" ? (
-    <StudioDefaults pi={home.held.data.info.workspace}>{shell}</StudioDefaults>
-  ) : (
-    shell
-  );
+  return pi ? <StudioDefaults pi={pi}>{shell}</StudioDefaults> : shell;
 }
 
-function Shell({ root, path }: { root: WorkspaceId; path: AppProps["path"] }) {
+function Shell({
+  pi,
+  root,
+  path,
+}: {
+  pi: WorkspaceId | undefined;
+  root: WorkspaceId;
+  path: AppProps["path"];
+}) {
   const { t } = useMessages(messages);
   const links = useLinks();
   const phone = useNarrowViewport();
@@ -233,16 +243,17 @@ function Shell({ root, path }: { root: WorkspaceId; path: AppProps["path"] }) {
           <ForumIcon />
         </button>
         <div className={styles.actions} ref={setArea} />
-        <button
-          type="button"
-          title={t("settings")}
-          aria-label={t("settings")}
-          onClick={() =>
-            links.open({ kind: "workspace", workspace: row?.workspace ?? root }, { kind: "settings" })
-          }
-        >
-          <SettingsIcon />
-        </button>
+        {pi && (
+          <button
+            type="button"
+            data-studio-global-settings=""
+            title={t("globalSettings")}
+            aria-label={t("globalSettings")}
+            onClick={() => links.open({ kind: "workspace", workspace: pi }, { kind: "settings" })}
+          >
+            <SettingsIcon />
+          </button>
+        )}
       </aside>
       {phone && visible && (
         <button className={styles.backdrop} aria-label={t("toggle")} onClick={() => showMobileList(false)} />

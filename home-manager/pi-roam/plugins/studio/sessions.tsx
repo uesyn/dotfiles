@@ -16,6 +16,7 @@ import {
   FolderIcon,
   FolderOpenIcon,
   AppsIcon,
+  SettingsIcon,
   ErrorLine,
   NotAvailable,
   useAction,
@@ -26,7 +27,7 @@ import {
   useMessageText,
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { MethodSettings, ProjectMethods, useMethods } from "./session-providers.tsx";
+import { ProjectMethods, useMethods } from "./session-providers.tsx";
 import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { CommandMenuButton } from "@earendil-works/pi-roam/v1/web/commands";
@@ -110,6 +111,8 @@ function Create({ place, row }: { place: WorkspaceId; row?: RailRow | undefined 
 type LevelProps = { path: WorkspaceId[]; active: readonly WorkspaceId[] };
 
 function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
+  const links = useLinks();
+  const { t } = useMessages(messages);
   const reveal = useContext(CreationTarget)?.reveal;
   const here = active.includes(child.workspace);
   const [expanded, setExpanded] = useState(here);
@@ -141,7 +144,18 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
           <span>{child.name}</span>
         </button>
         {expanded && child.presence.kind === "present" && <Create place={child.workspace} row={row} />}
-        {expanded && project && <MethodSettings place={child.workspace} name={child.name} />}
+        {project && (
+          <button
+            type="button"
+            className={styles.add}
+            data-studio-project-settings={child.workspace}
+            title={t("projectSettings", child.name)}
+            aria-label={t("projectSettings", child.name)}
+            onClick={() => links.open({ kind: "workspace", workspace: child.workspace }, { kind: "settings" })}
+          >
+            <SettingsIcon />
+          </button>
+        )}
       </div>
       {expanded && <Level path={path} active={active} />}
     </li>

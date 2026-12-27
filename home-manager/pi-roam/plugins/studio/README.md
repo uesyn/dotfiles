@@ -10,14 +10,16 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   uses session defaults; the first message names the session. Studio never
   mounts a pre-session composer. In Studio the standard **New session** command reveals the list and focuses
   the current place's **+** if available. It does not create a session or change apps.
-- **Customize layout → Sessions → Global** controls project creation and live
-  session deletion independently. These are shared settings. Admins can change
-  them for everyone; they are not part of a personal layout reset.
+- The bottom-left gear opens Pi Roam’s **Global settings**. Open **Studio defaults**
+  to choose project session creation and live session deletion independently.
+  Admins can change these shared settings for everyone. Resetting the personal
+  layout leaves them unchanged.
   With Worktree Session and the Studio Worktree Session adapter, choose **New session with
   worktree…** for project creation.
   Global's own **+** always creates an ordinary session.
-- Use the gear beside a project's **+** to override either operation for that
-  project. **Inherit Global** follows later Global changes; **Standard** always
+- The gear on a project row opens its standard **Project settings**. Choose
+  **New here → Studio session defaults** the first time, then open **Studio session defaults**
+  directly to change either operation. **Inherit Global** follows later Global changes; **Standard** always
   uses Studio's built-in operation. Changing one does not copy the other. Only
   project admins can save overrides. Earlier device-specific creation choices
   are not imported into shared settings.
@@ -131,8 +133,7 @@ stay in Studio. A normal rail action alone never becomes a selectable method.
 ### Shared session defaults
 
 Global session methods live under `local.studio.defaults.value.sessions`.
-Project overrides use `local.studio.project-defaults` in the project, created
-on first edit. To configure Global with Home Manager:
+Project overrides use `local.studio.project-defaults` in the project. To configure Global with Home Manager:
 
 ```nix
 dotfiles.pi-roam.settings.kinds."local.studio.defaults".value.sessions = {
