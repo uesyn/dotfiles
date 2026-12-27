@@ -38,16 +38,16 @@ export async function inspect(git: Run, project: string) {
 	const head = await git("rev-parse", "--verify", "HEAD^{commit}");
 	const refs = await git(
 		"for-each-ref",
-		"--format=%(refname:strip=2)%00%(objectname)%00%(if)%(worktreepath)%(then)yes%(end)",
+		"--format=%(refname:strip=2)%00%(objectname)",
 		"refs/heads/",
 	);
 	const branches = refs
 		.split("\n")
 		.filter(Boolean)
 		.map((line) => {
-			const [name, commit, taken] = line.split("\0");
-			if (!name || !commit || taken === undefined) throw Error("Invalid Git branch");
-			return { name, commit, taken: !!taken };
+			const [name, commit] = line.split("\0");
+			if (!name || !commit) throw Error("Invalid Git branch");
+			return { name, commit };
 		});
 	return { root, prefix, current, head, branches, rows, parent };
 }
@@ -61,7 +61,7 @@ export function select(repo: Repo, target: Omit<Target, "root"> & { root: string
 }
 
 export async function create(git: Run, repo: Repo, plan: Plan) {
-	const { branch, mode, commit } = plan;
+	const { branch, commit } = plan;
 	if (repo.root !== plan.root || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw Error(stale);
 	if (branch.startsWith("-") || branch === "HEAD") throw Error("Invalid branch name");
 	await git("check-ref-format", `refs/heads/${branch}`);
@@ -69,19 +69,14 @@ export async function create(git: Run, repo: Repo, plan: Plan) {
 	const root = repo.parent + crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 	if (repo.prefix && (await git("cat-file", "-t", `${commit}:${repo.prefix.slice(0, -1)}`)) !== "tree")
 		throw Error("Project folder missing from this revision");
-	if (mode === "new") {
-		if (selected) throw Error("Branch already exists");
-		if ((plan.base ? repo.branches.find((b) => b.name === plan.base)?.commit : repo.head) !== commit)
-			throw Error(stale);
-		await git("worktree", "add", "--no-track", "-b", branch, "--", root, commit);
-		// Metadata belongs to this checkout, never to the shared repository config. If
-		// recording fails, keep the checkout but never offer its branch for deletion.
-		const base = plan.base || repo.rows.find((row) => row.root === repo.root)?.branch;
-		if (base) await recordBase(git, root, branch, base).catch(() => {});
-	} else {
-		if (!selected || selected.taken || selected.commit !== commit) throw Error(stale);
-		await git("worktree", "add", "--", root, branch);
-	}
+	if (selected) throw Error("Branch already exists");
+	if ((plan.base ? repo.branches.find((b) => b.name === plan.base)?.commit : repo.head) !== commit)
+		throw Error(stale);
+	await git("worktree", "add", "--no-track", "-b", branch, "--", root, commit);
+	// Metadata belongs to this checkout, never to the shared repository config. If
+	// recording fails, keep the checkout but never offer its branch for deletion.
+	const base = plan.base || repo.rows.find((row) => row.root === repo.root)?.branch;
+	if (base) await recordBase(git, root, branch, base).catch(() => {});
 	return { root, branch, head: commit };
 }
 
@@ -115,23 +110,6 @@ export async function mergedInto(git: Run, repo: Repo, row: Checkout): Promise<s
 	}
 }
 
-async function status(git: Run, root: string) {
-	return git(
-		"-C",
-		root,
-		"status",
-		"--porcelain=v1",
-		"-z",
-		"--no-renames",
-		"--untracked-files=all",
-		"--ignored",
-		"--ignore-submodules=none",
-	);
-}
-export async function dirty(git: Run, root: string) {
-	return !!(await status(git, root));
-}
-
 export async function checkIndex(git: Run, root: string) {
 	// -v and --stage together expose hidden flags and gitlinks in one pass.
 	// Machine output can split anywhere, including inside the mode or path.
@@ -150,13 +128,12 @@ export async function checkIndex(git: Run, root: string) {
 }
 
 // Never run from inside the directory being removed. Only a verified session deletion may discard changes.
-export async function remove(
+export async function discardSessionWorktree(
 	git: Run,
 	project: string,
 	target: Target,
 	unused: () => Promise<boolean>,
 	deleteMergedInto?: string,
-	mode: "clean" | "discard" = "clean",
 ) {
 	const repo = await inspect(git, project);
 	const row = select(repo, target);
@@ -171,16 +148,12 @@ export async function remove(
 	)
 		throw Error(stale);
 	await checkIndex(git, root);
-	const force = mode === "discard";
-	if (!force && (await dirty(git, root))) throw Error("Worktree has changes or ignored files");
 	if (deleteMergedInto !== undefined && (!deleteMergedInto || (await mergedInto(git, repo, row)) !== deleteMergedInto))
 		throw Error("Cannot verify merge into the recorded base. Refresh and select again.");
-	if (force) {
-		if (!(await unused())) throw Error("Worktree in use");
-		const fresh = select(await inspect(git, project), target);
-		if (fresh.main || fresh.locked) throw Error(stale);
-	}
-	await git("worktree", "remove", ...(force ? ["--force"] : []), "--", root);
+	if (!(await unused())) throw Error("Worktree in use");
+	const fresh = select(await inspect(git, project), target);
+	if (fresh.main || fresh.locked) throw Error(stale);
+	await git("worktree", "remove", "--force", "--", root);
 	if (deleteMergedInto !== undefined) {
 		// Two separate operations. Recheck both refs and let Git veto deletion too.
 		try {

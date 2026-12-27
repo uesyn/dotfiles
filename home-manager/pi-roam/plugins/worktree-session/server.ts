@@ -25,16 +25,7 @@ import { placeAccess, PlaceFolders } from "@earendil-works/pi-roam/v1/server/fil
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages, Worktrees } from "./contract.ts";
 import { liveSessions, usage } from "./usage.ts";
-import {
-	checkIndex,
-	create,
-	dirty,
-	inspect,
-	mergedInto,
-	remove,
-	select,
-	type Run,
-} from "./worktree-git.ts";
+import { checkIndex, create, discardSessionWorktree, inspect, mergedInto, select, type Run } from "./worktree-git.ts";
 import { NotRepository, runner } from "./worktree-runner.ts";
 
 export default defineFacet((host) => {
@@ -170,51 +161,29 @@ export default defineFacet((host) => {
 					);
 					try {
 						await request(main, ctx, async (git) =>
-							remove(
+							discardSessionWorktree(
 								git,
 								workspace,
 								target,
 								async () =>
 									!(await folders(ctx)).some((ref) => pathBelow(target.root, ref.folder) !== undefined),
 								deleteMergedInto,
-								"discard",
 							),
 						);
 						return null;
 					} catch (error) {
-						return `Session deleted. Check Worktrees before retrying cleanup. ${error instanceof Error ? error.message : "Git operation failed"}`;
+						return `Session deleted. Check Git before retrying cleanup. ${error instanceof Error ? error.message : "Git operation failed"}`;
 					}
 				},
-				// The start screen needs refs, not status and usage scans of every checkout.
 				source: ({ folder }, ctx) =>
 					request(folder, ctx, async (git) => {
 						try {
-							const { root, prefix, current, head, branches } = await inspect(git, workspace);
-							return { root: root as FolderPath, prefix, current, head, branches };
+							const { root, current, head, branches } = await inspect(git, workspace);
+							return { root: root as FolderPath, current, head, branches };
 						} catch (error) {
 							if (error instanceof NotRepository) return null;
 							throw error;
 						}
-					}),
-				inspect: ({ folder }, ctx) =>
-					request(folder, ctx, async (git) => {
-						const snapshot = await inspect(git, workspace);
-						const { parent: _, rows, ...repo } = snapshot;
-						const used = await folders(ctx);
-						const visible = [];
-						for (const row of rows) {
-							const inUse = used.some(({ folder: path }) => pathBelow(row.root, path) !== undefined);
-							const changed = await dirty(git, row.root).catch(() => true);
-							const candidate = !inUse && !changed && !row.locked && row.root !== repo.root;
-							visible.push({
-								...row,
-								root: row.root as FolderPath,
-								inUse,
-								dirty: changed,
-								mergedInto: candidate ? await mergedInto(git, snapshot, row) : null,
-							});
-						}
-						return { ...repo, root: repo.root as FolderPath, rows: visible };
 					}),
 				create: ({ folder, plan }, ctx) =>
 					request(folder, ctx, async (git, resolve) => {
@@ -231,18 +200,6 @@ export default defineFacet((host) => {
 						const repo = await inspect(git, workspace);
 						const row = select(repo, target);
 						return checkedFolder(git, resolve, row.root, repo.prefix);
-					}),
-				remove: ({ folder, target, deleteMergedInto }, ctx) =>
-					request(folder, ctx, async (git) => {
-						await remove(
-							git,
-							workspace,
-							target,
-							async () =>
-								!(await folders(ctx)).some(({ folder: path }) => pathBelow(target.root, path) !== undefined),
-							deleteMergedInto,
-						);
-						return null;
 					}),
 			};
 		},

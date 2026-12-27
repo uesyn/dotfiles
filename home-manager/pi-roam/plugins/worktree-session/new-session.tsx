@@ -24,10 +24,10 @@ import { firstOffered, ModelPicker, useSessionModels } from "@earendil-works/pi-
 import { FirstLogin, LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useRef, useState } from "react";
 import { messages, Worktrees, type Source, type Target } from "./contract.ts";
-import { worktreesPlugin } from "./plugin.ts";
+import { worktreeSessionPlugin } from "./plugin.ts";
 import styles from "./worktrees.module.css";
 
-export const startCommand = { id: worktreesPlugin.id("start"), title: messages.message("start"), keys: ["mod+enter"] };
+export const startCommand = { id: worktreeSessionPlugin.id("start"), title: messages.message("start"), keys: ["mod+enter"] };
 const makes = { makes: SessionWorkspace } as const;
 const read = ["info", "makes"] as const;
 const none = [] as const;
@@ -190,7 +190,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 				if (!repo || !api || !machine || !folder || !commit) return;
 				setStage("Creating worktree…");
 				const checkout = await api.create(
-					{ folder, plan: { mode: "new", branch, base, root: repo.root, commit } },
+					{ folder, plan: { branch, base, root: repo.root, commit } },
 					ctx,
 				);
 				location = { kind: "folder", location: { machine, folder: checkout.folder } };

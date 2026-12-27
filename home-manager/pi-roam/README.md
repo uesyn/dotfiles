@@ -87,8 +87,8 @@ the shared-root installation has not yet been verified end-to-end.
 
 Home Manager installs [Studio](plugins/studio/README.md) (`local.studio`)
 without changing the Start app. Set `dotfiles.pi-roam.studio.enable = false;`
-to omit Studio and its [Worktrees adapter](plugins/studio-worktrees/web.ts).
-The adapter makes Worktrees available under **Customize layout → Sessions**
+to omit Studio and its [Worktree Session adapter](plugins/studio-worktree-session/web.ts).
+The adapter makes Worktree Session available under **Customize layout → Sessions**
 for project creation and active-session deletion independently. Global settings
 are shared; project admins can override either under the gear next to **+**. Both
 default to Standard. To use Studio at `/`, an owner can select **Preferences → This Pi
@@ -103,7 +103,7 @@ installed copies yourself. Coding uses its own native panes and commands.
 `settings.nix` declares [Studio defaults](plugins/studio/README.md#studio-defaults)
 under `kinds."local.studio.defaults".value` when Studio is enabled. Use
 **Customize layout → Reset Studio preferences** to drop personal overrides.
-Worktrees contributes project actions instead of replacing `StartComposer`.
+Worktree Session contributes project actions instead of replacing `StartComposer`.
 
 ## GitHub read-only plugin
 
@@ -144,22 +144,18 @@ saved thread data.
 
 ## Worktree sessions
 
-Home Manager installs [local.worktrees](plugins/worktrees/README.md) without
+Home Manager installs [local.worktree-session](plugins/worktree-session/README.md) without
 patching Coding or Sessions. In the project menu select
 **New session with worktree…**, then choose a project, machine and
 folder. **New worktree** creates a branch and checkout from HEAD or a local
 branch; **Local** uses the selected folder. **Start session** (Cmd/Ctrl+Enter)
 opens an empty session without sending a prompt.
 
-Open **Worktrees** from a project's `⋯` menu to start in an existing checkout,
-or from the session's `+` menu to move a conversation. Use **Remove…** for one
-unused checkout or **Clean up…** for several. Branches are kept by default;
-only verified merged local branches can be deleted with explicit confirmation.
 Standard **Archive** and **Delete…** never remove a checkout or branch.
 For a combined operation, use the session's `⋯` → **Delete with worktree…**.
 Git cleanup is opt-in and blocked if another session or visible archive uses
-the folder. Only this dialog allows discarding uncommitted changes by typing
-the branch name. See the [safety limits](plugins/worktrees/README.md#delete-a-session-with-its-worktree).
+the folder. Removing the checkout discards uncommitted and ignored files.
+Branch deletion is a separate opt-in for verified merged branches. See the [safety limits](plugins/worktree-session/README.md#delete-a-session-with-its-worktree).
 
 Old `.pi-…` folders are neither migrated nor removed. Use `git worktree list`
 to find them and the normal Change location command to keep using them.
@@ -176,8 +172,8 @@ include the browser test, set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   ln -s "$deps/node_modules" "$tmp/node_modules"
-  cp -r home-manager/pi-roam/plugins/worktrees "$tmp/"
-  cd "$tmp/worktrees"
+  cp -r home-manager/pi-roam/plugins/worktree-session "$tmp/"
+  cd "$tmp/worktree-session"
   node --import @earendil-works/pi-roam/v1/testing/register --test test/*.test.ts
 )
 ```

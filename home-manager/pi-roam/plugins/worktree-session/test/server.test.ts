@@ -38,17 +38,15 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 			async (r) => {
 				const api = await r.get(Worktrees, { workspace, machine });
 				const second = await r.get(Worktrees, { workspace: other, machine });
-				const read = () => api.inspect({ folder }, r);
 				const plain = join(server.home, "plain") as FolderPath;
 				await assert.rejects(api.source({ folder: plain }, r));
 				await mkdir(plain);
 				assert.equal(await api.source({ folder: plain }, r), null);
-				const repo = await read();
-				assert.equal((await api.source({ folder }, r))?.head, repo.head);
-				assert.equal(repo.rows.length, 1);
+				const repo = await api.source({ folder }, r);
+				assert.ok(repo);
 				const branch = "feature/demo";
 				const { folder: root, target } = await api.create(
-					{ folder, plan: { root: repo.root, mode: "new", base: "", commit: repo.head, branch } },
+					{ folder, plan: { root: repo.root, base: "", commit: repo.head, branch } },
 					r,
 				);
 				assert.ok(root.startsWith(`${folder}.worktrees/${workspace}/`));
@@ -58,8 +56,7 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 				await assert.rejects(api.select({ folder: root, target }, r));
 				git("-C", root, "switch", "-q", branch);
 				assert.equal(await api.select({ folder: root, target }, r), root);
-				assert.equal((await second.inspect({ folder }, r)).rows.length, 1);
-				await assert.rejects(second.remove({ folder, target }, r));
+				await assert.rejects(second.select({ folder, target }, r));
 				const make = () =>
 					db.makeWorkspace(
 						{
@@ -72,13 +69,6 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 						ctx,
 					);
 				const session = await make();
-				const used = async () => (await read()).rows.find((row) => row.root === root)?.inUse;
-				assert.equal(await used(), true);
-				await assert.rejects(api.remove({ folder, target }, r));
-				await db.setArchived({ parent: workspace, workspace: session, archived: true }, ctx);
-				assert.equal(await used(), true);
-				await assert.rejects(api.remove({ folder, target }, r));
-				await db.setArchived({ parent: workspace, workspace: session, archived: false }, ctx);
 				const preview = () => api.impact({ folder: root, session }, r);
 				const clean = await preview();
 				assert.equal(clean.inUse, false);
@@ -104,7 +94,7 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 				git("-C", root, "update-index", "--no-skip-worktree", `${prefix}9999`);
 				await writeFile(join(root, "note"), "one");
 				assert.equal(await api.deleteWithTree(request, r), null);
-				assert.equal((await read()).rows.length, 1);
+				assert.equal(git("worktree", "list").trim().split("\n").length, 1);
 				assert.ok(git("branch", "--list", branch).includes(branch));
 
 				// Git -d can veto a branch merged into its recorded base but not HEAD.
@@ -114,7 +104,7 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 				const commit = git("rev-parse", "HEAD").trim();
 				git("switch", "-q", "main");
 				const extra = await api.create(
-					{ folder, plan: { mode: "new", base: "feature-base", branch: "child", commit, root: repo.root } },
+					{ folder, plan: { base: "feature-base", branch: "child", commit, root: repo.root } },
 					r,
 				);
 				const child = await db.makeWorkspace(
@@ -140,7 +130,7 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 					r,
 				);
 				assert.match(partial ?? "", /Session deleted.*Worktree removed/);
-				assert.equal((await read()).rows.length, 1);
+				assert.equal(git("worktree", "list").trim().split("\n").length, 1);
 				assert.equal(git("rev-parse", "child").trim(), commit);
 			},
 			ctx,

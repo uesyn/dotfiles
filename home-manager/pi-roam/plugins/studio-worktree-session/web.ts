@@ -1,18 +1,18 @@
 import { defineFacet, plugin, Translations, type MessageData } from "@earendil-works/pi-roam/v1";
 
-// Studio's v1 wire contract. The adapter needs neither plugin's source or runtime exports.
+// Studio's v2 wire contract. The adapter needs neither plugin's source or runtime exports.
 type Provider = {
   readonly id: string;
   readonly title: MessageData;
-  readonly create?: readonly string[];
+  readonly create?: string;
   readonly delete?: string;
 };
 const providers = plugin("local.studio").registry<readonly Provider[], readonly Provider[]>(
   "session-providers",
-  { version: 1 },
+  { version: 2 },
 );
-const adapter = plugin("local.studio-worktrees");
-const messages = adapter.messages({ en: { title: "Worktrees" } });
+const adapter = plugin("local.studio-worktree-session");
+const messages = adapter.messages({ en: { title: "Worktree Session" } });
 
 export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
@@ -20,8 +20,8 @@ export default defineFacet((_host, self) => {
     {
       id: adapter.id("provider"),
       title: messages.message("title"),
-      create: ["local.worktrees.new-session", "local.worktrees.open"],
-      delete: "local.worktrees.delete-session",
+      create: "local.worktree-session.new-session",
+      delete: "local.worktree-session.delete-session",
     },
   ]);
 });

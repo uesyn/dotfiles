@@ -16,8 +16,8 @@ in
         };
         sessions = {
           showBranches = true;
-          createAction = "local.worktrees.new-session";
-          deleteAction = "local.worktrees.delete-session";
+          createAction = "local.worktree-session.new-session";
+          deleteAction = "local.worktree-session.delete-session";
         };
         layout = {
           filer = files;
@@ -31,7 +31,6 @@ in
             files
             changes
             "pi.terminals.pane"
-            "local.worktrees.worktrees"
           ];
           hidden = lib.optionals workbench [
             "pi.files.pane"
@@ -41,7 +40,6 @@ in
         icons = {
           ${files} = "folder";
           ${changes} = "branch";
-          "local.worktrees.worktrees" = "columns";
         };
       };
     };

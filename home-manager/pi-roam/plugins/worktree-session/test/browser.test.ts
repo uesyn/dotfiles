@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx, type FolderPath } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	BROWSER_SKIP,
@@ -15,12 +15,11 @@ import {
 	testModelProvider,
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { create, inspect } from "../worktree-git.ts";
 
 for (const viewport of [DESKTOP, PHONE])
 	test(
-		`New session, project menu and session pane (${viewport.width})`,
-		{ skip: BROWSER_SKIP, timeout: 65000 },
+		`New worktree and Local sessions (${viewport.width})`,
+		{ skip: BROWSER_SKIP, timeout: 120000 },
 		async () => {
 			const page = await openPage(
 				{ plugins: [TEST_MODEL_PROVIDER, join(import.meta.dirname, "..")], viewport, as: owner },
@@ -104,60 +103,6 @@ for (const viewport of [DESKTOP, PHONE])
 				await b.wait(`!document.querySelector('[data-start-branch]')`);
 				await click("Start session");
 				await b.wait(`document.querySelector('[data-coding-session]')`);
-				assert.equal(git("worktree", "list").trim().split("\n").length, 2);
-				await page.open(`/at/w/${project}`);
-				if (viewport === PHONE) await b.click("[data-coding-rail-open]");
-				await b.wait(`document.querySelector('[data-coding-more]')`);
-				await b.evaluate(`document.querySelector('[data-coding-more]').click()`);
-				await click("Worktrees");
-				await b.wait(`document.querySelector('[data-worktrees]')`);
-				await click("New worktree", `document.querySelector('[data-worktrees]')`);
-				const branch = await b.evaluate<string>('document.querySelector("[data-worktree-name]").value');
-				await click("Create and start session");
-				await b.wait('document.querySelector("[data-coding-session]") && !document.querySelector("[data-worktrees]")');
-				assert.ok(git("branch", "--list", branch).includes(branch));
-				await b.click("[data-coding-add]");
-				await b.click('[data-coding-add-item="local.worktrees.worktrees"]');
-				await b.wait(`document.querySelector('[data-worktrees]')?.innerText.includes(${JSON.stringify(branch)})`);
-				await b.click('[data-worktree-branch="main"]');
-				await click("Move conversation");
-				await b.wait(`document.querySelector('[data-worktree-branch="main"][data-worktree-current]')`);
-				await b.click(`[data-worktree-branch="${branch}"]`);
-				await click("Remove…");
-				await b.wait(
-					`document.querySelector('[data-worktrees] [role="checkbox"], [data-worktrees] input[type="checkbox"]')`,
-				);
-				await b.evaluate(
-					`document.querySelector('[data-worktrees] [role="checkbox"], [data-worktrees] input[type="checkbox"]').click()`,
-				);
-				await click("Remove worktree");
-				await b.wait(
-					`document.querySelector('[data-worktree-branch="main"]') && !document.querySelector('[data-worktree-branch="${branch}"]')`,
-				);
-				assert.equal(git("worktree", "list").trim().split("\n").length, 2);
-				assert.ok(git("branch", "--list", branch).includes(branch));
-
-				// Only unused checkouts appear. Mixed batches keep unmerged branches.
-				const run = async (...args: string[]) => git(...args).replace(/\n$/, "");
-				const repo = await inspect(run, project);
-				for (const id of ["clean", "ahead"]) {
-					const tree = await create(run, repo, {
-						root: repo.root as FolderPath, mode: "new", branch: id, base: "main", commit: repo.head,
-					});
-					if (id === "ahead") git("-C", tree.root, "commit", "--allow-empty", "-qm", "keep");
-				}
-				await b.click('[data-worktrees] [aria-label="Refresh"]');
-				await click("Clean up…");
-				await b.wait(`document.querySelectorAll('[data-clean-root]').length === 2`);
-				for (const index of [0, 1])
-					await b.evaluate(`document.querySelectorAll('[data-clean-root]')[${index}].click()`);
-				await b.wait(`document.querySelectorAll('[data-clean-root][aria-checked="true"]').length === 2`);
-				await b.click('[data-clean-branches]');
-				await b.click('[data-clean-confirm]');
-				await click("Clean up");
-				await b.wait(`document.querySelector('[data-worktree-branch="main"]')`);
-				assert.equal(git("branch", "--list", "clean"), "");
-				assert.ok(git("branch", "--list", "ahead").includes("ahead"));
 				assert.equal(git("worktree", "list").trim().split("\n").length, 2);
 
 				// Switching projects reloads defaults and rechecks the new folder.

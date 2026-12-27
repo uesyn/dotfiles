@@ -22,13 +22,13 @@ export type SessionProvider = {
   readonly id: string;
   readonly title: MessageData;
   readonly icon?: ComponentType;
-  readonly create?: readonly string[];
+  readonly create?: string;
   readonly delete?: string;
 };
 export const SessionProviders = plugin("local.studio").registry<
   readonly SessionProvider[],
   readonly SessionProvider[]
->("session-providers", { version: 1 });
+>("session-providers", { version: 2 });
 
 type Choice = { provider: SessionProvider; action: RailAction };
 type Operation = "create" | "delete";
@@ -123,12 +123,10 @@ export function SessionMethods({ pi, children }: { pi: WorkspaceId; children: Re
     const additions = new Map<string, Choice>();
     const removals = new Map<string, Choice>();
     for (const provider of providers ?? []) {
-      for (const id of provider.create ?? []) {
-        const action = rail.get(id);
-        if (action && !additions.has(id)) additions.set(id, { provider, action });
-      }
-      const action = provider.delete && rail.get(provider.delete);
-      if (action && !removals.has(action.id)) removals.set(action.id, { provider, action });
+      const create = provider.create && rail.get(provider.create);
+      const remove = provider.delete && rail.get(provider.delete);
+      if (create && !additions.has(create.id)) additions.set(create.id, { provider, action: create });
+      if (remove && !removals.has(remove.id)) removals.set(remove.id, { provider, action: remove });
     }
     // Never run an ambiguously classified operation, especially from a project's + button.
     for (const id of removals.keys()) {

@@ -45,11 +45,11 @@ in
     xdg.configFile."pi/plugins/local.studio" = lib.mkIf cfg.studio.enable {
       source = pkgs.callPackage ./plugins/studio/package.nix { };
     };
-    xdg.configFile."pi/plugins/local.studio-worktrees" = lib.mkIf cfg.studio.enable {
-      source = ./plugins/studio-worktrees;
+    xdg.configFile."pi/plugins/local.studio-worktree-session" = lib.mkIf cfg.studio.enable {
+      source = ./plugins/studio-worktree-session;
     };
-    xdg.configFile."pi/plugins/local.worktrees".source =
-      pkgs.callPackage ./plugins/worktrees/package.nix
+    xdg.configFile."pi/plugins/local.worktree-session".source =
+      pkgs.callPackage ./plugins/worktree-session/package.nix
         { };
     xdg.configFile."pi/plugins/local.github".source =
       pkgs.callPackage ./plugins/github-read/package.nix

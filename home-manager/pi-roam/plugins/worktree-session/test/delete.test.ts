@@ -42,7 +42,7 @@ for (const viewport of [DESKTOP, PHONE])
 			);
 			const repo = await inspect(git, project);
 			const branch = "pi/dirty";
-			const tree = await create(git, repo, { root: folder, base: "main", branch, commit: repo.head, mode: "new" });
+			const tree = await create(git, repo, { root: folder, base: "main", branch, commit: repo.head });
 			const note = join(tree.root, "note");
 			await writeFile(note, "draft");
 			// A typical dependency tree includes ignored files and symlinks.

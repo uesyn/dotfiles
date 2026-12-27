@@ -9,7 +9,7 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { PlaceFoldersSource } from "@earendil-works/pi-roam/v1/server/files";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { worktreesPlugin as worktrees } from "./plugin.ts";
+import { worktreeSessionPlugin as worktrees } from "./plugin.ts";
 
 export const liveSessions = worktrees.selection("sessions", { kinds: [SessionWorkspace], depth: "here", sort: [] });
 

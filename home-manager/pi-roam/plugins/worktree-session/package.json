@@ -1,7 +1,8 @@
 {
-  "name": "local-pi-worktrees",
+  "name": "local-pi-worktree-session",
   "version": "0.1.0",
   "private": true,
+  "description": "Start and delete sessions with Git worktrees in a Coding project.",
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit && pi-roam plugin check",

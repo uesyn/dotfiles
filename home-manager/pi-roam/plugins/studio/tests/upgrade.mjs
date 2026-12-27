@@ -14,7 +14,7 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { DefaultsV1 } from "../defaults.ts";
+import { Defaults, DefaultsV1 } from "../defaults.ts";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -41,7 +41,7 @@ function stage(from, to) {
 
 const baseline = process.env.STUDIO_UPGRADE_FROM;
 test(
-  "Studio: upgrade an active v1 store with the adapter and persist v2 settings",
+  "Studio: upgrade an active v1 store and persist v2 settings",
   {
     skip: BROWSER_SKIP || !baseline,
     timeout: 150000,
@@ -57,12 +57,10 @@ test(
       }
     });
     const studio = resolve(root, "studio");
-    const worktrees = resolve(root, "worktrees");
     stage(baseline, studio);
-    stage(resolve(import.meta.dirname, "../../worktrees"), worktrees);
     page = await openPage(
       {
-        plugins: [studio, worktrees, TEST_MODEL_PROVIDER],
+        plugins: [studio, TEST_MODEL_PROVIDER],
         viewport: DESKTOP,
         as: owner,
         ownServer: "Changes pi.json",
@@ -70,7 +68,6 @@ test(
       ctx,
     );
     const { server, browser: b } = page;
-    const adapter = resolve(server.userRoot, "local.studio-worktrees");
     const db = await thingsStore(server.host, ctx);
     const provider = await testModelProvider(
       server,
@@ -103,14 +100,11 @@ test(
     );
     const url = `/w/${db.pi}/${project}/${session}?app=local.studio.app`;
     const picker = `[data-studio-method="${project}"]`;
-    const settings = '[aria-label="Customize layout"]';
     const deletion = '[data-studio-default="delete"]';
-    const wt = "local.worktrees.delete-session";
     const select = (selector, value) =>
       b.evaluate(
         `(()=>{const s=document.querySelector('${selector}');s.value='${value}';if(s.value!=='${value}')throw Error('Missing option');s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
       );
-    let sharedCreation = ":inherit";
     async function check(upgraded) {
       await b.wait(
         `document.querySelector('[data-studio-sidebar] [role="separator"][aria-orientation="vertical"]')?.getAttribute('aria-valuenow') === '313'`,
@@ -119,16 +113,11 @@ test(
         `document.querySelector('[data-studio-session="${session}"]')?.textContent.includes('Existing session')`,
       );
       await b.wait(`document.querySelector('[data-studio-branches]')?.checked === false`);
-      // A previous browser choice is never promoted into a shared project setting.
-      await b.wait(
-        `document.querySelector('${picker}')?.value === '${upgraded ? sharedCreation : "local.worktrees.new-session"}'`,
-      );
       await b.wait(`!!document.querySelector('${deletion}') === ${upgraded}`);
       assert.deepEqual(server.pageErrors, []);
     }
     async function upgrade() {
       stage(resolve(import.meta.dirname, ".."), studio);
-      stage(resolve(import.meta.dirname, "../../studio-worktrees"), adapter);
       const { record } = await server.apply(ctx);
       assert.equal(record.stopped, null);
       for (const step of record.steps) {
@@ -144,43 +133,30 @@ test(
       );
     }
     await page.open(url);
-    await b.wait(`!!document.querySelector('${picker} option[value="local.worktrees.new-session"]')`);
-    await select(picker, "local.worktrees.new-session");
     await check(false);
     await upgrade();
-    await b.click(settings);
-    await b.wait(`document.querySelector('${deletion}')?.matches(':enabled')`);
-    await select(deletion, wt);
-    await b.wait(`document.querySelector('${deletion}')?.value === '${wt}'`);
-    await b.click(settings);
-    await page.open(url);
-    await check(true);
-    await b.wait(`document.querySelector('${deletion}')?.value === '${wt}'`);
-    // An older client still sees exactly its v1 schema, even after a v2 write.
     const { thing } = (await db.placesIn(db.pi, ctx)).find((row) => row.kind === DefaultsV1.name);
     const legacy = await server.client(page.as, ctx);
+    // Persist a v2 method without depending on any particular provider being installed.
+    await legacy.root(async (context) => {
+      const defaults = await context.get(Defaults.contract, { workspace: db.pi, thing });
+      await defaults.setMethods({ deleteAction: "missing.delete" }, context);
+    }, ctx);
+    await b.wait(`document.querySelector('${deletion}')?.value === 'missing.delete'`);
+    // An older client still sees exactly its v1 schema, even after a v2 write.
     const preferences = await legacy.root(
       async (context) =>
         (await context.get(DefaultsV1.contract, { workspace: db.pi, thing })).preferences.value,
       ctx,
     );
     assert.deepEqual(preferences, { sidebar: { width: 313 }, sessions: { showBranches: false } });
-    await b.click(`[data-studio-more="${session}"]`);
-    await b.wait(`document.querySelector('[data-studio-action="${wt}"]')?.checkVisibility()`);
-    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-action="delete"]')`), false);
-    await b.click(`[data-studio-action="${wt}"]`);
-    await b.wait(`!!document.querySelector('[data-delete-session]')`);
-    await b.evaluate(
-      `Array.from(document.querySelectorAll('[data-delete-session] button')).find(b=>b.innerText==='Cancel').click()`,
-    );
-    await b.wait(`!document.querySelector('[data-delete-session]')`);
-    sharedCreation = "local.worktrees.open";
-    await b.wait(`document.querySelector('${picker}')?.matches(':enabled')`);
-    await select(picker, sharedCreation);
-    await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.title === 'Worktrees'`);
+    await b.wait(`document.querySelector('${picker}')?.value === ':inherit'`);
+    await select(picker, "");
+    await b.wait(`document.querySelector('[data-studio-project-settings="${project}"]')?.hasAttribute('data-custom')`);
     await page.open(url);
     await check(true);
-    await b.wait(`document.querySelector('${deletion}')?.value === '${wt}'`);
+    await b.wait(`document.querySelector('${picker}')?.value === ''`);
+    await b.wait(`document.querySelector('${deletion}')?.value === 'missing.delete'`);
     assert.deepEqual(server.pageErrors, []);
     assert.deepEqual(server.errors, []);
   },

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { FolderPath } from "@earendil-works/pi-roam/v1";
-import { checkIndex, create, directory, inspect, remove, type Run } from "../worktree-git.ts";
+import { checkIndex, create, directory, inspect, discardSessionWorktree, type Run } from "../worktree-git.ts";
 
 async function setup(t: TestContext) {
 	const dir = mkdtempSync(join(tmpdir(), "worktrees-"));
@@ -28,7 +28,6 @@ async function setup(t: TestContext) {
 	const repo = await inspect(git, "project");
 	const plan = {
 		root: repo.root as FolderPath,
-		mode: "new" as const,
 		branch: "fix/cart",
 		base: "",
 		commit: repo.head,
@@ -39,7 +38,7 @@ async function setup(t: TestContext) {
 }
 
 const unused = async () => true;
-test("isolate edits, preserve the subdirectory and use a stable main checkout for existing branches", async (t) => {
+test("isolate edits, preserve the subdirectory and use a stable main checkout for linked worktrees", async (t) => {
 	const { git, target, plan, sub } = await setup(t);
 	assert.equal(readFileSync(join(sub, "a"), "utf8"), "committed");
 	assert.equal(await git("branch", "--show-current"), "main");
@@ -48,10 +47,8 @@ test("isolate edits, preserve the subdirectory and use a stable main checkout fo
 	assert.equal(repo.prefix, "sub folder/");
 	assert.equal(repo.parent, directory(plan.root, "project"));
 	await assert.rejects(inspect(linked, "other"));
-	const existing = { ...plan, root: target.root, mode: "existing" as const, branch: "topic" };
-	await create(linked, repo, existing);
-	await assert.rejects(create(linked, await inspect(linked, "project"), existing));
-	await remove(git, "project", target, unused);
+	await assert.rejects(create(linked, repo, { ...plan, root: target.root, branch: "topic" }), /already exists/);
+	await discardSessionWorktree(git, "project", target, unused);
 	assert.ok((await git("branch", "--list", plan.branch)).includes(plan.branch));
 });
 
@@ -63,20 +60,14 @@ test("refuse stale plans and unsafe project paths", async (t) => {
 	await assert.rejects(create(git, repo, { ...plan, branch: "new", commit: "0".repeat(40) }));
 });
 
-test("reject locked, changed, ignored, untracked, hidden and stale checkouts", async (t) => {
+test("reject locked, hidden and stale checkouts", async (t) => {
 	const { git, target, sub } = await setup(t);
-	const reject = () => assert.rejects(remove(git, "project", target, unused));
-	await assert.rejects(remove(git, "project", { ...target, head: "0".repeat(40) }, unused));
+	const reject = () => assert.rejects(discardSessionWorktree(git, "project", target, unused));
+	await assert.rejects(discardSessionWorktree(git, "project", { ...target, head: "0".repeat(40) }, unused));
 	await git("worktree", "lock", target.root);
 	await reject();
 	await git("worktree", "unlock", target.root);
-	for (const name of ["ignored", "other"]) {
-		writeFileSync(join(sub, name), "keep");
-		await reject();
-		rmSync(join(sub, name));
-	}
 	writeFileSync(join(sub, "a"), "changed");
-	await reject();
 	await git("-C", sub, "update-index", "--assume-unchanged", "a");
 	await reject();
 	assert.equal(readFileSync(join(sub, "a"), "utf8"), "changed");
@@ -95,10 +86,10 @@ test("a checked-out base can seed a new branch without switching either working 
 	assert.equal(await git("branch", "--show-current"), "main");
 	// A specific base, not the source checkout's current branch, was recorded.
 	await assert.rejects(
-		remove(git, "project", { ...child, root: child.root as FolderPath }, unused, "main"),
+		discardSessionWorktree(git, "project", { ...child, root: child.root as FolderPath }, unused, "main"),
 		/recorded base/,
 	);
-	await remove(
+	await discardSessionWorktree(
 		(...args) => git("-C", target.root, ...args),
 		"project",
 		{ ...child, root: child.root as FolderPath },
@@ -110,17 +101,18 @@ test("a checked-out base can seed a new branch without switching either working 
 
 test("only delete an opted-in plugin branch merged into its recorded base", async (t) => {
 	const { git, target, plan } = await setup(t);
-	await assert.rejects(remove(git, "project", target, unused, "topic"), /recorded base/);
+	await assert.rejects(discardSessionWorktree(git, "project", target, unused, "topic"), /recorded base/);
 	await assert.rejects(
-		remove(git, "project", target, async () => false, "main"),
+		discardSessionWorktree(git, "project", target, async () => false, "main"),
 		/in use/,
 	);
-	await remove(git, "project", target, unused, "main");
+	await discardSessionWorktree(git, "project", target, unused, "main");
 	assert.equal(await git("branch", "--list", plan.branch), "");
-	const repo = await inspect(git, "project");
-	const existing = await create(git, repo, { ...plan, branch: "topic", mode: "existing" });
+	// A checkout from before the removal of Existing branch has no recorded base.
+	await git("worktree", "add", "--", target.root, "topic");
+	const existing = { ...target, branch: "topic" };
 	await assert.rejects(
-		remove(git, "project", { ...existing, root: existing.root as FolderPath }, unused, "main"),
+		discardSessionWorktree(git, "project", existing, unused, "main"),
 		/recorded base/,
 	);
 	assert.equal(await git("-C", existing.root, "branch", "--show-current"), "topic");
@@ -132,8 +124,8 @@ test("unmerged commits block branch deletion even if another branch contains the
 	const head = await git("-C", target.root, "rev-parse", "HEAD");
 	await git("branch", "-f", "topic", head);
 	for (const base of ["main", "topic"])
-		await assert.rejects(remove(git, "project", { ...target, head }, unused, base), /recorded base/);
-	await remove(git, "project", { ...target, head }, unused);
+		await assert.rejects(discardSessionWorktree(git, "project", { ...target, head }, unused, base), /recorded base/);
+	await discardSessionWorktree(git, "project", { ...target, head }, unused);
 	assert.equal(await git("rev-parse", target.branch), head);
 });
 
@@ -147,7 +139,7 @@ test("a changed ref after worktree removal prevents the second operation", async
 		}
 		return answer;
 	};
-	await assert.rejects(remove(race, "project", target, unused, "main"), /Worktree removed/);
+	await assert.rejects(discardSessionWorktree(race, "project", target, unused, "main"), /Worktree removed/);
 	assert.equal(await git("rev-parse", target.branch), await git("rev-parse", "HEAD"));
 });
 
@@ -161,11 +153,11 @@ test("session removal skips file scans but rechecks usage and locks", async (t) 
 		return git(...args);
 	};
 	let calls = 0;
-	await assert.rejects(remove(guarded, "project", target, async () => ++calls === 1, undefined, "discard"), /in use/);
+	await assert.rejects(discardSessionWorktree(guarded, "project", target, async () => ++calls === 1), /in use/);
 	await git("worktree", "lock", target.root);
-	await assert.rejects(remove(guarded, "project", target, unused, undefined, "discard"), /Protected checkout/);
+	await assert.rejects(discardSessionWorktree(guarded, "project", target, unused), /Protected checkout/);
 	await git("worktree", "unlock", target.root);
-	await remove(guarded, "project", target, unused, undefined, "discard");
+	await discardSessionWorktree(guarded, "project", target, unused);
 });
 
 
@@ -180,6 +172,7 @@ test("index checks handle split records and reject hidden, nested or truncated e
 	suffix = "H 100644 incomplete";
 	await assert.rejects(checkIndex(streamed, target.root));
 	suffix = "";
+	writeFileSync(join(sub, "a"), "changed");
 	await git("-C", sub, "update-index", "--assume-unchanged", "a");
 	await assert.rejects(checkIndex(streamed, target.root));
 	await git("-C", sub, "update-index", "--no-assume-unchanged", "a");

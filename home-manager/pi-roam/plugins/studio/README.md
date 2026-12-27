@@ -13,8 +13,8 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
 - **Customize layout → Sessions → Global** controls project creation and live
   session deletion independently. These are shared settings. Admins can change
   them for everyone; they are not part of a personal layout reset.
-  With Worktrees and the Studio Worktrees adapter, choose **New session with
-  worktree…** or **Worktrees** (existing checkout picker) for project creation.
+  With Worktree Session and the Studio Worktree Session adapter, choose **New session with
+  worktree…** for project creation.
   Global's own **+** always creates an ordinary session.
 - Use the gear beside a project's **+** to override either operation for that
   project. **Inherit Global** follows later Global changes; **Standard** always
@@ -34,7 +34,7 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   **Restore** returns a session to its original place without leaving Archive.
   Archived rows also have a **⋯** menu. Only people with Move permission
   there see Restore and Delete. **Restore session…** in the command menu also
-  restores and opens the session. Coding rail actions (including Worktrees
+  restores and opens the session. Coding rail actions (including Worktree Session
   deletion) are never evaluated for archived sessions.
   To opt in, contribute to Studio's `ArchiveActions` web registry
   (`local.studio.archive-actions`, version 1). Its `ArchiveAction` entries use
@@ -42,7 +42,7 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   `ArchivedRow`, including `parent` and `archivedAt`. See `tests/fixtures/actions/web.ts`.
   **Delete session…** asks for confirmation and permanently removes the session
   and its contents for everyone, not the Git checkout or branch. The optional
-  **Delete with worktree…** opens Worktrees' separate review and confirmation.
+  **Delete with worktree…** opens a separate confirmation dialog.
   When chosen as the deletion method, it moves to the final destructive slot
   instead of the built-in item. This only affects active session rows, not the
   command menu, archived rows, or other apps. A missing or inapplicable choice
@@ -104,13 +104,13 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
 
 ## Session providers
 
-Studio serves `local.studio.session-providers` (web registry, version 1).
+Studio serves `local.studio.session-providers` (web registry, version 2).
 See `session-providers.tsx` for the contract and
-[`../studio-worktrees/web.ts`](../studio-worktrees/web.ts) for a standalone
+[`../studio-worktree-session/web.ts`](../studio-worktree-session/web.ts) for a standalone
 adapter. A plugin can name its own or another plugin's `CodingRailActions`.
 Declare a unique provider `id`, translated `title`, optional `icon`, and either
-or both of `create` (array of project action IDs) and `delete` (one live session
-action ID). Adapters should require Studio and the plugin they integrate.
+or both of `create` (one project action ID) and `delete` (one live session
+action ID). Register separate providers for additional methods. Adapters should require Studio and the plugin they integrate.
 No Studio runtime import or modification of the action owner is needed.
 
 Only install trusted adapters: the declaration classifies an action, not its
@@ -129,8 +129,8 @@ on first edit. To configure Global with Home Manager:
 ```nix
 dotfiles.pi-roam.settings.kinds."local.studio.defaults".value.sessions = {
   showBranches = true;
-  createAction = "local.worktrees.new-session";
-  deleteAction = "local.worktrees.delete-session";
+  createAction = "local.worktree-session.new-session";
+  deleteAction = "local.worktree-session.delete-session";
 };
 ```
 
@@ -222,8 +222,8 @@ Studio does not require other local plugins. An owner can choose Studio under
 
 Install development dependencies with `npm install --ignore-scripts`, then run
 `npm run typecheck`. Set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` before
-`npm test`. Set `STUDIO_WORKTREES` to a Worktrees plugin directory to also run
-the optional integration test with the sibling Studio Worktrees adapter. Browser tests stage the Studio sources outside
+`npm test`. Set `STUDIO_WORKTREE_SESSION` to a Worktree Session plugin directory to also run
+the optional integration test with the sibling Studio Worktree Session adapter. Browser tests stage the Studio sources outside
 `node_modules` so Pi Roam resolves the host API, not the local development copy.
 To test the Threads shortcut with the bottom panel open and folded, set
 `STUDIO_THREADS` to the prepared `../review-workbench/` package root (not its `threads/`
@@ -231,7 +231,7 @@ subdirectory). This loads all four plugins including the generated PDF assets.
 
 To test migration, injected failure, forward repair and v1 backup restoration,
 set the browser test variables above and run from this directory with a
-pre-provider Studio revision (here `main`). The test copies both versions into
+pre-provider Studio revision (here `0d6fb3d`). The test copies both versions into
 temporary folders and calls only the isolated test server's apply API.
 
 ```sh
@@ -239,7 +239,7 @@ temporary folders and calls only the isolated test server's apply API.
   set -eu
   old=$(mktemp -d)
   trap 'rm -rf "$old"' EXIT
-  git archive main . | tar -x -C "$old"
+  git archive 0d6fb3d . | tar -x -C "$old"
   STUDIO_UPGRADE_FROM="$old" node --import @earendil-works/pi-roam/v1/testing/register --test tests/upgrade.mjs
 )
 ```

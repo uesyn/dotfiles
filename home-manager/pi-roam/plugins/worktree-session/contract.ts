@@ -5,7 +5,6 @@ import {
 	method,
 	nullable,
 	obj,
-	oneOf,
 	opt,
 	Server,
 	type Static,
@@ -14,10 +13,9 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 
-import { worktreesPlugin as worktrees } from "./plugin.ts";
+import { worktreeSessionPlugin as worktrees } from "./plugin.ts";
 export const messages = worktrees.messages({
 	en: {
-		title: "Worktrees",
 		newSession: "New session with worktree…",
 		start: "Start session",
 		deleteSession: "Delete with worktree…",
@@ -25,27 +23,16 @@ export const messages = worktrees.messages({
 	},
 });
 
-const identity = { root: FolderPath, branch: str(), head: str() };
-const Target = obj(identity);
+const Target = obj({ root: FolderPath, branch: str(), head: str() });
 export type Target = Static<typeof Target>;
-const source = {
+const Source = obj({
 	root: FolderPath,
-	prefix: str(),
 	current: str(),
 	head: str(),
-	branches: arr(obj({ name: str(), commit: str(), taken: bool() })),
-};
-const Source = obj(source);
-export type Source = Static<typeof Source>;
-const Repository = obj({
-	...source,
-	rows: arr(
-		obj({ ...identity, main: bool(), locked: bool(), inUse: bool(), dirty: bool(), mergedInto: nullable(str()) }),
-	),
+	branches: arr(obj({ name: str(), commit: str() })),
 });
-export type Repository = Static<typeof Repository>;
+export type Source = Static<typeof Source>;
 const Plan = obj({
-	mode: oneOf("new", "existing"),
 	branch: str({ min: 1, max: 512 }),
 	base: str({ max: 512 }),
 	commit: str({ min: 40, max: 64 }),
@@ -63,7 +50,7 @@ const Impact = obj({
 });
 export type Impact = Static<typeof Impact>;
 export const Worktrees = worktrees.remote("git", {
-	version: 5,
+	version: 7,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -79,9 +66,7 @@ export const Worktrees = worktrees.remote("git", {
 			nullable(str()),
 		),
 		source: method(obj({ folder: FolderPath }), nullable(Source)),
-		inspect: method(obj({ folder: FolderPath }), Repository),
 		create: method(obj({ folder: FolderPath, plan: Plan }), obj({ folder: FolderPath, target: Target })),
 		select: method(obj({ folder: FolderPath, target: Target }), FolderPath),
-		remove: method(obj({ folder: FolderPath, target: Target, deleteMergedInto: opt(str({ min: 1 })) })),
 	},
 });
