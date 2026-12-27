@@ -17,8 +17,6 @@ import {
   FolderOpenIcon,
   AppsIcon,
   SettingsIcon,
-  TerminalIcon,
-  useRegistry,
   ErrorLine,
   NotAvailable,
   useAction,
@@ -31,9 +29,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { ProjectMethods, useMethods } from "./session-providers.tsx";
 import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
-import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
-import { TimeAgo, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
+import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { CommandMenuButton } from "@earendil-works/pi-roam/v1/web/commands";
 import { SessionRow } from "./session-menu.tsx";
 import { BranchLabel } from "./workspace.tsx";
@@ -45,7 +41,6 @@ const CreationTarget = createContext<{
   place: WorkspaceId;
   button: RefObject<HTMLButtonElement | null>;
   onSelect: () => void;
-  onTerminal: (id: WorkspaceId) => void;
   onRemoved: (id: WorkspaceId) => void;
   reveal: number;
 } | null>(null);
@@ -113,59 +108,6 @@ function Create({ place, row }: { place: WorkspaceId; row?: RailRow | undefined 
   );
 }
 
-function ProjectTerminal({ place, name }: { place: WorkspaceId; name: string }) {
-  const { t } = useMessages(messages);
-  const target = useContext(CreationTarget);
-  const parts = useRegistry(SessionParts);
-  const access = useWorkspace(place, makes);
-  const nearest = useNearestDefaults(place);
-  const machines = useMachines(place);
-  const action = useAction();
-  const location = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
-  const make =
-    access.kind === "ready" && mayMake(access.held.data.makes, SessionWorkspace)
-      ? access.held.can.make
-      : undefined;
-  if (
-    !target ||
-    !make ||
-    location?.kind !== "folder" ||
-    !parts?.some((p) => p.part === "pi.terminals.pane") ||
-    machines.kind !== "ready" ||
-    !machines.rows.some(
-      (m) =>
-        m.machine === location.location.machine && m.access === "use" && m.agentsWork && m.status === "ready",
-    )
-  )
-    return null;
-  const label = t("projectTerminal", name);
-  return (
-    <>
-      <button
-        type="button"
-        className={styles.add}
-        data-studio-project-terminal={place}
-        title={label}
-        aria-label={label}
-        disabled={action.pending}
-        onClick={() =>
-          void action.run(async (ctx) => {
-            // Pin the project's own machine and folder, bypassing worktree providers.
-            const { workspace } = await make.makeWorkspace(
-              { kind: SessionWorkspace.name, name: t("terminal"), input: { location } },
-              ctx,
-            );
-            if (!ctx.abortSignal?.aborted) target.onTerminal(workspace);
-          })
-        }
-      >
-        <TerminalIcon />
-      </button>
-      <ErrorLine text={action.error} />
-    </>
-  );
-}
-
 type LevelProps = { path: WorkspaceId[]; active: readonly WorkspaceId[] };
 
 function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
@@ -201,8 +143,9 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
           {expanded ? <FolderOpenIcon /> : <FolderIcon />}
           <span>{child.name}</span>
         </button>
-        {expanded && child.presence.kind === "present" && <Create place={child.workspace} row={row} />}
-        {expanded && project && <ProjectTerminal place={child.workspace} name={child.name} />}
+        {(project || expanded) && child.presence.kind === "present" && (
+          <Create place={child.workspace} row={row} />
+        )}
         {project && (
           <button
             type="button"

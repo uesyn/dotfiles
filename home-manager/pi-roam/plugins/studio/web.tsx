@@ -29,12 +29,11 @@ import {
   usePageSlot,
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { commandsAt, useCommandsVersion } from "@earendil-works/pi-roam/v1/web/kit";
 import { TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
 import { Frame } from "./frame.tsx";
 import { PanelIcon } from "./tools.tsx";
 import { useShell, Repository } from "./workspace.tsx";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { StudioMark, Contours } from "./mark.tsx";
 import { type ArchiveAction, ArchiveActions, messages, Studio } from "./plugin.ts";
@@ -135,45 +134,6 @@ function StudioView({ root: appRoot, path, focus }: AppProps) {
   return pi ? <StudioDefaults pi={pi}>{shell}</StudioDefaults> : shell;
 }
 
-// The native command becomes available only once this session's location and
-// machine permissions resolve. Use the frame's scope, never the sidebar focus.
-function StartTerminal({ done }: { done: () => void }) {
-  const anchor = useRef<HTMLSpanElement>(null);
-  const started = useRef(false);
-  const version = useCommandsVersion();
-  const [failure, setFailure] = useState<string>();
-  const { t } = useMessages(messages);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (!started.current) setFailure(t("terminalFailed"));
-    }, 15000);
-    return () => clearTimeout(timer);
-  }, [t]);
-  useEffect(() => {
-    if (failure || started.current || !anchor.current) return;
-    const launch = commandsAt(anchor.current).find((item) => item.command === "pi.terminals.new");
-    if (!launch) return;
-    started.current = true;
-    // Pi Roam 1.12's New terminal handler returns its useAction result.
-    void Promise.resolve(launch.handler.run(undefined)).then(
-      (result) => {
-        if (
-          result &&
-          typeof result === "object" &&
-          "kind" in result &&
-          result.kind === "failed" &&
-          "error" in result &&
-          typeof result.error === "string"
-        )
-          setFailure(result.error);
-        else done();
-      },
-      () => setFailure(t("terminalFailed")),
-    );
-  }, [version, failure, t, done]);
-  return failure ? <ErrorLine text={failure} /> : <span hidden ref={anchor} />;
-}
-
 function Shell({
   pi,
   root,
@@ -194,12 +154,6 @@ function Shell({
   );
   const { shell, grip, size, inset, shared } = useShell();
 
-  const [terminal, setTerminal] = useState<WorkspaceId>();
-  // Cancel a pending launch on departure; revisiting a tab must never start another shell.
-  const clearTerminal = useCallback(() => {
-    setTerminal((id) => id === session ? undefined : id);
-  }, [session]);
-  useEffect(() => clearTerminal, [clearTerminal]);
   const [panels, setPanels] = useState<HTMLDivElement | null>(null);
   const [lower, setLower] = useState<HTMLDivElement | null>(null);
   const [area, setArea] = useState<HTMLDivElement | null>(null);
@@ -319,10 +273,6 @@ function Shell({
           parentPath={path.slice(0, base).map((step) => step.workspace)}
           target={{
             onSelect: () => showMobileList(false),
-            onTerminal: (workspace) => {
-              setTerminal(workspace);
-              links.open({ kind: "workspace", workspace }, destination);
-            },
             onRemoved: (id) => {
               if (session === id) close(id);
             },
@@ -374,7 +324,6 @@ function Shell({
         </div>
         {session ? (
           <div className={styles.frame}>
-            {terminal === session && <StartTerminal key={`terminal:${session}`} done={clearTerminal} />}
             <Frame
               key={session}
               session={sessionOf(session)}

@@ -1,7 +1,7 @@
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -21,56 +21,6 @@ import { openMethods, setMethod } from "./fixtures/settings.mjs";
 
 import { studioRoot as root } from "./fixtures/studio.mjs";
 const app = "?app=local.studio.app";
-test(
-  "project terminal opens once in the project folder",
-  { skip: BROWSER_SKIP, timeout: 60000 },
-  async (t) => {
-    const plugins = [root, TEST_MODEL_PROVIDER];
-    const worktrees = process.env.STUDIO_WORKTREE_SESSION;
-    if (worktrees) plugins.push(resolve(worktrees), resolve(import.meta.dirname, "../../studio-worktree-session"));
-    const page = await openPage({ plugins, viewport: DESKTOP, as: owner }, ctx);
-    t.after(() => page.close(ctx));
-    const b = page.browser;
-    const db = await thingsStore(page.server.host, ctx);
-    const provider = await testModelProvider(page.server, { workspace: db.pi, by: page.as, script: [] }, ctx);
-    const folder = resolve(page.server.home, "project folder");
-    mkdirSync(folder);
-    const project = await db.makeWorkspace(
-      {
-        workspace: db.pi,
-        kind: Project.name,
-        name: "Demo",
-        input: { folder, model: { provider, model: "faux-1", thinking: "off" } },
-        by: { kind: "person", person: page.as.person },
-      },
-      ctx,
-    );
-    await page.open(`/w/${db.pi}/${project}${app}`);
-    if (worktrees) {
-      await b.wait(`!!document.querySelector('[data-studio-project-terminal="${project}"]')`);
-      await openMethods(b, db, project);
-      await setMethod(b, "[data-studio-method]", "local.worktree-session.new-session");
-      await page.open(`/w/${db.pi}/${project}${app}`);
-      await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.title === 'New session with worktree…'`);
-    }
-    const button = `[data-studio-project-terminal="${project}"]`;
-    await b.wait(
-      `!!document.querySelector('[data-studio-add="${project}"] + ${button} + [data-studio-project-settings="${project}"]')`,
-    );
-    await b.click(button);
-    await b.wait(`!!document.querySelector('[data-terminal]')`);
-    await b.wait(`document.querySelector('[data-terminals-where]')?.title.includes("project folder")`);
-    const id = await b.evaluate(`document.querySelector('[data-terminal]').dataset.terminal`);
-    await b.click(button);
-    await b.wait(
-      `document.querySelectorAll('[data-studio-tab]').length === 2 && !!document.querySelector('[data-terminal]:not([data-terminal="${id}"])')`,
-    );
-    await b.click("[data-studio-tab]:not([aria-current])");
-    await b.wait(`!!document.querySelector('[data-terminal="${id}"]')`);
-    assert.equal(await b.evaluate(`document.querySelectorAll('[data-terminals-item]').length`), 1);
-  },
-);
-
 for (const withWorktrees of [false, true]) {
   test(
     `Studio session list and native panes (Worktrees: ${withWorktrees})`,
@@ -118,7 +68,16 @@ for (const withWorktrees of [false, true]) {
       }
       await page.open(`/w/${db.pi}/${project}${app}`);
       const add = `[data-studio-add="${project}"]`;
-      await wait(add);
+      const settings = `[data-studio-project-settings="${project}"]`;
+      const toggle = '[data-studio-sidebar] button[title="Demo"]';
+      await wait(`${toggle}[aria-expanded="true"]`);
+      for (const expanded of [false, true]) {
+        await b.click(toggle);
+        await wait(`${toggle}[aria-expanded="${expanded}"]`);
+        for (const selector of [add, settings]) {
+          await b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+        }
+      }
       await wait("[data-studio-empty]");
       const separator = '[data-studio-sidebar] [role="separator"]';
       await b.drag(separator, 365, 350);
@@ -688,7 +647,7 @@ test(
     await b.click('[data-studio-tool="pi.debug.session-info"]');
     await b.wait(`!!document.querySelector('[data-studio-view="pi.debug.session-info"]')`);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-message]')`), false);
-    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add],[data-studio-project-terminal]')`), false);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add]')`), false);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-global-settings]')`), false);
     await b.wait(`!!document.querySelector('[data-studio-project-settings="${project}"]')`);
     const db = await thingsStore(page.server.host, ctx);
