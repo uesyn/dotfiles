@@ -87,7 +87,11 @@ the shared-root installation has not yet been verified end-to-end.
 
 Home Manager installs [Studio](plugins/studio/README.md) (`local.studio`)
 without changing the Start app. Set `dotfiles.pi-roam.studio.enable = false;`
-to omit Studio. To use it at `/`, an owner can select **Preferences → This Pi
+to omit Studio and its [Worktrees adapter](plugins/studio-worktrees/web.ts).
+The adapter makes Worktrees available under **Customize layout → Sessions**
+for project creation and active-session deletion independently. Global settings
+are shared; project admins can override either under the gear next to **+**. Both
+default to Standard. To use Studio at `/`, an owner can select **Preferences → This Pi
 → Start app → Studio** for everyone on this Pi. Explicit `?app=` links and
 workspace **Opens with** settings remain independent. Removing automatic
 management does not reset a previously saved choice.

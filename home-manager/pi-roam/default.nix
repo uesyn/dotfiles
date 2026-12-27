@@ -45,6 +45,9 @@ in
     xdg.configFile."pi/plugins/local.studio" = lib.mkIf cfg.studio.enable {
       source = pkgs.callPackage ./plugins/studio/package.nix { };
     };
+    xdg.configFile."pi/plugins/local.studio-worktrees" = lib.mkIf cfg.studio.enable {
+      source = ./plugins/studio-worktrees;
+    };
     xdg.configFile."pi/plugins/local.worktrees".source =
       pkgs.callPackage ./plugins/worktrees/package.nix
         { };

@@ -29,7 +29,11 @@ for (const withWorktrees of [false, true]) {
     },
     async (t) => {
       const plugins = [root, TEST_MODEL_PROVIDER];
-      if (withWorktrees) plugins.push(resolve(process.env.STUDIO_WORKTREES));
+      if (withWorktrees)
+        plugins.push(
+          resolve(process.env.STUDIO_WORKTREES),
+          resolve(import.meta.dirname, "../../studio-worktrees"),
+        );
       const threads = withWorktrees && process.env.STUDIO_THREADS;
       if (threads) plugins.push(resolve(threads));
       const page = await openPage({ plugins, viewport: DESKTOP, as: owner }, ctx);
@@ -82,8 +86,12 @@ for (const withWorktrees of [false, true]) {
       await b.wait(`document.activeElement?.matches('${add}')`);
       if (withWorktrees) {
         await wait('[data-studio-method] option[value="local.worktrees.new-session"]');
+        await b.click(`[data-studio-project-settings="${project}"]`);
+        await b.wait(`document.querySelector('[data-studio-method]')?.matches(':enabled')`);
         await b.evaluate(`(() => { const s = document.querySelector('[data-studio-method]');
         s.value = 'local.worktrees.new-session'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        await b.wait(`document.querySelector('${add}')?.title === 'New session with worktree…'`);
+        await b.click(`[data-studio-project-settings="${project}"]`);
         await b.click(add);
         await wait("[data-worktrees-start]");
         await b.wait(`document.body.innerText.includes('Local only')`);
@@ -105,9 +113,67 @@ for (const withWorktrees of [false, true]) {
       const id = await b.evaluate(`document.querySelector('[data-studio-tab]').dataset.studioTab`);
       if (withWorktrees) {
         await b.click(`[data-studio-more="${id}"]`);
-        await wait('[data-studio-action="worktree"]');
+        await wait('[data-studio-action="local.worktrees.delete-session"]');
         await wait('[data-studio-action="delete"]');
-        await b.click('[data-studio-action="worktree"]');
+        await b.click('[data-studio-action="local.worktrees.delete-session"]');
+        await wait("[data-delete-session]");
+        await b.evaluate(
+          `Array.from(document.querySelectorAll('[data-delete-session] button')).find(b=>b.innerText==='Cancel').click()`,
+        );
+        await b.wait(`!document.querySelector('[data-delete-session]')`);
+
+        // The adapter is separate from the plugin that owns all three rail actions.
+        const preference = '[aria-label="Customize layout"]';
+        const set = async (selector, value) => {
+          await b.wait(`document.querySelector('${selector}')?.matches(':enabled')`);
+          await b.evaluate(`(() => {
+          const s = document.querySelector('${selector}'); s.value = '${value}';
+          if (s.value !== '${value}') throw Error('Missing choice: ' + '${value}');
+          s.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+          await b.wait(
+            `document.querySelector('${selector}')?.value === '${value}' && !document.querySelector('${selector}').disabled`,
+          );
+        };
+        await b.click(preference);
+        await set('[data-studio-default="create"]', "local.worktrees.open");
+        await set('[data-studio-default="delete"]', "local.worktrees.delete-session");
+        await b.click(preference);
+        const method = `document.querySelector('${add}').title`;
+        await b.wait(`${method} === 'New session with worktree…'`);
+        await set("[data-studio-method]", ":inherit");
+        await b.wait(`${method} === 'Worktrees'`);
+        await b.click(add);
+        await wait("[data-worktrees]");
+        await b.call("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await b.call("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await b.wait(`!document.querySelector('[data-worktrees]')`);
+        await set("[data-studio-method]", "");
+        await set("[data-studio-project-delete]", "");
+        await b.click(`[data-studio-more="${id}"]`);
+        await wait('[data-studio-action="delete"]');
+        await b.click(`[data-studio-more="${id}"]`);
+        await set("[data-studio-project-delete]", ":inherit");
+        await b.wait(`${method} === 'New session'`);
+        await b.click(`[data-studio-more="${id}"]`);
+        await wait('[data-studio-action="local.worktrees.delete-session"]');
+        assert.deepEqual(
+          await b.evaluate(
+            `Array.from(document.querySelectorAll('[data-studio-action]'),e=>e.dataset.studioAction)`,
+          ),
+          ["rename", "move", "share", "settings", "archive", "local.worktrees.delete-session"],
+        );
+        await b.click('[data-studio-action="local.worktrees.delete-session"]');
         await wait("[data-delete-session]");
         await b.evaluate(
           `Array.from(document.querySelectorAll('[data-delete-session] button')).find(b=>b.innerText==='Cancel').click()`,

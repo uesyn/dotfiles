@@ -1,7 +1,20 @@
-import { plugin } from "@earendil-works/pi-roam/v1";
+import type { Links } from "@earendil-works/pi-roam/v1/web";
+import type { RailAction } from "@earendil-works/pi-roam/v1/web/coding";
+import { type ArchivedRow, type Context, plugin } from "@earendil-works/pi-roam/v1";
 
 export const studio = plugin("local.studio");
 export const Studio = studio.app("app");
+// Archived sessions are not rail rows. Plugins must opt in to this separate contract.
+export type SessionAction<Row> = Pick<RailAction, "id" | "order" | "title" | "icon"> & {
+  readonly appliesTo?: (row: Row) => boolean;
+  readonly run: (row: Row, ctx: Context, links: Pick<Links, "open">) => Promise<void>;
+};
+export type ArchiveAction = SessionAction<ArchivedRow>;
+export const ArchiveActions = studio.registry<readonly ArchiveAction[], readonly ArchiveAction[]>(
+  "archive-actions",
+  { version: 1 },
+);
+
 export const messages = studio.messages({
   en: {
     readDefaults: "Read Studio defaults",
@@ -32,6 +45,7 @@ export const messages = studio.messages({
     newThing: "New…",
     unavailable: "Not available",
     loading: "Loading…",
+    defaultsUnavailable: "Studio defaults unavailable. Inherited session actions are disabled.",
     branches: "Show last seen branches",
     folder: "Folder",
     branch: "Branch",
@@ -67,7 +81,16 @@ export const messages = studio.messages({
     sessions: "Sessions",
     global: "Global",
     create: "New session",
-    method: "Creation method",
+    defaultCreation: "Default creation method",
+    deletionMethod: "Deletion method",
+    standard: "Standard",
+    inheritMethod: "Inherit Global",
+    readMethods: "Read Studio session defaults",
+    editMethods: "Edit Studio session defaults",
+    methodSettings: "Studio session defaults",
+    sharedMethods: "Shared by everyone. Only admins can change these settings.",
+    unavailableMethod: "Selected action unavailable",
+    unavailableDelete: "Deletion method unavailable",
     missing: "Selected action unavailable",
     empty: "Open a session or use + next to a project to start one.",
     toggle: "Toggle session list",
@@ -108,6 +131,7 @@ export const messages = studio.messages({
     newThing: "新規作成…",
     unavailable: "利用できません",
     loading: "読み込み中…",
+    defaultsUnavailable: "Studio の既定値を取得できないため、継承するセッション操作は無効です。",
     branches: "最後に確認したブランチを表示",
     folder: "フォルダ",
     branch: "ブランチ",
@@ -143,7 +167,16 @@ export const messages = studio.messages({
     sessions: "セッション",
     global: "グローバル",
     create: "新規セッション",
-    method: "作成方法",
+    defaultCreation: "既定の作成方法",
+    deletionMethod: "削除方法",
+    standard: "標準",
+    inheritMethod: "グローバルから継承",
+    readMethods: "Studio のセッション既定値を表示",
+    editMethods: "Studio のセッション既定値を変更",
+    methodSettings: "Studio のセッション管理",
+    sharedMethods: "全ユーザーに適用されます。変更できるのは管理者のみです。",
+    unavailableMethod: "選択した操作は利用できません",
+    unavailableDelete: "削除方法が利用できません",
     missing: "選択した作成方法は利用できません",
     empty: "セッションを開くか、プロジェクトの横の ＋ で新規作成します。",
     toggle: "セッション一覧の表示切り替え",

@@ -12,6 +12,7 @@ import { groupOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
 
 import { useId } from "react";
 import { find, regions, hidden as folded, toggle, close, type Layout } from "./panels.ts";
+import { MethodSettings } from "./session-providers.tsx";
 import { messages } from "./plugin.ts";
 
 import type { Side } from "./lower.tsx";
@@ -302,6 +303,7 @@ export function Actions({
             </details>
             <details>
               <summary>{t("sessions")}</summary>
+              <MethodSettings />
               <label>
                 <input
                   data-studio-branches=""

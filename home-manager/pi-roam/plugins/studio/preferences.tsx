@@ -13,23 +13,34 @@ import {
   useThing,
   useThings,
 } from "@earendil-works/pi-roam/v1/web";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Defaults, type Preferences } from "./defaults.ts";
 import type { Side } from "./lower.tsx";
 
-const Context = createContext<Preferences>({});
+const Context = createContext<Preferences | undefined>({});
+export function useDefaultsReady() {
+  return useContext(Context) !== undefined;
+}
 export function useDefaults() {
-  return useContext(Context);
+  return useContext(Context) ?? {};
 }
 
 export function StudioDefaults({ pi, children }: { pi: WorkspaceId; children: ReactNode }) {
   const listed = useThings(pi, { kind: Defaults, from: "here" });
   const row = listed.kind === "ready" ? listed.rows[0] : undefined;
   const held = useThing(Defaults, pi, row && idOf(Defaults, row), ["preferences"]);
-  // Do not open a Center tab before the effective defaults are known.
-  if (listed.kind === "loading" || (row && held.kind === "loading")) return null;
+  // A broken store can leave its consumers loading indefinitely. Give layout defaults
+  // a head start, then show the shell; session actions still require a live value.
+  const loading = listed.kind === "loading" || (!!row && held.kind === "loading");
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setSlow(true), 3000);
+    return () => clearTimeout(timer);
+  }, [loading]);
+  if (loading && !slow) return null;
   return (
-    <Context.Provider value={held.kind === "ready" ? held.held.data.preferences : {}}>
+    <Context.Provider value={held.kind === "ready" ? held.held.data.preferences : undefined}>
       {children}
     </Context.Provider>
   );
@@ -130,9 +141,7 @@ export function useIcons() {
   function decorate(p: Side): Side {
     const custom = choice(p.part) || icons?.[p.part];
     if (custom === "native") return p;
-    const icon =
-      Object.entries(glyphs).find(([key]) => key === custom)?.[1] ??
-      (p.part === "local.worktrees.worktrees" ? ViewColumn2Icon : p.icon);
+    const icon = Object.entries(glyphs).find(([key]) => key === custom)?.[1] ?? p.icon;
     return icon === p.icon ? p : { ...p, icon };
   }
   return { choice, set, decorate, defaults: icons };

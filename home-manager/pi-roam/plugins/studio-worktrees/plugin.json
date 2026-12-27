@@ -1,0 +1,8 @@
+{
+  "name": "local.studio-worktrees",
+  "version": "0.1.0",
+  "title": "Studio Worktrees",
+  "description": "Offer Worktrees creation and deletion actions in Studio preferences.",
+  "icon": "call_split",
+  "requires": ["local.studio", "local.worktrees"]
+}

@@ -9,6 +9,8 @@ test("Studio defaults allow partial settings and unavailable view IDs", () => {
     {},
     { sidebar: { width: 192, lowerHeight: 80 } },
     { sessions: { showBranches: false } },
+    { sessions: { showBranches: false, createAction: "unavailable.action", deleteAction: null } },
+    { sessions: { deleteAction: "" } },
     { layout: { filer: "", bottom: [] } },
     { layout: { filer: null } },
     { activityBar: { hidden: ["optional.plugin.view"] } },
@@ -19,6 +21,8 @@ test("Studio defaults allow partial settings and unavailable view IDs", () => {
 
 test("Studio defaults reject invalid dimensions, misplaced keys and unknown icons", () => {
   for (const value of [
+    { sessions: { createAction: false } },
+    { sessions: { deleteAction: "x".repeat(513) } },
     { sidebar: { width: 521 } },
     { sidebar: { lowerHeight: 19 } },
     { sidebar: { showBranches: false } },

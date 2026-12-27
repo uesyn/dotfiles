@@ -11,6 +11,7 @@ lib.fileset.toSource {
     ./preferences.tsx
     ./sessions.tsx
     ./session-menu.tsx
+    ./session-providers.tsx
     ./web.tsx
     ./tools.tsx
     ./lower.tsx

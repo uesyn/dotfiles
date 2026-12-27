@@ -65,7 +65,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useIcons } from "./preferences.tsx";
+import { useIcons, useDefaultsReady } from "./preferences.tsx";
 import { Actions, type Targets } from "./tools.tsx";
 import { chat, layoutSlot, open, show, find } from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
@@ -126,8 +126,10 @@ function Area({
   const [filer, setFiler] = useState<{ part: string; piece: readonly string[] }>();
   // Remember which defaults this session has already seen: closing or
   // dragging a configured tab is not an invitation to create it again.
+  const ready = useDefaultsReady();
   const center = plans.center.targets;
   useEffect(() => {
+    if (!ready) return;
     if (center.length === layout.center.length && center.every((p, i) => p.part === layout.center[i])) return;
     edit((old) => {
       let next = old;
@@ -135,7 +137,7 @@ function Area({
         if (!old.center.includes(p.part) && !find(next, p)) next = open(next, p, "center", { focus: false });
       return { ...next, center: center.map((p) => p.part) };
     });
-  }, [center, layout.center, edit]);
+  }, [ready, center, layout.center, edit]);
   function launch(item: Side | ThingId, value?: unknown, options?: SideOpenOptions, group?: PaneGroupId) {
     if (typeof item === "string") {
       edit((old) => open(old, item, group ?? "right", options));

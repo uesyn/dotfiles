@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { Things, makeThing } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   BROWSER_SKIP,
+  Browser,
+  person,
   callAnswer,
   DESKTOP,
   PHONE,
@@ -21,10 +24,10 @@ import {
 
 import { studioRoot } from "./fixtures/studio.mjs";
 
-async function workspace(t, script, ownServer) {
+async function workspace(t, script, ownServer, plugins = []) {
   const page = await openPage(
     {
-      plugins: [studioRoot, TEST_MODEL_PROVIDER],
+      plugins: [studioRoot, TEST_MODEL_PROVIDER, ...plugins],
       viewport: DESKTOP,
       as: owner,
       ownServer,
@@ -238,6 +241,219 @@ test(
       `document.querySelector('[data-pane-tab="side:pi.subagents.pane"]')?.textContent.includes('reviewer')`,
     );
     assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Live and archived session menus only run actions from their own registries",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const { page, b, by, project, url } = await workspace(t, ["ok"], undefined, [
+      resolve(import.meta.dirname, "fixtures/actions"),
+    ]);
+    const db = await thingsStore(page.server.host, ctx);
+    const id = await db.makeWorkspace(
+      { workspace: project, kind: SessionWorkspace.name, name: "Other", input: {}, by },
+      ctx,
+    );
+    await page.open(url);
+    const menu = `[data-studio-more="${id}"]`;
+    const check = async (action, expected) => {
+      const inspect = `[data-studio-action="${action}"]`;
+      await b.wait(`document.querySelector('${menu}')?.checkVisibility()`);
+      await b.click(menu);
+      await b.wait(`document.querySelector('${inspect}')?.checkVisibility()`);
+      assert.deepEqual(
+        await b.evaluate(
+          `Array.from(document.querySelectorAll('[data-studio-action]'), e => e.dataset.studioAction)`,
+        ),
+        expected,
+      );
+      await b.click(inspect);
+      await b.wait(`document.body.dataset.inspected === '${id}' && !document.querySelector('${inspect}')`);
+      await b.evaluate(`delete document.body.dataset.inspected`);
+    };
+    await check("test.actions.inspect", [
+      "rename",
+      "move",
+      "share",
+      "test.actions.inspect",
+      "settings",
+      "test.actions.live",
+      "archive",
+      "delete",
+    ]);
+    await db.setArchived({ parent: project, workspace: id, archived: true }, ctx);
+    await b.click("[data-studio-archive]");
+    await check("test.actions.archived", ["restore", "test.actions.archived", "delete"]);
+    await b.click(menu);
+    await b.wait(`document.querySelector('[data-studio-action="delete"]')?.checkVisibility()`);
+    await b.click('[data-studio-action="delete"]');
+    await b.wait(`document.querySelector('[data-studio-delete="${id}"]')?.checkVisibility()`);
+    await b.click("[data-things-confirm-go]");
+    await b.wait(`!document.querySelector('[data-studio-archived="${id}"]')`);
+    assert.equal(await db.workspace(id, ctx), undefined);
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Unavailable stored methods never fall back to built-in creation or deletion",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const { page, b, url, session, project } = await workspace(t, ["Ready"], "Changes pi.json");
+    writeFileSync(
+      resolve(page.server.dataDir, "pi.json"),
+      JSON.stringify({
+        kinds: {
+          "local.studio.defaults": {
+            value: { sessions: { createAction: "missing.create", deleteAction: "missing.delete" } },
+          },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    await page.open(url);
+    await b.wait(`document.querySelector('[data-studio-default="create"]')?.value === 'missing.create'`);
+    // A configured action without a provider must not silently run built-in creation or deletion.
+    await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.disabled`);
+    await b.click(`[data-studio-more="${session}"]`);
+    await b.wait(
+      `document.querySelector('[data-studio-action="missing.delete"]')?.matches('[aria-disabled="true"], :disabled, [data-disabled]')`,
+    );
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-action="delete"]')`), false);
+    await b.click(`[data-studio-more="${session}"]`);
+    await b.click('button[aria-label="Customize layout"]');
+    await b.click("[data-studio-reset]");
+    assert.equal(await b.evaluate(`document.querySelector('[data-studio-add="${project}"]').disabled`), true);
+    await b.evaluate(
+      `(()=>{const select=document.querySelector('[data-studio-default="create"]');select.value='';select.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+    );
+    await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.matches(':enabled')`);
+    await page.open(url);
+    await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.matches(':enabled')`);
+    await b.wait(`document.querySelector('[data-studio-default="delete"]')?.value === 'missing.delete'`);
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "A project override is shared with another editor and does not affect a sibling project",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const { page, b, url, project, by, session } = await workspace(t, ["Ready"], "Shared Studio settings");
+    const { server, origin } = page;
+    const db = await thingsStore(server.host, ctx);
+    const other = await db.makeWorkspace(
+      { workspace: db.pi, kind: Project.name, name: "Other", input: { folder: server.home }, by },
+      ctx,
+    );
+    writeFileSync(
+      resolve(server.dataDir, "pi.json"),
+      JSON.stringify({
+        kinds: {
+          "local.studio.defaults": {
+            value: { sessions: { createAction: "missing.create", deleteAction: "missing.delete" } },
+          },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    await page.open(url);
+    const picker = `[data-studio-method="${project}"]`;
+    const chooser = `document.querySelector('${picker}')`;
+    const add = `document.querySelector('[data-studio-add="${project}"]')`;
+    await b.wait(`${chooser}?.matches(':enabled') && ${add}?.disabled`);
+    const reader = await person(server, { name: "Collaborator", in: [project, other], role: "editor" }, ctx);
+    const second = await Browser.start();
+    t.after(() => second.close());
+    await second.size(DESKTOP);
+    const issued = await server.host.root(
+      async (context) =>
+        (await context.get(SignIns, {})).issue(
+          {
+            person: reader.person,
+            name: reader.name,
+            provider: "test",
+            subject: reader.person,
+            label: "second browser",
+            kind: "browser",
+          },
+          context,
+        ),
+      ctx,
+    );
+    await second.open(origin + "/_pi-roam/signed-in");
+    await second.evaluate(
+      `localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)},${JSON.stringify(issued.token)})`,
+    );
+    await second.open(origin + `/w/${db.pi}/${project}?app=local.studio.app`);
+    await second.wait(
+      `${add}?.disabled && ${chooser}?.disabled && document.querySelector('[data-studio-project-delete="${project}"]')?.selectedOptions[0]?.textContent.includes('Selected action unavailable')`,
+    );
+    await b.evaluate(
+      `(()=>{const s=${chooser};s.value='';s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+    );
+    await b.wait(`${chooser}?.value === '' && ${add}?.matches(':enabled')`);
+    await second.wait(`${add}?.matches(':enabled')`);
+    await second.wait(`${chooser}?.disabled && ${chooser}.value === ''`);
+    await b.click(`[data-studio-more="${session}"]`);
+    await b.wait(`!!document.querySelector('[data-studio-action="missing.delete"]')`);
+    await page.open(`/w/${db.pi}/${other}?app=local.studio.app`);
+    await b.wait(
+      `document.querySelector('[data-studio-method="${other}"]')?.value === ':inherit' && document.querySelector('[data-studio-add="${other}"]')?.disabled`,
+    );
+    await page.open(url);
+    await b.wait(`${chooser}?.value === ''`);
+    await b.evaluate(
+      `(()=>{const s=${chooser};s.value=':inherit';s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+    );
+    await second.wait(`${add}?.disabled && ${chooser}?.value === ':inherit'`);
+    // Changes from another browser invalidate a pending Standard confirmation.
+    const set = async (selector, value) => {
+      await b.wait(`document.querySelector('${selector}')?.matches(':enabled')`);
+      await b.evaluate(
+        `(()=>{const s=document.querySelector('${selector}');s.value='${value}';s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
+      );
+      await b.wait(`document.querySelector('${selector}')?.value === '${value}'`);
+    };
+    const deletion = `[data-studio-project-delete="${project}"]`;
+    await set(deletion, "");
+    await second.wait(`document.querySelector('${deletion}')?.value === ''`);
+    await second.click(`[data-studio-more="${session}"]`);
+    await second.wait(`document.querySelector('[data-studio-action="delete"]')?.checkVisibility()`);
+    await second.click('[data-studio-action="delete"]');
+    const dialog = `document.querySelector('[data-studio-delete="${session}"]')`;
+    await second.wait(`${dialog}?.checkVisibility()`);
+    await set(deletion, ":inherit");
+    await second.wait(`!${dialog}`);
+    await set(deletion, "");
+    await second.wait(`document.querySelector('${deletion}')?.value === ''`);
+    assert.equal(await second.evaluate(`!!${dialog}`), false);
+    // Hide the override alone, leaving the editor's project Move permission intact.
+    await set('[data-studio-default="delete"]', "");
+    const override = (await db.placesIn(project, ctx)).find(
+      (row) => row.kind === "local.studio.project-defaults",
+    );
+    assert.ok(override);
+    await db.setRole(
+      {
+        workspace: project,
+        thing: override.thing,
+        party: { kind: "person", person: reader.person },
+        role: "none",
+        source: { kind: "manual" },
+        by,
+      },
+      ctx,
+    );
+    await second.wait(`document.querySelector('${deletion}')?.value !== ''`);
+    await second.click(`[data-studio-more="${session}"]`);
+    await second.wait(
+      `document.querySelector('[data-studio-action="delete"]')?.matches('[aria-disabled="true"], :disabled, [data-disabled]')`,
+    );
+    assert.ok(await db.workspace(session, ctx));
+    assert.deepEqual(server.pageErrors, []);
   },
 );
 

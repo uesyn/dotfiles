@@ -1,12 +1,12 @@
 import {
   sessionOf,
   mayMake,
-  str,
   PI_WORKSPACE,
   type ArchivedRow,
   type ChildRow,
   type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   AddIcon,
@@ -16,21 +16,18 @@ import {
   FolderIcon,
   FolderOpenIcon,
   AppsIcon,
-  CallSplitIcon,
   ErrorLine,
   NotAvailable,
-  plugin,
   useAction,
   useArchived,
   useRolePlaces,
   useLinks,
   useMessages,
   useMessageText,
-  usePageSlot,
-  useRegistry,
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailActions, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
+import { MethodSettings, ProjectMethods, useMethods } from "./session-providers.tsx";
+import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { CommandMenuButton } from "@earendil-works/pi-roam/v1/web/commands";
 import { SessionRow } from "./session-menu.tsx";
@@ -39,10 +36,6 @@ import styles from "./layout.module.css";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { messages, Studio } from "./plugin.ts";
 
-const method = plugin("local.studio").pageSlot<string>("method", {
-  initial: "",
-  stored: { version: 1, schema: str() },
-});
 const CreationTarget = createContext<{
   place: WorkspaceId;
   button: RefObject<HTMLButtonElement | null>;
@@ -54,35 +47,32 @@ const children = ["children"] as const;
 const makes = ["makes"] as const;
 export const destination = { kind: "app", app: Studio } as const;
 
-// Only explicitly supported creation flows may be assigned to +. Never run
-// arbitrary rail actions (which can include deletion) as a stored default.
-const creators = new Set(["local.worktrees.new-session", "local.worktrees.open"]);
-
 function Create({ place, row }: { place: WorkspaceId; row?: RailRow | undefined }) {
   const { t } = useMessages(messages);
   const text = useMessageText();
   const links = useLinks();
   const target = useContext(CreationTarget);
   const access = useWorkspace(place, makes);
-  const actions = useRegistry(CodingRailActions);
+  const methods = useMethods();
   const action = useAction();
-  const [selected, choose] = usePageSlot(method, place);
+  // Global has no project rail row and always uses Studio's built-in flow.
+  const selected = row ? methods.createId : "";
   const make =
     access.kind === "ready" && mayMake(access.held.data.makes, SessionWorkspace)
       ? access.held.can.make
       : undefined;
   if (!make) return null;
-  const choices =
-    row && actions ? actions.filter((a) => creators.has(a.id) && (a.appliesTo?.(row) ?? true)) : [];
-  const provider = choices.find((a) => a.id === selected);
-  const missing = !!selected && !provider;
-  const label = missing ? t("missing") : provider ? text(provider.title) : t("create");
+  const choices = row ? methods.create.filter(({ action }) => action.appliesTo?.(row) ?? true) : [];
+  const choice = choices.find(({ action }) => action.id === selected);
+  const creation = choice?.action;
+  const missing = selected === undefined || (!!selected && !creation);
+  const label = missing ? t("missing") : creation ? text(creation.title) : t("create");
   function start() {
     if (!make || action.pending || missing) return;
     void action.run(async (ctx) => {
       if (selected) {
-        if (row && provider)
-          await provider.run(row, ctx, {
+        if (row && creation)
+          await creation.run(row, ctx, {
             open: (target, to) => links.open(target, to ?? destination),
           });
         return;
@@ -112,30 +102,6 @@ function Create({ place, row }: { place: WorkspaceId; row?: RailRow | undefined 
       >
         <AddIcon />
       </button>
-      {(choices.length > 0 || missing) && (
-        <label className={styles.picker} title={label} data-custom={!!selected || undefined}>
-          {selected ? <CallSplitIcon /> : <ExpandMoreIcon />}
-          <select
-            aria-label={t("method")}
-            data-studio-method={place}
-            disabled={action.pending}
-            value={selected}
-            onChange={(event) => choose(event.currentTarget.value)}
-          >
-            <option value="">{t("create")}</option>
-            {missing && (
-              <option value={selected} disabled>
-                {t("missing")}
-              </option>
-            )}
-            {choices.map((a) => (
-              <option key={a.id} value={a.id}>
-                {text(a.title)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       <ErrorLine text={action.error} />
     </>
   );
@@ -159,7 +125,8 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
     presence: child.presence,
     access: child.presence.kind === "present" ? child.presence.access : undefined,
   };
-  return (
+  const project = child.presence.kind === "present" && child.kind === Project.name;
+  const folder = (
     <li className={styles.folder}>
       <div className={styles.project}>
         <button
@@ -174,10 +141,12 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
           <span>{child.name}</span>
         </button>
         {expanded && child.presence.kind === "present" && <Create place={child.workspace} row={row} />}
+        {expanded && project && <MethodSettings place={child.workspace} name={child.name} />}
       </div>
       {expanded && <Level path={path} active={active} />}
     </li>
   );
+  return project ? <ProjectMethods place={child.workspace}>{folder}</ProjectMethods> : folder;
 }
 
 function Level({ path, active, only }: LevelProps & { only?: WorkspaceId }) {
@@ -280,29 +249,33 @@ function ArchiveGroup({
       {place.kind === "failed" && <ErrorLine text={place.error} />}
       {place.kind === "unavailable" && <NotAvailable />}
       <ul>
-        {matches.map((row) => (
-          <li key={row.workspace} className={styles.archiveRow} data-studio-archived={row.workspace}>
-            <span className={styles.label} title={row.name}>
-              {row.name}
-            </span>
-            <TimeAgo at={row.archivedAt} className={styles.time} />
-            {move && (
-              <button
-                type="button"
-                aria-label={t("restoreName", row.name)}
-                disabled={action.pending}
-                onClick={() =>
-                  void action.run(async (ctx) => {
-                    await move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx);
-                    if (!ctx.abortSignal?.aborted) restored(row.name);
-                  })
-                }
-              >
-                {t("restore")}
-              </button>
-            )}
-          </li>
-        ))}
+        {matches.map((row) => {
+          const restore =
+            move &&
+            (() =>
+              void action.run(async (ctx) => {
+                await move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx);
+                if (!ctx.abortSignal?.aborted) restored(row.name);
+              }));
+          return (
+            <SessionRow key={row.workspace} parent={parent} archive={{ restore }} row={row}>
+              <span className={styles.label} title={row.name}>
+                {row.name}
+              </span>
+              <TimeAgo at={row.archivedAt} className={styles.time} />
+              {restore && (
+                <button
+                  type="button"
+                  aria-label={t("restoreName", row.name)}
+                  disabled={action.pending}
+                  onClick={restore}
+                >
+                  {t("restore")}
+                </button>
+              )}
+            </SessionRow>
+          );
+        })}
       </ul>
       <ErrorLine text={action.error} />
     </li>
@@ -447,6 +420,7 @@ export function Sessions({
   present: boolean;
 }) {
   const { t } = useMessages(messages);
+  const { global } = useMethods();
   const [archive, setArchive] = useState(false);
   useEffect(() => setArchive(false), [root, target?.reveal]);
   return (
@@ -455,6 +429,11 @@ export function Sessions({
         <strong>{t("sessions")}</strong>
         <CommandMenuButton />
       </div>
+      {!global.ready && (
+        <div role="status" data-studio-defaults-unavailable="">
+          {t("defaultsUnavailable")}
+        </div>
+      )}
       <SessionFilters root={root} archive={archive} setArchive={setArchive} />
       <CreationTarget.Provider value={target}>
         <div className={styles.tree} hidden={archive}>

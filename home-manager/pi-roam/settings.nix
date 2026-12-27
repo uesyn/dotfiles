@@ -14,7 +14,11 @@ in
           collapsed = false;
           lowerHeight = 44;
         };
-        sessions.showBranches = true;
+        sessions = {
+          showBranches = true;
+          createAction = "local.worktrees.new-session";
+          deleteAction = "local.worktrees.delete-session";
+        };
         layout = {
           filer = files;
           center = [ ];

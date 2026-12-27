@@ -36,12 +36,13 @@ import { useShell, Repository } from "./workspace.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { StudioMark, Contours } from "./mark.tsx";
-import { messages, Studio } from "./plugin.ts";
+import { type ArchiveAction, ArchiveActions, messages, Studio } from "./plugin.ts";
+import { SessionMethods, SessionProviders, type SessionProvider } from "./session-providers.tsx";
 import { destination, Sessions } from "./sessions.tsx";
 import styles from "./layout.module.css";
 
 import { slots, StudioDefaults, useDefaults } from "./preferences.tsx";
-import { Defaults } from "./defaults.ts";
+import { Defaults, ProjectDefaults } from "./defaults.ts";
 
 const web = plugin("local.studio");
 const last = web.pageSlot<WorkspaceId | null>("last", {
@@ -54,8 +55,40 @@ const tabs = web.pageSlot<WorkspaceId[]>("sessions", {
 });
 const info = ["info"] as const;
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+  host.serve(SessionProviders, {
+    compose(table, { report }) {
+      const providers = new Map<string, SessionProvider>();
+      for (const { plugin, value } of table) {
+        for (const provider of value) {
+          if (!provider.id || providers.has(provider.id)) {
+            report({ message: `Invalid or duplicate session provider: ${provider.id}`, plugins: [plugin] });
+          } else providers.set(provider.id, provider);
+        }
+      }
+      return [...providers.values()];
+    },
+  });
+  host.serve(ArchiveActions, {
+    compose(table, { report }) {
+      const actions = new Map<string, ArchiveAction>();
+      for (const { plugin, value } of table) {
+        for (const item of value) {
+          if (actions.has(item.id))
+            report({ message: `Duplicate archive action: ${item.id}`, plugins: [plugin] });
+          else actions.set(item.id, item);
+        }
+      }
+      return [...actions.values()].sort((a, b) => a.order - b.order);
+    },
+  });
   self.contribute(Translations, messages.translations);
+  thingPage(self, ProjectDefaults, {
+    title: messages.message("methodSettings"),
+    icon: StudioMark,
+    views: [],
+    configuration: true,
+  });
   thingPage(self, Defaults, {
     title: messages.message("defaultsTitle"),
     icon: StudioMark,
@@ -85,7 +118,13 @@ function StudioView({ root: appRoot, path, focus }: AppProps) {
     (home.kind === "ready" ? home.held.data.info.workspace : undefined);
   if (!root) return null;
   if (home.kind === "loading") return null;
-  const shell = <Shell key={root} root={root} path={path} />;
+  const shell = (
+    <SessionMethods
+      pi={home.kind === "ready" ? home.held.data.info.workspace : (path.at(-1)?.workspace ?? root)}
+    >
+      <Shell key={root} root={root} path={path} />
+    </SessionMethods>
+  );
   return home.kind === "ready" ? (
     <StudioDefaults pi={home.held.data.info.workspace}>{shell}</StudioDefaults>
   ) : (
