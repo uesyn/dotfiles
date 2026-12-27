@@ -105,6 +105,6 @@ Studio does not require other local plugins. An owner can choose Studio under
 Install development dependencies with `npm install --ignore-scripts`, then run
 `npm run typecheck`. Set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` before
 `npm test`. Set `STUDIO_WORKTREES` to a Worktrees plugin directory to also run
-the optional integration test. Also set `STUDIO_THREADS` to a Threads plugin
-folder (built with its generated PDF assets) to test its shortcut with the
-bottom panel open and folded.
+the optional integration test. To test the Threads shortcut with the bottom panel open and folded, set
+`STUDIO_THREADS` to the prepared `../review/` package root (not its `threads/`
+subdirectory). This loads all four plugins including the generated PDF assets.
