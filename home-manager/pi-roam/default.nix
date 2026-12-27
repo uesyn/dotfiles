@@ -12,7 +12,7 @@ in
 {
   imports = [
     ./settings.nix
-    ./plugins/review
+    ./plugins/review-workbench
   ];
 
   options.dotfiles.pi-roam.enable =

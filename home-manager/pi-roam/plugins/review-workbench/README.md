@@ -7,8 +7,8 @@ separate host, not part of this package.
 
 ## Installation
 
-Home Manager installs one shared repository at `~/.config/pi/plugins/review`
-when Pi Roam is enabled. Set `dotfiles.pi-roam.review.enable = false` to omit
+Home Manager installs one shared repository at `~/.config/pi/plugins/review-workbench`
+when Pi Roam is enabled. Set `dotfiles.pi-roam.review-workbench.enable = false` to omit
 it. Use the Plugins page to switch individual plugins on or off. Review
 changes requires Viewers. The other plugins can run independently.
 

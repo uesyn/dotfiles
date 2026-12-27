@@ -153,5 +153,5 @@ Install development dependencies with `npm install --ignore-scripts`, then run
 the optional integration test. Browser tests stage the Studio sources outside
 `node_modules` so Pi Roam resolves the host API, not the local development copy.
 To test the Threads shortcut with the bottom panel open and folded, set
-`STUDIO_THREADS` to the prepared `../review/` package root (not its `threads/`
+`STUDIO_THREADS` to the prepared `../review-workbench/` package root (not its `threads/`
 subdirectory). This loads all four plugins including the generated PDF assets.
