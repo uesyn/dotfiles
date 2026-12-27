@@ -35,7 +35,7 @@ import {
   SubagentPane,
 } from "@earendil-works/pi-roam/v1/web/subagents";
 import { TargetCommands } from "@earendil-works/pi-roam/v1/web/things";
-import { groupOf, type PaneGroupId } from "@earendil-works/pi-roam/v1/web/layout";
+import { groupOf } from "@earendil-works/pi-roam/v1/web/layout";
 import {
   SessionParts,
   SessionSideProvider,
@@ -67,7 +67,7 @@ import {
 } from "react";
 import { useIcons, useDefaultsReady } from "./preferences.tsx";
 import { Actions, type Targets } from "./tools.tsx";
-import { chat, layoutSlot, open, show, find } from "./panels.ts";
+import { type GroupTarget, chat, layoutSlot, open, show, find, hideFloating } from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
 import { zones } from "./view-preferences.ts";
 import { usePlacement } from "./placement.ts";
@@ -138,7 +138,7 @@ function Area({
       return { ...next, center: center.map((p) => p.part) };
     });
   }, [ready, center, layout.center, edit]);
-  function launch(item: Side | ThingId, value?: unknown, options?: SideOpenOptions, group?: PaneGroupId) {
+  function launch(item: Side | ThingId, value?: unknown, options?: SideOpenOptions, group?: GroupTarget) {
     if (typeof item === "string") {
       edit((old) => open(old, item, group ?? "right", options));
       return;
@@ -154,6 +154,7 @@ function Area({
     if (embedded === item && !group) {
       if (piece) setFiler({ part: item.part, piece });
       if (options?.focus !== false) {
+        edit(hideFloating);
         targets.revealSidebar();
         setClosed(false);
       }
@@ -162,7 +163,7 @@ function Area({
     const assigned = zones.find((z) => plans[z].targets.includes(item));
     edit((old) => {
       const peer = item.placement === "grouped" ? find(old, item) : undefined;
-      const alongside = peer && groupOf(old.tree, peer.pane)?.paneGroup;
+      const alongside = peer && (groupOf(old.tree, peer.pane)?.paneGroup ?? "floating");
       return open(
         old,
         item,

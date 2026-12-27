@@ -18,7 +18,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 
 for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 	test(
-		`composer and dialog ${viewport.width}`,
+		`composer and pane ${viewport.width}`,
 		{ skip: BROWSER_SKIP, timeout: 30000 },
 		async () => {
 			const copy = await mkdtemp(join(tmpdir(), "btw-web-"));
@@ -71,19 +71,19 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					if (viewport.phone) await b.click("[data-composer-send]");
 					else await b.enter();
 					await b.wait('document.body.innerText.includes("main reply")');
-					await b.type("[data-message]", "/btw ");
+					await b.click('button[title="ちょっと質問"]');
 					await b.wait(
-						'!!document.querySelector("[data-btw][data-open] [data-btw-thread]:not([hidden]) [data-btw-input]")',
+						'!!document.querySelector("[data-btw] [data-btw-thread]:not([hidden]) [data-btw-input]")',
 					);
 					await b.type(
-						"[data-btw][data-open] [data-btw-thread]:not([hidden]) [data-btw-input]",
+						"[data-btw] [data-btw-thread]:not([hidden]) [data-btw-input]",
 						"question",
 					);
 					if (viewport.phone)
 						await b.click('[data-btw] button[aria-label="送信"]');
 					else await b.enter();
 					await b.wait(
-						'document.querySelector("[data-btw][data-open]")?.innerText.includes("side reply")',
+						'document.querySelector("[data-btw]")?.innerText.includes("side reply")',
 					);
 					await b.wait(
 						'!!document.querySelector("[data-btw] [aria-label=回答をコピー]")',
@@ -98,28 +98,15 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					assert.deepEqual(fonts[5], fonts[4], "composer typography");
 					if (process.env.BTW_SHOT)
 						await b.screenshot(`${process.env.BTW_SHOT}-${viewport.width}.png`);
-					await b.escape();
-					await b.wait('!document.querySelector("[data-btw][data-open]")');
-					await b.click('button[title="ちょっと質問 (/btw)"]');
-					await b.wait(
-						'document.querySelector("[data-btw][data-open]")?.innerText.includes("side reply")',
-					);
 					if (viewport.phone) {
 						const active = "[data-btw-thread]:not([hidden])";
 						await b.type(active + " [data-btw-input]", "more");
 						await b.click(active + ' button[aria-label="送信"]');
 						await b.wait(
-							'document.querySelector("[data-btw][data-open]")?.innerText.includes("end of answer")',
+							'document.querySelector("[data-btw]")?.innerText.includes("end of answer")',
 						);
 						await b.click('[data-btw] button[aria-label="新しい質問"]');
 						await b.wait('!!document.querySelector("[data-btw] select")');
-						// Simulate a shorter visible area with an unchanged layout viewport.
-						await b.evaluate(
-							`(()=>{const v=window.visualViewport;Object.defineProperty(v,'height',{configurable:true,value:365});v.dispatchEvent(new Event('resize'));})()`,
-						);
-						await b.wait(
-							`document.querySelector('${active} button[aria-label="送信"]').getBoundingClientRect().bottom <= 365`,
-						);
 						assert.ok(
 							await b.evaluate(
 								`document.querySelector('[data-btw]').scrollWidth <= innerWidth`,
@@ -140,8 +127,6 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 						);
 						if (process.env.BTW_SHOT)
 							await b.screenshot(process.env.BTW_SHOT + "-keyboard.png");
-						await b.click('[data-btw] button[aria-label="閉じる"]');
-						await b.wait('!document.querySelector("[data-btw][data-open]")');
 					}
 				} finally {
 					await page.close(ctx);

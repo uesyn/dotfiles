@@ -1,5 +1,5 @@
 import type { Preferences } from "./defaults.ts";
-export const zones = ["center", "right", "below", "bottom"] as const;
+export const zones = ["center", "right", "below", "bottom", "floating"] as const;
 export type Zone = (typeof zones)[number];
 export const files = "pi.files.pane";
 type PersonalLayout = Record<Zone, string[] | null> & { filer: string | null };
@@ -7,7 +7,7 @@ type PersonalLayout = Record<Zone, string[] | null> & { filer: string | null };
 // Resolve singleton ownership by source first and by zone only within a source.
 // A personal empty list suppresses that zone's defaults, not other zones.
 export function resolveLayout(layout: Preferences["layout"], personal: PersonalLayout) {
-  const choices: Record<Zone, string[]> = { center: [], right: [], below: [], bottom: [] };
+  const choices: Record<Zone, string[]> = { center: [], right: [], below: [], bottom: [], floating: [] };
   const used = new Set<string>();
   function claim(id: string) {
     if (!id || used.has(id)) return false;

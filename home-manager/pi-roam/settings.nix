@@ -25,6 +25,7 @@ in
           right = [ changes ];
           below = [ "pi.debug.session-info" ];
           bottom = [ "pi.terminals.pane" ];
+          floating = [ "local.btw.pane" ];
         };
         activityBar = {
           order = [

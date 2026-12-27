@@ -73,9 +73,9 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   drawer and an empty editor show only Sessions.
 - Open **Customize layout** from the activity bar chevron. **Filer** chooses
   one view under Sessions, or **Off**. Use **Add tab** and × for Center,
-  Upper right, Lower right and Bottom. A single-tab menu view can be assigned
+  Upper right, Lower right, Bottom and Floating. A single-tab menu view can be assigned
   once; the arrow in the picker names the previous section. Adding a Center
-  default opens its tab once per session, without taking focus. Right and bottom assignments
+  default opens its tab once per session, without taking focus. Right, bottom and floating assignments
   specify where a view opens, not which views to launch. Changing the defaults
   never moves or closes existing tabs. Close an existing tab to let its new
   default (including Filer) take effect.
@@ -84,6 +84,14 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   opens a view there, lists available session things, and offers New… where
   allowed. Singletons already open are not duplicated. Files open as previews
   next to Chat or other open files. Double-click a preview tab to keep it.
+- **Floating panel** opens a separate tab group over the workspace, full screen
+  on phones. Assign a view in Customize layout, then launch it from the activity
+  bar or its plugin. Use **+** inside the panel to add more tabs. Escape, the
+  down arrow or a backdrop click hides the panel without closing its tabs.
+  Restore it with the toolbar button, **Toggle floating panel** command or a
+  view's launcher. Closing the last tab removes the panel. Tabs and splits are
+  restored hidden on reload; unsaved view state is not persisted. Dragging
+  works within each layout, not between the floating and main layouts.
 - The right and bottom buttons fold or restore **all** groups on that side of
   Chat, without opening or closing tabs or losing split sizes. A button is
   disabled until a tab opens on that side. Closing the last tab removes the
@@ -153,7 +161,8 @@ Set `kinds["local.studio.defaults"].value` in the Pi's `pi.json` (see
     "center": [],
     "right": ["pi.vcs.changes"],
     "below": [],
-    "bottom": ["pi.terminals.pane"]
+    "bottom": ["pi.terminals.pane"],
+    "floating": ["local.btw.pane"]
   },
   "activityBar": { "order": ["pi.files.pane", "pi.vcs.changes"], "hidden": [] },
   "icons": { "pi.vcs.changes": "branch" }
@@ -171,7 +180,7 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
   elsewhere.
   `right` and `below` are upper and lower right. Empty arrays preserve
   automatic suggestions. A repeated view goes to the first of Filer, Center,
-  Upper right, Lower right and Bottom. Per-conversation views like Subagents
+  Upper right, Lower right, Bottom and Floating. Per-conversation views like Subagents
   open on demand, not as defaults.
 - Activity bar lists unranked tools after `order`. `hidden` wins even for a
   ranked tool. Reordering skips unavailable plugins without moving their slots.
@@ -184,10 +193,10 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
   **Customize layout → Reset Studio preferences** clears these overrides, not
   session tabs, splits, or folds. The usual Center opening rule still applies.
 
-## Upgrading from v1
+## Upgrading from v1 or v2
 
 Before upgrading, stop Pi and copy its entire data directory. Studio migrates
-`local.studio.preferences` to v2 on access. Existing layout and branch settings
+`local.studio.preferences` to v3 on access. Existing layout and branch settings
 are preserved. Older code cannot open newer stores. Do not just switch back
 to v1: repair forward, or stop Pi and restore the full pre-upgrade copy with
 the old code. Restoring discards changes made after that copy.
@@ -241,5 +250,19 @@ temporary folders and calls only the isolated test server's apply API.
   trap 'rm -rf "$old"' EXIT
   git archive 0d6fb3d . | tar -x -C "$old"
   STUDIO_UPGRADE_FROM="$old" node --import @earendil-works/pi-roam/v1/testing/register --test tests/upgrade.mjs
+)
+```
+
+To test v2 → v3 separately, use a v2 checkout (no browser required). This
+checks the stored layout and session actions with `pi.json` removed, reads the
+new settings through the v1 and v2 contracts, and restarts the isolated server.
+
+```sh
+(
+  set -eu
+  old=$(mktemp -d)
+  trap 'rm -rf "$old"' EXIT
+  git archive 1dbd677 . | tar -x -C "$old"
+  STUDIO_UPGRADE_FROM_V2="$old" node --import @earendil-works/pi-roam/v1/testing/register --test tests/upgrade.mjs
 )
 ```

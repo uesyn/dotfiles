@@ -28,7 +28,7 @@ export type Targets = {
   rail: HTMLDivElement | null;
   panels: HTMLDivElement | null;
 };
-export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" | "above" | "below" }) {
+export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" | "above" | "below" | "floating" }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
       <rect x="2" y="3" width="16" height="14" rx="2" />
@@ -37,13 +37,15 @@ export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" | "above
       )}
       <path
         d={
-          edge === "above" || edge === "below"
-            ? "M12 3v14 M12 10h6"
-            : edge === "left"
-              ? "M7 3v14"
-              : edge === "right"
-                ? "M13 3v14"
-                : "M2 12h16"
+          edge === "floating"
+            ? "M6 6h8v8H6z"
+            : edge === "above" || edge === "below"
+              ? "M12 3v14 M12 10h6"
+              : edge === "left"
+                ? "M7 3v14"
+                : edge === "right"
+                  ? "M13 3v14"
+                  : "M2 12h16"
         }
       />
     </svg>
@@ -93,9 +95,15 @@ export function Actions({
   if (!rail) return null;
   function edgeName(edge: Zone) {
     return t(
-      ({ right: "rightView", bottom: "bottomView", center: "centerView", below: "rightLower" } as const)[
-        edge
-      ],
+      (
+        {
+          floating: "floatingView",
+          right: "rightView",
+          bottom: "bottomView",
+          center: "centerView",
+          below: "rightLower",
+        } as const
+      )[edge],
     );
   }
   function move(i: number, step: number) {
@@ -108,8 +116,8 @@ export function Actions({
       ),
     );
   }
-  function panel(edge: Edge) {
-    const available = areas[edge].length > 0;
+  function panel(edge: Edge | "floating") {
+    const available = edge === "floating" ? !!layout.floating : areas[edge].length > 0;
     const name = t(edge);
     return (
       <button
@@ -117,7 +125,9 @@ export function Actions({
         data-studio-edge={edge}
         aria-label={name}
         title={available ? name : t("emptyPanel")}
-        aria-pressed={available && !layout.folded.includes(edge)}
+        aria-pressed={
+          edge === "floating" ? !!layout.floating?.visible : available && !layout.folded.includes(edge)
+        }
         disabled={!available}
         onClick={() => edit((l) => toggle(l, edge))}
       >
@@ -348,6 +358,7 @@ export function Actions({
       {panels &&
         createPortal(
           <>
+            {panel("floating")}
             {panel("bottom")}
             {panel("right")}
           </>,

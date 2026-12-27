@@ -108,6 +108,7 @@ export const slots = {
   center: panel("center-view"),
   right: panel("right-view"),
   below: panel("right-lower"),
+  floating: panel("floating-view"),
   bottom: panel("bottom-view"),
   hidden: list("hidden-tools"),
   order: list("tool-order"),

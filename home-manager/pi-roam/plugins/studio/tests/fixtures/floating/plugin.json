@@ -1,0 +1,8 @@
+{
+  "name": "test.floating",
+  "version": "0.1.0",
+  "title": "Floating test view",
+  "description": "Open the Filer from a floating view.",
+  "icon": "code",
+  "requires": ["pi.files", "pi.transcript"]
+}

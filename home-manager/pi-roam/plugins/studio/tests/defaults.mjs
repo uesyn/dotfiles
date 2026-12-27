@@ -12,7 +12,7 @@ test("Studio defaults allow partial settings and unavailable view IDs", () => {
     { sessions: { showBranches: false, createAction: "unavailable.action", deleteAction: null } },
     { sessions: { deleteAction: "" } },
     { layout: { filer: "", bottom: [] } },
-    { layout: { filer: null } },
+    { layout: { filer: null, floating: ["plugin.view"] } },
     { activityBar: { hidden: ["optional.plugin.view"] } },
     { icons: { "optional.plugin.view": "columns" } },
   ])
@@ -33,7 +33,7 @@ test("Studio defaults reject invalid dimensions, misplaced keys and unknown icon
     assert.notEqual(checkValue(Preferences, value), undefined);
 });
 
-const inherit = { filer: null, center: null, right: null, below: null, bottom: null };
+const inherit = { filer: null, center: null, right: null, below: null, bottom: null, floating: null };
 
 test("explicit placement wins over the implicit Files filer", () => {
   assert.equal(resolveLayout({}, inherit).left, files);
@@ -48,7 +48,7 @@ test("only edited zones stop inheriting; personal views outrank every global zon
   const global = { filer: files, center: ["terminal", "docs"], right: ["changes", "docs"], below: ["info"] };
   assert.deepEqual(resolveLayout(global, personal), {
     left: "",
-    choices: { center: ["docs"], right: ["changes"], below: [], bottom: [files, "terminal"] },
+    choices: { center: ["docs"], right: ["changes"], below: [], bottom: [files, "terminal"], floating: [] },
   });
   assert.deepEqual(resolveLayout({ ...global, right: ["other"] }, personal).choices.right, ["other"]);
   assert.equal(resolveLayout({ filer: "changes" }, { ...inherit, filer: "" }).left, "");

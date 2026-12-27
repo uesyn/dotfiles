@@ -30,7 +30,9 @@ export const chat = "transcript" as PaneId;
 export type View = { pane: PaneId; piece: readonly string[]; back: PaneId | null; unseen: boolean } & (
   { part: string; thing: null } | { thing: ThingId; part: null }
 );
+type Floating = { tree: PaneNode; focus: PaneId; visible: boolean };
 export type Layout = {
+  floating: Floating | null;
   tree: PaneNode;
   views: View[];
   focus: PaneId;
@@ -39,6 +41,7 @@ export type Layout = {
   center: string[];
 };
 export const initial: Layout = {
+  floating: null,
   tree: paneTree([chat]),
   views: [],
   focus: chat,
@@ -49,7 +52,7 @@ export const initial: Layout = {
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 export function parseLayout(value: unknown): Layout | undefined {
   if (!value || typeof value !== "object") return;
-  const { tree: raw, views, focus, folded, lower, center } = value as Layout;
+  const { tree: raw, floating: saved, views, focus, folded, lower, center } = value as Layout;
   const tree = parsePaneTree(raw);
   if (
     !tree ||
@@ -63,6 +66,17 @@ export function parseLayout(value: unknown): Layout | undefined {
     return;
   const ids = new Set(panesOf(tree));
   if (!ids.has(focus)) return;
+  let floating: Floating | null = null;
+  if (saved != null) {
+    const overlay = parsePaneTree(saved.tree);
+    if (!overlay || groupOf(overlay, saved.focus)?.active !== saved.focus || !saved.focus) return;
+    for (const id of panesOf(overlay)) {
+      if (ids.has(id)) return;
+      ids.add(id);
+    }
+    // Restore the tabs, never a modal over a freshly loaded workspace.
+    floating = { tree: overlay, focus: saved.focus, visible: false };
+  }
   ids.delete(chat);
   for (const v of views) {
     if (
@@ -79,7 +93,15 @@ export function parseLayout(value: unknown): Layout | undefined {
       return;
   }
   if (ids.size) return;
-  return tidy({ tree, views, focus, folded, center, lower: typeof lower === "string" ? lower : null });
+  return tidy({
+    tree,
+    floating,
+    views,
+    focus,
+    folded,
+    center,
+    lower: typeof lower === "string" ? lower : null,
+  });
 }
 export const layoutSlot = plugin("local.studio").pageSlot<Layout>("layout", {
   initial,
@@ -120,30 +142,69 @@ function tidy(layout: Layout): Layout {
   const focus = active && !hidden(layout, active) ? active : (groupOf(layout.tree, chat)!.active ?? chat);
   return { ...layout, folded, lower, focus };
 }
-export function arrange(layout: Layout, edit: PaneEdit) {
+function normalizeFloating(tree: PaneNode, focus: PaneId | undefined, visible: boolean): Floating | null {
+  const active = focus && groupOf(tree, focus)?.active;
+  const next = active || groupsOf(tree)[0]?.active;
+  return next ? { tree, focus: next, visible } : null;
+}
+export function arrange(layout: Layout, edit: PaneEdit, overlay = false) {
+  if (overlay) {
+    const f = layout.floating;
+    return f
+      ? { ...layout, floating: normalizeFloating(applyPaneEdit(f.tree, edit), f.focus, f.visible) }
+      : layout;
+  }
   return tidy({ ...layout, tree: applyPaneEdit(layout.tree, edit) });
 }
+export function hideFloating(layout: Layout): Layout {
+  const f = layout.floating;
+  return f?.visible ? { ...layout, floating: { ...f, visible: false } } : layout;
+}
 export function show(layout: Layout, id: PaneId): Layout {
+  const f = layout.floating;
+  if (f && groupOf(f.tree, id)) {
+    const zoom = zoomedGroup(f.tree);
+    const tree = activatePane(zoom && !zoom.tabs.includes(id) ? zoomPane(f.tree, null) : f.tree, id);
+    return { ...layout, floating: { tree, focus: id, visible: true } };
+  }
   const group = groupOf(layout.tree, id);
   if (!group) return layout;
   const edge = region(layout, id);
   const zoom = zoomedGroup(layout.tree);
   const tree = activatePane(zoom && zoom !== group ? zoomPane(layout.tree, null) : layout.tree, id);
-  return { ...layout, tree, focus: id, folded: layout.folded.filter((e) => e !== edge) };
+  return {
+    ...hideFloating(layout),
+    tree,
+    focus: id,
+    folded: layout.folded.filter((e) => e !== edge),
+  };
+}
+function closeInTree(
+  { tree, focus }: Pick<Layout, "tree" | "focus">,
+  views: View[],
+  gone: readonly PaneId[],
+) {
+  const prev = groupOf(tree, focus);
+  const back = prev?.pending === focus ? views.find((v) => v.pane === focus)?.back : undefined;
+  const next = closePanes(tree, gone, focus);
+  if (gone.includes(focus) && back && prev?.tabs.includes(back) && groupOf(next.tree, back))
+    return { tree: activatePane(next.tree, back), focus: back };
+  return next;
 }
 export function close(layout: Layout, ids: readonly PaneId[]): Layout {
   const gone = ids.filter((id) => id !== chat);
-  const prev = groupOf(layout.tree, layout.focus);
-  const back =
-    prev?.pending === layout.focus ? layout.views.find((v) => v.pane === layout.focus)?.back : undefined;
-  const next = closePanes(layout.tree, gone, layout.focus);
-  const restore =
-    gone.includes(layout.focus) && back && prev?.tabs.includes(back) && groupOf(next.tree, back);
+  let floating = layout.floating;
+  if (floating) {
+    const next = closeInTree(floating, layout.views, gone);
+    floating = normalizeFloating(next.tree, next.focus, floating.visible);
+  }
+  const next = closeInTree(layout, layout.views, gone);
   return tidy({
     ...layout,
-    tree: restore ? activatePane(next.tree, back) : next.tree,
+    floating,
+    tree: next.tree,
     views: layout.views.filter((v) => !gone.includes(v.pane)),
-    focus: restore ? back : (next.focus ?? chat),
+    focus: next.focus ?? chat,
   });
 }
 export function route(layout: Layout, id: PaneId, piece: readonly string[]): Layout {
@@ -165,8 +226,27 @@ function append(node: PaneNode, group: PaneGroup, id: PaneId): PaneNode {
   if (node.kind === "group") return node === group ? { ...node, tabs: [...node.tabs, id], active: id } : node;
   return { ...node, children: node.children.map((child) => append(child, group, id)) };
 }
-type Destination = Zone | PaneGroupId;
-function place(layout: Layout, id: PaneId, at: Destination, pending: boolean) {
+// A replacement preview inherits the first preview's return tab. With no
+// active preview, closing should return to whatever was active when opened.
+function insert(tree: PaneNode, target: PaneGroup, views: View[], id: PaneId, pending: boolean) {
+  const next = pending
+    ? openPending(tree, id, target.paneGroup)
+    : { tree: append(tree, target, id), replaced: null };
+  const back =
+    next.replaced && next.replaced === target.active
+      ? (views.find((v) => v.pane === next.replaced)?.back ?? null)
+      : pending
+        ? target.active
+        : null;
+  return { ...next, back, previous: target.active };
+}
+function first(tree: PaneNode, id: PaneId, pending: boolean) {
+  return { previous: null, back: null, replaced: null, tree: pending ? markPending(tree, id).tree : tree };
+}
+// Group IDs are local to a tree (both start at g1).
+export type GroupTarget = PaneGroupId | { floating: PaneGroupId };
+type Destination = Zone | GroupTarget;
+function place(layout: Layout, id: PaneId, at: Exclude<Zone, "floating"> | PaneGroupId, pending: boolean) {
   const { tree, lower } = layout;
   const center = groupOf(tree, chat)!;
   const areas = regions(tree);
@@ -182,22 +262,7 @@ function place(layout: Layout, id: PaneId, at: Destination, pending: boolean) {
           : at === "center"
             ? center
             : (groupsOf(tree).find((g) => g.paneGroup === at) ?? center);
-  if (target) {
-    const before = layout.views.find((v) => v.pane === target.pending)?.back;
-    const next = pending
-      ? openPending(tree, id, target.paneGroup)
-      : { tree: append(tree, target, id), replaced: null };
-    return {
-      ...next,
-      lower,
-      back: pending
-        ? next.replaced === target.active && before
-          ? before
-          : (target.active ?? undefined)
-        : undefined,
-      previous: target.active,
-    };
-  }
+  if (target) return { ...insert(tree, target, layout.views, id, pending), lower };
   const anchor = at === "below" ? upper : at === "right" ? low : undefined;
   const edge = anchor ? (at === "below" ? "bottom" : "top") : at === "bottom" ? "bottom" : "right";
   // A newly created right column spans the bottom panel too, regardless of
@@ -221,12 +286,16 @@ function place(layout: Layout, id: PaneId, at: Destination, pending: boolean) {
       share: 0.68,
     });
   return {
-    previous: null,
-    back: null,
-    replaced: null,
-    tree: pending ? markPending(next, id).tree : next,
+    ...first(next, id, pending),
     lower: at === "below" ? added.paneGroup : lower,
   };
+}
+function placeFloating(layout: Layout, id: PaneId, group: PaneGroupId | undefined, pending: boolean) {
+  const f = layout.floating;
+  if (!f) return { ...first(paneTree([id]), id, pending), lower: layout.lower };
+  const target =
+    group === undefined ? groupOf(f.tree, f.focus) : groupsOf(f.tree).find((g) => g.paneGroup === group);
+  return target && { ...insert(f.tree, target, layout.views, id, pending), lower: layout.lower };
 }
 export function open(
   layout: Layout,
@@ -240,26 +309,45 @@ export function open(
   if (old) {
     let next = piece ? route(layout, old.pane, piece) : layout;
     if (options.focus === false) return next;
-    if (!options.pending) next = { ...next, tree: keepPane(next.tree, old.pane) };
+    if (!options.pending && next.floating && groupOf(next.floating.tree, old.pane)) {
+      next = { ...next, floating: { ...next.floating, tree: keepPane(next.floating.tree, old.pane) } };
+    } else if (!options.pending) next = { ...next, tree: keepPane(next.tree, old.pane) };
     return show(next, old.pane);
   }
   const base = part ? "side:" + part.part : "thing:" + item;
   let id = base as PaneId;
-  for (let i = 2; groupOf(layout.tree, id); i++) id = `${base}#${i}` as PaneId;
+  for (let i = 2; id === chat || layout.views.some((v) => v.pane === id); i++) id = `${base}#${i}` as PaneId;
   const background = options.focus === false;
-  const { tree, lower, previous, replaced, back } = place(layout, id, at, !!options.pending && !background);
+
+  const pending = !!options.pending && !background;
+  const overlay = at === "floating" || typeof at === "object";
+  const placed = overlay
+    ? placeFloating(layout, id, typeof at === "object" ? at.floating : undefined, pending)
+    : place(layout, id, at, pending);
+  if (!placed) return layout;
   const view: View = {
     pane: id,
     piece: piece ?? [],
-    back: back ?? null,
+    back: placed.back,
     unseen: background,
     ...(typeof item === "string" ? { thing: item, part: null } : { part: item.part, thing: null }),
   };
-  const next = { ...layout, tree, lower, views: [...layout.views.filter((v) => v.pane !== replaced), view] };
-  if (!background) return show(next, id);
-  return previous ? { ...next, tree: activatePane(tree, previous) } : next;
+  const views = [...layout.views.filter((v) => v.pane !== placed.replaced), view];
+  const tree = background && placed.previous ? activatePane(placed.tree, placed.previous) : placed.tree;
+  const next: Layout = !overlay
+    ? { ...layout, tree, lower: placed.lower, views }
+    : {
+        ...layout,
+        views,
+        floating: { tree, focus: layout.floating?.focus ?? id, visible: layout.floating?.visible ?? false },
+      };
+  return background ? next : show(next, id);
 }
-export function toggle(layout: Layout, edge: Edge): Layout {
+export function toggle(layout: Layout, edge: Edge | "floating"): Layout {
+  if (edge === "floating")
+    return layout.floating
+      ? { ...layout, floating: { ...layout.floating, visible: !layout.floating.visible } }
+      : layout;
   if (!regions(layout.tree)[edge].length) return layout;
   const folded = layout.folded.includes(edge)
     ? layout.folded.filter((e) => e !== edge)

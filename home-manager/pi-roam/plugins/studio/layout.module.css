@@ -1054,3 +1054,40 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+
+.floating[data-studio-floating] {
+  --muted: var(--semantic-color-text-secondary);
+  --hover: var(--semantic-color-background-surface);
+  inline-size: min(70vw, 72rem);
+  block-size: 75dvh;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+/* Landscape phones and tablets can use the desktop layout even when a
+   soft keyboard covers the bottom of the layout viewport. */
+@media (pointer: coarse), (width < 48rem) {
+  .floatViewport[class] {
+    top: var(--floating-top, 0px);
+    height: var(--floating-height, 100dvh);
+    bottom: auto;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .floating[data-studio-floating] {
+    max-block-size: 100%;
+  }
+}
+@media (width < 48rem), (pointer: coarse) and (height < 30rem) {
+  .floatViewport[class] {
+    padding: 0;
+  }
+  .floating[data-studio-floating] {
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}

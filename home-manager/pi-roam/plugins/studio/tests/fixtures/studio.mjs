@@ -7,11 +7,13 @@ import { resolve } from "node:path";
 import { BROWSER_SKIP } from "@earendil-works/pi-roam/v1/testing";
 
 const root = resolve(import.meta.dirname, "../..");
-export const studioRoot = BROWSER_SKIP ? root : mkdtempSync(resolve(tmpdir(), "studio-"));
-if (!BROWSER_SKIP) {
-  after(() => rmSync(studioRoot, { recursive: true, force: true }));
+export function stagePlugin(root) {
+  const staged = mkdtempSync(resolve(tmpdir(), "studio-plugin-"));
+  after(() => rmSync(staged, { recursive: true, force: true }));
   for (const file of readdirSync(root)) {
     if (/\.(tsx?|css)$/.test(file) || ["plugin.json", "package.json", "README.md"].includes(file))
-      copyFileSync(resolve(root, file), resolve(studioRoot, file));
+      copyFileSync(resolve(root, file), resolve(staged, file));
   }
+  return staged;
 }
+export const studioRoot = BROWSER_SKIP ? root : stagePlugin(root);

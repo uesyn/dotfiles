@@ -24,12 +24,6 @@ export function snapshot(messages: readonly Message[]) {
 	}
 	return messages.slice(0, pending.size ? start : messages.length);
 }
-export function command(value: readonly unknown[]) {
-	if (value.length !== 1 || typeof value[0] !== "string") return;
-	return /^\/btw(?:\s+([\s\S]*))?$/.exec(value[0])?.[0] === value[0]
-		? value[0].slice(4).trim()
-		: undefined;
-}
 export function inside(root: string, file: string) {
 	return (
 		root.startsWith("/") &&

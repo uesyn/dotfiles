@@ -19,7 +19,9 @@ export function usePlacement(singles: Side[], session: SessionId) {
   const [personalBottom, setBottom] = usePageSlot(slots.bottom);
   const [personalCenter, setCenter] = usePageSlot(slots.center);
   const [personalBelow, setBelow] = usePageSlot(slots.below);
+  const [floating, setFloating] = usePageSlot(slots.floating);
   const personal = {
+    floating,
     filer,
     right: personalRight,
     bottom: personalBottom,
@@ -35,7 +37,13 @@ export function usePlacement(singles: Side[], session: SessionId) {
     setClosed(false);
     if (part) removeElsewhere(part);
   }
-  const setters = { right: setRight, bottom: setBottom, center: setCenter, below: setBelow };
+  const setters = {
+    floating: setFloating,
+    right: setRight,
+    bottom: setBottom,
+    center: setCenter,
+    below: setBelow,
+  };
   function removeElsewhere(part: string, except?: Zone) {
     for (const z of zones)
       if (z !== except && personal[z]?.includes(part)) setters[z](choices[z].filter((id) => id !== part));
@@ -60,6 +68,7 @@ export function usePlacement(singles: Side[], session: SessionId) {
     const selected = choices[edge].flatMap((id) => options.filter((p) => p.part === id));
     if (
       edge === "center" ||
+      edge === "floating" ||
       edge === "below" ||
       (edge === "right" && !selected.length && below.some((id) => options.some((p) => p.part === id)))
     )
@@ -78,6 +87,7 @@ export function usePlacement(singles: Side[], session: SessionId) {
   }
   const plans = {
     right: plan("right"),
+    floating: plan("floating"),
     bottom: plan("bottom"),
     center: plan("center"),
     below: plan("below"),

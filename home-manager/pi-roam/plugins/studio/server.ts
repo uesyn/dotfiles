@@ -11,19 +11,19 @@ import { Defaults, fields, Preferences, Methods, MethodChange, ProjectDefaults }
 import { studio } from "./plugin.ts";
 
 const saved = studio.document("preferences", {
-  version: 2,
+  version: 3,
   schema: Preferences,
   persist: true,
   checkpointWhen: () => true,
   initial: () => ({}),
   migrate(old, from) {
-    if (from !== 1) throw new Error(`Unknown Studio preferences version: ${from}`);
-    // v2 only adds optional session fields. Chord validates the migrated document.
+    if (from !== 1 && from !== 2) throw new Error(`Unknown Studio preferences version: ${from}`);
+    // Both upgrades add only optional fields. Chord validates the migrated document.
     return old as Preferences;
   },
 });
 const store = studio.local("defaults-store", {
-  version: 2,
+  version: 3,
   params: {},
   members: { preferences: Preferences, update: method(Preferences), setMethods: method(MethodChange) },
 });
@@ -40,6 +40,11 @@ const projectPresence = studio.local("project-presence", {
   params: { workspace: WorkspaceId },
   members: { exists: whileFollowed(bool()) },
 });
+function withoutFloating({ layout, ...rest }: Preferences) {
+  if (!layout) return rest;
+  const { floating: _, ...previous } = layout;
+  return { ...rest, layout: previous };
+}
 export default defineFacet((host) => {
   host.serve(projectPresence, ({ workspace }, self) => ({
     exists: self.derive(
@@ -80,16 +85,19 @@ export default defineFacet((host) => {
   });
   thingServer(host, Defaults, {
     accepts: {
+      2: { state: { preferences: withoutFloating } },
       1: {
         state: {
-          preferences: ({ sessions, ...rest }) =>
-            sessions
+          preferences: (value) => {
+            const { sessions, ...rest } = withoutFloating(value);
+            return sessions
               ? {
                   ...rest,
                   sessions:
                     sessions.showBranches === undefined ? {} : { showBranches: sessions.showBranches },
                 }
-              : rest,
+              : rest;
+          },
         },
       },
     },

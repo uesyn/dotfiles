@@ -1,6 +1,9 @@
 import { ThingPlace, type SessionId, type ThingId } from "@earendil-works/pi-roam/v1";
 import {
   AddIcon,
+  CommandScope,
+  KeyboardArrowDownIcon,
+  useCommand,
   AddThing,
   createPortal,
   ErrorLine,
@@ -30,13 +33,27 @@ import {
   PaneShown,
   usePaneShown,
   type Pane,
-  type PaneGroupId,
+  groupOf,
   type PaneId,
 } from "@earendil-works/pi-roam/v1/web/layout";
 import type { SessionPartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Side } from "./lower.tsx";
-import { chat, hidden, find, arrange, close, show, route, type Layout, type View } from "./panels.ts";
+import { Modal } from "@earendil-works/elanor-react";
+import {
+  type GroupTarget,
+  toggle,
+  hideFloating,
+  chat,
+  hidden,
+  find,
+  arrange,
+  close,
+  show,
+  route,
+  type Layout,
+  type View,
+} from "./panels.ts";
 import { messages } from "./plugin.ts";
 import styles from "./layout.module.css";
 
@@ -46,9 +63,16 @@ type Props = SessionPartProps & {
   layout: Layout;
   edit: Edit;
   phone: boolean;
-  add: (item: Side | ThingId, group: PaneGroupId) => void;
+  add: (item: Side | ThingId, group: GroupTarget) => void;
   children: ReactNode;
 };
+const toggleFloating = { id: "local.studio.toggle-floating", title: messages.message("floating") };
+// A modal scope intentionally skips the app's handlers. Keep the toggle
+// available inside it without exposing commands of the layout underneath.
+function FloatingCommands({ hide }: { hide: () => void }) {
+  useCommand(toggleFloating, hide);
+  return null;
+}
 export function Views({ session, conversation, entries, layout, edit, phone, add, children }: Props) {
   const { t } = useMessages(messages);
   const text = useMessageText();
@@ -77,7 +101,7 @@ export function Views({ session, conversation, entries, layout, edit, phone, add
       }),
     [],
   );
-  const [adding, setAdding] = useState<PaneGroupId>();
+  const [adding, setAdding] = useState<GroupTarget>();
   const makes = useWorkspace(session, ["makes"]);
   const things = useManagedThings(session, { from: "here" });
   const rows =
@@ -120,13 +144,6 @@ export function Views({ session, conversation, entries, layout, edit, phone, add
       ),
     });
   }
-  const focused = layout.focus;
-  // Compact phones keep Chat and the active chip readable. Other open tabs
-  // remain reachable from +, including previews and open-only plugins.
-  const compact = phone && panes.length > 3;
-  const available = panes.filter((p) =>
-    phone ? !compact || p.pane === focused || p.pane === chat : !hidden(layout, p.pane),
-  );
   const [docks, setDocks] = useState(new Map<PaneId, DockState>());
   const attach = useCallback(
     (id: PaneId, dock: DockState) =>
@@ -142,8 +159,116 @@ export function Views({ session, conversation, entries, layout, edit, phone, add
     if ([...docks.keys()].some((id) => !retainable.has(id)))
       setDocks((old) => new Map([...old].filter(([id]) => retainable.has(id))));
   }, [retainable, docks]);
+  const floating = layout.floating;
+  // A soft keyboard may resize only the visual viewport of the modal.
+  const viewport = useCallback((node: HTMLDivElement | null) => {
+    const visual = window.visualViewport;
+    if (!node || !visual) return;
+    const resize = () => {
+      node.style.setProperty("--floating-top", visual.scale === 1 ? `${visual.offsetTop}px` : "0px");
+      node.style.setProperty("--floating-height", visual.scale === 1 ? `${visual.height}px` : "100dvh");
+    };
+    resize();
+    visual.addEventListener("resize", resize);
+    visual.addEventListener("scroll", resize);
+    return () => {
+      visual.removeEventListener("resize", resize);
+      visual.removeEventListener("scroll", resize);
+    };
+  }, []);
+  const hide = () => edit(hideFloating);
+  useCommand(toggleFloating, floating ? () => edit((old) => toggle(old, "floating")) : undefined);
+  function grid(overlay: boolean) {
+    const { tree, focus: focused } = overlay && floating ? floating : layout;
+    const members = panes.filter((p) => groupOf(tree, p.pane));
+    const compact = phone && members.length > 3;
+    const available = members.filter((p) =>
+      phone ? !compact || p.pane === focused || p.pane === chat : overlay || !hidden(layout, p.pane),
+    );
+    return (
+      <PaneLayout
+        tree={tree}
+        focused={focused}
+        panes={available.map((p) =>
+          retainable.has(p.pane) ? { ...p, content: <Dock id={p.pane} attach={attach} /> } : p,
+        )}
+        onChange={(e) => edit((old) => arrange(old, e, overlay))}
+        onFocus={(id) => edit((old) => show(old, id))}
+        onClose={(ids) => edit((old) => close(old, ids))}
+        groupEnd={(id) => {
+          const group = overlay ? { floating: id } : id;
+          return (
+            <>
+              <Menu.Root>
+                <Menu.Trigger
+                  render={
+                    <button
+                      type="button"
+                      className={styles.addView}
+                      data-studio-add-view={id}
+                      aria-label={t("addTab")}
+                    />
+                  }
+                >
+                  <AddIcon />
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Positioner align="start" sideOffset={4}>
+                    <Menu.Popup>
+                      {compact &&
+                        members
+                          .filter((p) => !available.includes(p))
+                          .map((p) => (
+                            <Menu.Item key={p.pane} onClick={() => edit((old) => show(old, p.pane))}>
+                              {p.title}
+                            </Menu.Item>
+                          ))}
+                      {menu.map((p) => (
+                        <Menu.Item
+                          key={p.part}
+                          icon={<p.icon />}
+                          data-studio-pick={p.part}
+                          onClick={() => add(p, group)}
+                        >
+                          {text(p.title)}
+                        </Menu.Item>
+                      ))}
+                      {rows.map((r) => (
+                        <Menu.Item
+                          key={r.thing}
+                          data-studio-thing={r.thing}
+                          onClick={() => add(r.thing, group)}
+                        >
+                          {r.name}
+                        </Menu.Item>
+                      ))}
+                      {things.kind === "failed" && <Menu.Item disabled>{things.error}</Menu.Item>}
+                      {makes.kind === "ready" && makes.held.data.makes.length > 0 && (
+                        <Menu.Item onClick={() => setAdding(group)}>{t("newThing")}</Menu.Item>
+                      )}
+                    </Menu.Popup>
+                  </Menu.Positioner>
+                </Menu.Portal>
+              </Menu.Root>
+              {overlay && (
+                <button
+                  type="button"
+                  className={styles.addView}
+                  aria-label={t("hideFloating")}
+                  title={t("hideFloating")}
+                  onClick={hide}
+                >
+                  <KeyboardArrowDownIcon />
+                </button>
+              )}
+            </>
+          );
+        }}
+      />
+    );
+  }
   return (
-    <div className={styles.area} data-studio-area={focused}>
+    <div className={styles.area} data-studio-area={layout.focus}>
       {reporters}
       {panes
         .filter((p) => retainable.has(p.pane))
@@ -152,65 +277,29 @@ export function Views({ session, conversation, entries, layout, edit, phone, add
             {p.content}
           </Retained>
         ))}
-      <PaneLayout
-        tree={layout.tree}
-        focused={focused}
-        panes={available.map((p) =>
-          retainable.has(p.pane) ? { ...p, content: <Dock id={p.pane} attach={attach} /> } : p,
-        )}
-        onChange={(e) => edit((old) => arrange(old, e))}
-        onFocus={(id) => edit((old) => show(old, id))}
-        onClose={(ids) => edit((old) => close(old, ids))}
-        groupEnd={(group) => (
-          <Menu.Root>
-            <Menu.Trigger
-              render={
-                <button
-                  type="button"
-                  className={styles.addView}
-                  data-studio-add-view={group}
-                  aria-label={t("addTab")}
-                />
-              }
-            >
-              <AddIcon />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner align="start" sideOffset={4}>
-                <Menu.Popup>
-                  {compact &&
-                    panes
-                      .filter((p) => !available.includes(p))
-                      .map((p) => (
-                        <Menu.Item key={p.pane} onClick={() => edit((old) => show(old, p.pane))}>
-                          {p.title}
-                        </Menu.Item>
-                      ))}
-                  {menu.map((p) => (
-                    <Menu.Item
-                      key={p.part}
-                      icon={<p.icon />}
-                      data-studio-pick={p.part}
-                      onClick={() => add(p, group)}
-                    >
-                      {text(p.title)}
-                    </Menu.Item>
-                  ))}
-                  {rows.map((r) => (
-                    <Menu.Item key={r.thing} data-studio-thing={r.thing} onClick={() => add(r.thing, group)}>
-                      {r.name}
-                    </Menu.Item>
-                  ))}
-                  {things.kind === "failed" && <Menu.Item disabled>{things.error}</Menu.Item>}
-                  {makes.kind === "ready" && makes.held.data.makes.length > 0 && (
-                    <Menu.Item onClick={() => setAdding(group)}>{t("newThing")}</Menu.Item>
-                  )}
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
-        )}
-      />
+      {grid(false)}
+      {floating && (
+        <Modal.Root
+          open={floating.visible}
+          onOpenChange={(open) => {
+            if (!open) hide();
+          }}
+        >
+          <Modal.Portal>
+            <Modal.Backdrop variant="blur" />
+            <Modal.Viewport ref={viewport} className={styles.floatViewport}>
+              <Modal.Popup className={styles.floating} data-studio-floating="" aria-label={t("floatingView")}>
+                {floating.visible && (
+                  <CommandScope modal>
+                    <FloatingCommands hide={hide} />
+                    {grid(true)}
+                  </CommandScope>
+                )}
+              </Modal.Popup>
+            </Modal.Viewport>
+          </Modal.Portal>
+        </Modal.Root>
+      )}
       {adding && (
         <AddThing
           workspace={session}

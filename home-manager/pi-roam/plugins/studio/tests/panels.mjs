@@ -148,3 +148,50 @@ test("Closing the focused group uses the selected neighbour, not its first hidde
   assert.equal(l.focus, ids(l, info));
   valid(l);
 });
+
+test("Floating groups are independent, retain tabs while hidden and restore closed", () => {
+  const main = open(initial, changes, "right");
+  let l = open(main, info, "floating", { focus: false });
+  assert.equal(l.floating.visible, false);
+  l = open(l, info, "right");
+  assert.equal(l.floating.visible, true);
+  assert.equal(l.views.length, 2);
+  const group = groupOf(l.floating.tree, ids(l, info)).paneGroup;
+  l = open(l, terminal, { floating: group });
+  assert.equal(l.floating.focus, ids(l, terminal));
+  assert.deepEqual(l.tree, main.tree);
+  assert.equal(l.focus, main.focus);
+  const hidden = toggle(l, "floating");
+  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(l))), hidden);
+  assert.equal(parseLayout({ ...l, floating: { tree: l.tree, focus: l.focus } }), undefined);
+  l = close(hidden, [ids(l, terminal)]);
+  assert.equal(l.floating.focus, ids(l, info));
+  assert.deepEqual(close(l, [ids(l, info)]), main);
+});
+
+test("Floating previews replace in place, restore the selected tab and respect keep and background opens", () => {
+  const preview = (l, name) => open(l, file, "floating", { pending: true }, [name]);
+  let l = preview(initial, "a");
+  assert.equal(l.floating.tree.pending, l.floating.focus);
+  l = preview(l, "b");
+  assert.equal(l.views.length, 1);
+  assert.deepEqual(close(l, [l.floating.focus]), initial);
+  l = open(open(initial, info, "floating"), terminal, "floating");
+  const previous = ids(l, info);
+  l = show(l, previous);
+  l = preview(preview(l, "a"), "b");
+  assert.equal(find(l, file, ["a"]), undefined);
+  const current = l.floating.focus;
+  assert.equal(find(l, file, ["b"]).back, previous);
+  assert.equal(close(l, [current]).floating.focus, previous);
+  l = open(l, file, "floating", {}, ["b"]);
+  assert.equal(l.floating.tree.pending, null);
+  l = preview(l, "c");
+  assert.ok(groupOf(l.floating.tree, current));
+  const hidden = toggle(l, "floating");
+  const passive = open(hidden, file, "floating", { focus: false, pending: true }, ["d"]);
+  assert.equal(passive.floating.visible, false);
+  assert.equal(passive.floating.focus, hidden.floating.focus);
+  assert.equal(passive.floating.tree.pending, hidden.floating.tree.pending);
+  assert.deepEqual(parseLayout(passive), passive);
+});

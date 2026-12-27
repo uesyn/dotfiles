@@ -1,12 +1,15 @@
 .box[data-btw] {
 	display: flex;
 	flex-direction: column;
-	inline-size: min(40rem, 100%);
-	block-size: min(40rem, 85dvh);
+	container-type: inline-size;
+	flex: 1;
+	min-height: 0;
+	contain: size;
+	block-size: 100%;
 	padding: 0;
 	gap: 0;
 	overflow: hidden;
-	--inset: var(--semantic-dimension-space-padding-x-large);
+	--inset: var(--semantic-dimension-space-padding-medium);
 }
 .bar,
 .history,
@@ -20,18 +23,14 @@
 .bar {
 	padding: var(--semantic-dimension-space-padding-medium) var(--inset);
 	border-bottom: 1px solid var(--semantic-color-border-secondary);
-}
-.bar .title {
-	margin: 0 auto 0 0;
-	white-space: nowrap;
-	font: var(--semantic-typography-ui-primary);
-	font-weight: 600;
+	justify-content: flex-end;
 }
 .history {
+	margin-inline-end: auto;
 	position: relative;
 	color: var(--semantic-color-text-secondary);
 	min-width: 0;
-	max-width: 32%;
+	max-width: 60%;
 }
 .history select {
 	background: var(--semantic-color-background-surface);
@@ -120,21 +119,7 @@
 	transform: translateX(-50%);
 	border-radius: var(--semantic-dimension-radius-full);
 }
-@media (max-width: 48rem) {
-	.viewport {
-		padding: 0;
-	}
-	.box[data-btw] {
-		--inset: var(--semantic-dimension-space-padding-medium);
-		height: 100%;
-		max-height: 100%;
-		border-radius: 0;
-		padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
-		padding-bottom: var(
-			--safe-area-inset-bottom,
-			env(safe-area-inset-bottom, 0px)
-		);
-	}
+@container (max-width: 24rem) {
 	.history select {
 		position: absolute;
 		inset: 0;
@@ -152,17 +137,7 @@
 	}
 }
 
-@media (pointer: coarse), (max-width: 48rem) {
-	.viewport[class] {
-		top: var(--btw-top, 0px);
-		bottom: auto;
-		height: var(--btw-height, 100dvh);
-		grid-template-rows: minmax(0, 1fr);
-		grid-template-columns: minmax(0, 1fr);
-	}
-	.viewport .box[data-btw] {
-		max-height: 100%;
-	}
+@media (pointer: coarse) {
 	.bar button,
 	.bar .history {
 		min-width: 40px;
@@ -173,7 +148,7 @@
 		padding-block: 2px;
 	}
 }
-@media (max-width: 360px) {
+@container (max-width: 16rem) {
 	.newLabel {
 		display: none;
 	}

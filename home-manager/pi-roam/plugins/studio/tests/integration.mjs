@@ -22,13 +22,13 @@ import {
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 
-import { studioRoot } from "./fixtures/studio.mjs";
+import { stagePlugin, studioRoot } from "./fixtures/studio.mjs";
 
-async function workspace(t, script, ownServer, plugins = []) {
+async function workspace(t, script, ownServer, plugins = [], viewport = DESKTOP) {
   const page = await openPage(
     {
       plugins: [studioRoot, TEST_MODEL_PROVIDER, ...plugins],
-      viewport: DESKTOP,
+      viewport,
       as: owner,
       ownServer,
     },
@@ -656,6 +656,192 @@ test(
     await b.click("[data-studio-reset]");
     await b.wait(`${width}==='277'`);
     await b.wait(`!!document.querySelector('[data-studio-assigned="pi.files.pane"]')`);
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
+  test(
+    `Floating panel retains Btw between composer launches (${viewport.width})`,
+    { skip: BROWSER_SKIP, timeout: 90000 },
+    async (t) => {
+      const btw = stagePlugin(resolve(import.meta.dirname, "../../btw"));
+      const { page, b, url } = await workspace(
+        t,
+        ["main reply", "side reply"],
+        "Changes pi.json",
+        [btw],
+        viewport,
+      );
+      writeFileSync(
+        resolve(page.server.dataDir, "pi.json"),
+        JSON.stringify({
+          kinds: { "local.studio.defaults": { value: { layout: { floating: ["local.btw.pane"] } } } },
+        }),
+        { mode: 0o600 },
+      );
+      await page.open(url);
+      await b.wait('!!document.querySelector("[data-message]")');
+      await b.type("[data-message]", "hello");
+      if (viewport.phone) await b.click("[data-composer-send]");
+      else await b.enter();
+      await b.wait('document.body.innerText.includes("main reply")');
+      const launch = 'button[title="ちょっと質問"]';
+      const input = "[data-studio-floating] [data-btw-input]";
+      await b.click(launch);
+      await b.wait(`document.querySelector('${input}')?.checkVisibility()`);
+      await b.wait(`document.querySelector('${input}')===document.activeElement`);
+      await b.type(input, "question");
+      if (viewport.phone) {
+        const height = viewport.width > viewport.height ? 210 : 365;
+        await b.evaluate(
+          `(()=>{const v=window.visualViewport;Object.defineProperty(v,'height',{configurable:true,value:${height}});v.dispatchEvent(new Event('resize'));})()`,
+        );
+        const submit = '[data-btw] button[aria-label="送信"]';
+        for (const selector of [input, submit]) {
+          await b.wait(
+            `(()=>{const r=document.querySelector('${selector}').getBoundingClientRect();return r.height>0 && r.top>=0 && r.bottom<=${height}})()`,
+          );
+        }
+        await b.click(submit);
+        await b.evaluate(
+          `(()=>{const v=window.visualViewport;delete v.height;v.dispatchEvent(new Event('resize'));})()`,
+        );
+      } else await b.enter();
+      await b.wait('document.body.innerText.includes("side reply")');
+      await b.type(input, "draft");
+      await b.escape();
+      await b.wait(`!document.querySelector('[data-studio-floating]')`);
+      await b.click(launch);
+      await b.wait('document.body.innerText.includes("side reply")');
+      await b.wait(`document.querySelector('${input}')?.innerText.includes('draft')`);
+      await b.click('[aria-label="Hide floating panel"]');
+      await b.wait(`!document.querySelector('[data-studio-floating]')`);
+      await b.click(viewport.phone ? launch : '[data-studio-edge="floating"]');
+      await b.wait('document.body.innerText.includes("side reply")');
+      if (!viewport.phone) {
+        await b.click("[data-studio-floating] [data-studio-add-view]");
+        await b.click('[data-studio-pick="pi.debug.session-info"]');
+        await b.wait(
+          `!!document.querySelector('[data-studio-floating] [data-pane-tab="side:pi.debug.session-info"]')`,
+        );
+        await b.click('[data-pane-close="side:pi.debug.session-info"]');
+        await b.wait('document.body.innerText.includes("side reply")');
+        await b.click('[data-pane-close="side:local.btw.pane"]');
+        await b.wait(`!!document.querySelector('[data-studio-edge="floating"]:disabled')`);
+      }
+      assert.deepEqual(page.server.pageErrors, []);
+    },
+  );
+
+test(
+  "Restoring a visible Btw pane does not focus it; explicit launches still do",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const btw = stagePlugin(resolve(import.meta.dirname, "../../btw"));
+    const { page, b, url } = await workspace(t, ["Ready"], "Changes pi.json", [btw]);
+    writeFileSync(
+      resolve(page.server.dataDir, "pi.json"),
+      JSON.stringify({
+        kinds: { "local.studio.defaults": { value: { layout: { right: ["local.btw.pane"] } } } },
+      }),
+      { mode: 0o600 },
+    );
+    const launch = 'button[title="ちょっと質問"]';
+    const focused = `document.activeElement?.matches('[data-btw-input]')`;
+    await page.open(url);
+    await b.wait(`!!document.querySelector('${launch}')`);
+    await b.click(launch);
+    await b.wait(focused);
+    await b.click("[data-message]");
+    await b.wait(`document.querySelector('[data-studio-area]')?.dataset.studioArea==='transcript'`);
+    await page.open(url);
+    await b.wait(`document.querySelector('[data-btw-input]')?.checkVisibility()`);
+    // Let the restored pane's effects and any scheduled focus run.
+    await b.evaluate(
+      `new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))`,
+    );
+    assert.equal(await b.evaluate(focused), false);
+    await b.click(launch);
+    await b.wait(focused);
+    await b.click('[data-btw] button[aria-label="新しい質問"]');
+    await b.wait(`document.querySelectorAll('[data-btw-input]').length===2 && ${focused}`);
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Floating panel routes Filer opens and limits pane shortcuts to the visible layout",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const { page, b, url } = await workspace(t, ["Ready"], "Changes pi.json", [
+      resolve(import.meta.dirname, "fixtures/floating"),
+    ]);
+    writeFileSync(
+      resolve(page.server.dataDir, "pi.json"),
+      JSON.stringify({
+        kinds: {
+          "local.studio.defaults": {
+            value: {
+              layout: {
+                filer: "pi.files.pane",
+                floating: ["test.floating.launcher"],
+                right: ["pi.debug.session-info"],
+              },
+            },
+          },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+    const launch = '[data-studio-tool="test.floating.launcher"]';
+    const filer = "[data-studio-lower-body]";
+    const info = '[data-pane-tab="side:pi.debug.session-info"]';
+    const closed = `!document.querySelector('[data-studio-floating]')`;
+    await page.open(url);
+    await visible(launch);
+    await visible(filer);
+    await b.click('[data-studio-tool="pi.files.pane"]');
+    await b.wait(`document.querySelector('${filer}').hidden`);
+    await b.click('[data-studio-tool="pi.debug.session-info"]');
+    await visible(info);
+    await b.click(launch);
+    await visible("[data-studio-floating] [data-launch-background]");
+    await b.click("[data-launch-background]");
+    assert.equal(await b.evaluate(`document.querySelector('${filer}').hidden`), true);
+    await b.click("[data-launch-filer]");
+    await b.wait(closed);
+    await visible(filer);
+    const shortcut = async (second) => {
+      for (const [key, code, windowsVirtualKeyCode, modifiers] of [
+        [";", "Semicolon", 186, process.platform === "darwin" ? 4 : 2],
+        second,
+      ])
+        for (const type of ["keyDown", "keyUp"])
+          await b.call("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, modifiers });
+    };
+    await b.click(info);
+    await b.click(launch);
+    await visible("[data-studio-floating] [data-launch-background]");
+    await b.click("[data-launch-background]");
+    // Only the underlying layout has a group to the left. Its handler must
+    // not receive this key while the floating layout is open.
+    const left = ["ArrowLeft", "ArrowLeft", 37, 0];
+    const close = ["w", "KeyW", 87, 0];
+    await shortcut(left);
+    await visible("[data-studio-floating] [data-launch-background]");
+    await b.click("[data-launch-background]");
+    await shortcut(close);
+    await b.wait(closed);
+    await b.wait(`!!document.querySelector('[data-studio-edge="floating"]:disabled')`);
+    await visible(info);
+    await b.click(info);
+    await shortcut(left);
+    await b.wait(`document.querySelector('[data-studio-area]')?.dataset.studioArea==='transcript'`);
+    await b.click(info);
+    await shortcut(close);
+    await b.wait(`!document.querySelector('${info}')`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );

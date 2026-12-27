@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import {
   cpSync,
@@ -14,7 +16,7 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { Defaults, DefaultsV1 } from "../defaults.ts";
+import { Defaults, DefaultsV1, DefaultsV2 } from "../defaults.ts";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -41,7 +43,7 @@ function stage(from, to) {
 
 const baseline = process.env.STUDIO_UPGRADE_FROM;
 test(
-  "Studio: upgrade an active v1 store and persist v2 settings",
+  "Studio: upgrade an active v1 store and persist current settings",
   {
     skip: BROWSER_SKIP || !baseline,
     timeout: 150000,
@@ -137,7 +139,7 @@ test(
     await upgrade();
     const { thing } = (await db.placesIn(db.pi, ctx)).find((row) => row.kind === DefaultsV1.name);
     const legacy = await server.client(page.as, ctx);
-    // Persist a v2 method without depending on any particular provider being installed.
+    // Persist a method without depending on any particular provider being installed.
     await legacy.root(async (context) => {
       const defaults = await context.get(Defaults.contract, { workspace: db.pi, thing });
       await defaults.setMethods({ deleteAction: "missing.delete" }, context);
@@ -317,5 +319,83 @@ test(
     await b.open(origin + path + "?app=local.studio.app");
     await b.wait(saved);
     assert.equal(await b.evaluate(`document.body.innerText.includes('After failure')`), false);
+  },
+);
+
+const v2 = process.env.STUDIO_UPGRADE_FROM_V2;
+test(
+  "Studio: migrate v2 preferences, serve legacy clients and persist floating tabs across restart",
+  {
+    skip: !v2,
+    timeout: 90000,
+  },
+  async (t) => {
+    const root = mkdtempSync(resolve(tmpdir(), "studio-v2-"));
+    const studio = resolve(root, "studio");
+    let server;
+    t.after(async () => {
+      try {
+        await server?.close(ctx);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+    stage(v2, studio);
+    server = await testServer({ plugins: [studio] }, ctx);
+    const config = resolve(server.dataDir, "pi.json");
+    const before = {
+      layout: { right: ["pi.vcs.changes"], bottom: ["pi.terminals.pane"] },
+      sessions: {
+        showBranches: false,
+        createAction: "local.worktree-session.new-session",
+        deleteAction: "local.worktree-session.delete-session",
+      },
+    };
+    const after = { ...before, layout: { ...before.layout, floating: ["local.btw.pane"] } };
+    const configure = (value) =>
+      writeFileSync(config, JSON.stringify({ kinds: { "local.studio.defaults": { value } } }), {
+        mode: 0o600,
+      });
+    async function check(version, expected) {
+      const db = await thingsStore(server.host, ctx);
+      const locate = async () => (await db.placesIn(db.pi, ctx)).find((row) => row.kind === version.name);
+      let entry = await locate();
+      for (let i = 0; !entry && i < 100; i++) {
+        await delay(50);
+        entry = await locate();
+      }
+      assert.ok(entry, JSON.stringify(server.errors));
+      const { thing } = entry;
+      const client = await server.client(await owner(server, ctx), ctx);
+      const read = () =>
+        client.root(
+          async (context) =>
+            (await context.get(version.contract, { workspace: db.pi, thing })).preferences.value,
+          ctx,
+        );
+      let value = await read();
+      for (let i = 0; i < 100 && !isDeepStrictEqual(value, expected); i++) {
+        await delay(50);
+        value = await read();
+      }
+      assert.deepEqual(value, expected);
+    }
+    configure(before);
+    await check(DefaultsV2, before);
+    // No policy replay: the new server must migrate the actual stored document.
+    await server.stop(ctx);
+    rmSync(config);
+    stage(resolve(import.meta.dirname, ".."), studio);
+    server = await server.restart(ctx);
+    await check(Defaults, before);
+    configure({ layout: after.layout });
+    await check(Defaults, after);
+    await check(DefaultsV2, before);
+    await check(DefaultsV1, { layout: before.layout, sessions: { showBranches: false } });
+    await server.stop(ctx);
+    rmSync(config);
+    server = await server.restart(ctx);
+    await check(Defaults, after);
+    assert.deepEqual(server.errors, []);
   },
 );

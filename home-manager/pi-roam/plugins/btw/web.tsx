@@ -4,16 +4,20 @@ import {
 	Message,
 	IconButton,
 	Button as ActionButton,
-	Modal,
 	CopyButton,
 } from "@earendil-works/elanor-react";
-import { defineFacet, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	defineFacet,
+	Translations,
+	type SessionId,
+} from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
+	plugin,
+	usePageSlot,
 	useHeld,
 	useAction,
 	ForumIcon,
-	CloseIcon,
 	AddIcon,
 	ArrowDownwardIcon,
 	LockIcon,
@@ -21,6 +25,9 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	composerPart,
+	SessionParts,
+	sidePart,
+	useSessionSide,
 	type ComposerButtonProps,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -28,10 +35,30 @@ import { useRef, useState, useEffect, useLayoutEffect } from "react";
 
 import { btw } from "./plugin.ts";
 import { Side } from "./contract.ts";
-import { command } from "./core.ts";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import styles from "./btw.module.css";
 
+const web = plugin("local.btw");
+const pane = web.sidePart<undefined>("pane");
+// A launch may precede mounting the pane. Keep only the request, not a DOM
+// reference, and never persist it with the layout.
+const focusRequest = web.pageSlot<boolean>("focus-request", { initial: false });
+const messages = btw.messages({
+	en: { title: "Btw" },
+	ja: { title: "ちょっと質問" },
+});
 export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	self.contribute(SessionParts, [
+		sidePart({
+			token: pane,
+			title: messages.message("title"),
+			icon: ForumIcon,
+			component: View,
+			keepMounted: true,
+		}),
+	]);
 	composerPart(self, {
 		slot: "footer",
 		part: btw.id("launch"),
@@ -49,190 +76,108 @@ function Launch({ where }: ComposerButtonProps) {
 	) : null;
 }
 type Place = { session: SessionId; conversation: ConversationKey };
-type Thread = { thread: string; label: string; initial: string };
+type Thread = { thread: string; label: string };
+function newThread(): Thread {
+	return {
+		thread: crypto.getRandomValues(new Uint32Array(4)).join("-"),
+		label: "新しい質問",
+	};
+}
 function Button(place: Place) {
-	const main = useMainConversation(place.session),
-		actions = Composer.useActions(),
-		button = useRef<HTMLButtonElement>(null),
-		dialog = useRef<HTMLDivElement>(null);
-	const [threads, set] = useState<Thread[]>([]),
-		[current, choose] = useState(""),
-		[visible, display] = useState(false);
-	// Mobile keyboards can cover a fixed modal without changing the layout viewport.
-	const viewportRef = useRef<HTMLDivElement>(null);
-	useLayoutEffect(() => {
-		const viewport = window.visualViewport,
-			node = viewportRef.current;
-		if (!visible || !viewport || !node) return;
-		const resize = () => {
-			if (viewport.scale !== 1) {
-				node.style.removeProperty("--btw-top");
-				node.style.removeProperty("--btw-height");
-				return;
-			}
-			node.style.setProperty("--btw-top", `${viewport.offsetTop}px`);
-			node.style.setProperty("--btw-height", `${viewport.height}px`);
-		};
-		resize();
-		viewport.addEventListener("resize", resize);
-		viewport.addEventListener("scroll", resize);
-		return () => {
-			viewport.removeEventListener("resize", resize);
-			viewport.removeEventListener("scroll", resize);
-		};
-	}, [visible]);
-	const here = main.kind === "ready" && main.main === place.conversation;
-	function start(initial = "") {
-		const thread = crypto.getRandomValues(new Uint32Array(4)).join("-");
-		set((old) => [...old, { thread, label: "新しい質問", initial }]);
-		choose(thread);
-	}
-	function show(initial?: string) {
-		if (initial !== undefined || !current) start(initial);
-		display(true);
-	}
-	useEffect(() => {
-		const panel = button.current?.closest<HTMLElement>("[data-composer]");
-		if (!panel || !here) return;
-		function take(e: Event) {
-			if (
-				e instanceof KeyboardEvent &&
-				(e.isComposing || e.keyCode === 229 || e.key !== "Enter" || e.shiftKey)
-			)
-				return;
-			if (
-				e instanceof MouseEvent &&
-				!(
-					e.target instanceof Element &&
-					e.target.closest("[data-composer-send]")
-				)
-			)
-				return;
-			if (e instanceof InputEvent && e.isComposing) return;
-			if (visible) return;
-			const value = actions.getValue(),
-				question = command(value);
-			if (question === undefined || (e.type === "input" && value[0] === "/btw"))
-				return;
-			e.preventDefault();
-			e.stopPropagation();
-			actions.insert("", { at: { start: 0, end: String(value[0]).length } });
-			show(question);
-		}
-		const changed = (e: Event) => {
-			if (!(e instanceof InputEvent && e.isComposing))
-				queueMicrotask(() => take(e));
-		};
-		panel.addEventListener("keydown", take, true);
-		panel.addEventListener("click", take, true);
-		panel.addEventListener("input", changed);
-		return () => {
-			panel.removeEventListener("keydown", take, true);
-			panel.removeEventListener("click", take, true);
-			panel.removeEventListener("input", changed);
-		};
-	}, [actions, here, current, visible]);
-	useLayoutEffect(() => {
-		if (!here || !visible) return;
-		const d = dialog.current;
-		if (!d) return;
-		d.querySelector<HTMLElement>(
-			"[data-btw-thread]:not([hidden]) [data-btw-input]",
-		)?.focus();
-	}, [visible, current, here]);
-	if (!here) return null;
+	const main = useMainConversation(place.session);
+	const side = useSessionSide();
+	const [, requestFocus] = usePageSlot(focusRequest, side?.area);
+	if (!side || main.kind !== "ready" || main.main !== place.conversation)
+		return null;
 	return (
-		<Modal.Root open={visible} onOpenChange={display}>
-			<IconButton
-				ref={button}
-				aria-label="ちょっと質問"
-				title="ちょっと質問 (/btw)"
-				hierarchy="tertiary"
-				onClick={() => show()}
-			>
-				<ForumIcon />
-			</IconButton>
-			<Modal.Portal
-				keepMounted
-				style={visible ? undefined : { display: "none" }}
-			>
-				<Modal.Backdrop variant="blur" />
-				<Modal.Viewport ref={viewportRef} className={styles.viewport}>
-					<Modal.Popup
-						className={styles.box}
-						ref={dialog}
-						data-btw=""
-						initialFocus={() =>
-							dialog.current?.querySelector<HTMLElement>(
-								"[data-btw-thread]:not([hidden]) [data-btw-input]",
-							) ?? false
-						}
-						finalFocus={button}
-						onKeyDown={(e) => {
-							e.stopPropagation();
-							if (
-								e.key === "Escape" &&
-								!e.nativeEvent.isComposing &&
-								e.nativeEvent.keyCode !== 229
-							) {
-								e.preventDefault();
-								display(false);
-							}
-						}}
-						onMouseDown={(e) => e.stopPropagation()}
-					>
-						<header className={styles.bar}>
-							<Modal.Title className={styles.title}>ちょっと質問</Modal.Title>
-							{threads.length > 1 && (
-								<label className={styles.history} title="質問履歴">
-									<HistoryIcon />
-									<select
-										aria-label="質問履歴"
-										value={current}
-										onChange={(e) => choose(e.target.value)}
-									>
-										{threads.map((t, i) => (
-											<option key={t.thread} value={t.thread}>
-												{i + 1} · {t.label}
-											</option>
-										))}
-									</select>
-								</label>
-							)}
-							<ActionButton
-								aria-label="新しい質問"
-								hierarchy="tertiary"
-								density="compact"
-								iconStart={<AddIcon />}
-								onClick={() => start()}
-							>
-								<span className={styles.newLabel}>新しい質問</span>
-							</ActionButton>
-							<Modal.Close
-								render={<IconButton aria-label="閉じる" hierarchy="tertiary" />}
-							>
-								<CloseIcon />
-							</Modal.Close>
-						</header>
-						{threads.map((t) => (
-							<Chat
-								key={t.thread}
-								{...place}
-								{...t}
-								active={t.thread === current && visible}
-								labelChanged={(label) =>
-									set((old) =>
-										old.map((x) =>
-											x.thread === t.thread ? { ...x, label } : x,
-										),
-									)
-								}
-							/>
-						))}
-					</Modal.Popup>
-				</Modal.Viewport>
-			</Modal.Portal>
-		</Modal.Root>
+		<IconButton
+			aria-label="ちょっと質問"
+			title="ちょっと質問"
+			hierarchy="tertiary"
+			onClick={() => {
+				side.open(pane);
+				requestFocus(true);
+			}}
+		>
+			<ForumIcon />
+		</IconButton>
+	);
+}
+function View({ session, conversation }: Place) {
+	const main = useMainConversation(session);
+	const feed = useHeld(AgentConversation, { session, conversation }, []);
+	if (main.kind === "loading" || feed.kind === "loading") return null;
+	if (
+		main.kind !== "ready" ||
+		main.main !== conversation ||
+		feed.kind !== "ready" ||
+		!feed.held.can.send
+	)
+		return <p>メインの会話への送信権限が必要です。</p>;
+	return (
+		<Threads
+			key={session + conversation}
+			session={session}
+			conversation={conversation}
+		/>
+	);
+}
+function Threads(place: Place) {
+	const [, requestFocus] = usePageSlot(focusRequest, useSessionSide()?.area);
+	const [threads, set] = useState(() => [newThread()]);
+	const [current, choose] = useState(threads[0]!.thread);
+	function start() {
+		const next = newThread();
+		set((old) => [...old, next]);
+		choose(next.thread);
+		requestFocus(true);
+	}
+	return (
+		<div data-btw="" className={styles.box}>
+			<header className={styles.bar}>
+				{threads.length > 1 && (
+					<label className={styles.history} title="質問履歴">
+						<HistoryIcon />
+						<select
+							aria-label="質問履歴"
+							value={current}
+							onChange={(e) => {
+								choose(e.target.value);
+								requestFocus(true);
+							}}
+						>
+							{threads.map((t, i) => (
+								<option key={t.thread} value={t.thread}>
+									{i + 1} · {t.label}
+								</option>
+							))}
+						</select>
+					</label>
+				)}
+				<ActionButton
+					aria-label="新しい質問"
+					hierarchy="tertiary"
+					density="compact"
+					iconStart={<AddIcon />}
+					onClick={() => start()}
+				>
+					<span className={styles.newLabel}>新しい質問</span>
+				</ActionButton>
+			</header>
+			{threads.map((t) => (
+				<Chat
+					key={t.thread}
+					{...place}
+					{...t}
+					active={t.thread === current}
+					labelChanged={(label) =>
+						set((old) =>
+							old.map((x) => (x.thread === t.thread ? { ...x, label } : x)),
+						)
+					}
+				/>
+			))}
+		</div>
 	);
 }
 function Question({ text }: { text: string }) {
@@ -252,7 +197,6 @@ function Chat({
 	conversation,
 	thread,
 	active,
-	initial,
 	labelChanged,
 }: Place & Thread & { active: boolean; labelChanged: (s: string) => void }) {
 	const hold = useHeld(Side, { session, conversation, thread }, ["partial"]);
@@ -260,20 +204,33 @@ function Chat({
 		send = ready?.can.send;
 	const { run, overlap, pending } = useAction(ready);
 	const [history, set] = useState<Pair[]>([]),
-		[draft, edit] = useState(initial),
+		[draft, edit] = useState(""),
 		[waiting, wait] = useState(""),
 		[error, fail] = useState(""),
 		[follow, stick] = useState(true);
 	const log = useRef<HTMLDivElement>(null),
 		field = useRef<HTMLDivElement>(null),
 		partial = ready?.data.partial;
+	const shown = usePaneShown();
+	const [requested, requestFocus] = usePageSlot(
+		focusRequest,
+		useSessionSide()?.area,
+	);
+	useEffect(() => {
+		if (!requested || !active || !shown) return;
+		const frame = requestAnimationFrame(() => {
+			field.current?.focus({ preventScroll: true });
+			requestFocus(false);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [requested, requestFocus, active, shown]);
 	function bottom() {
 		if (log.current) log.current.scrollTop = log.current.scrollHeight;
 		stick(true);
 	}
 	useLayoutEffect(() => {
-		if (active && follow) bottom();
-	}, [history, waiting, partial, active, follow, error]);
+		if (active && shown && follow) bottom();
+	}, [history, waiting, partial, active, shown, follow, error]);
 	async function ask(text: string) {
 		if (!send || pending || !text.trim()) return;
 		const question = text.trim();
