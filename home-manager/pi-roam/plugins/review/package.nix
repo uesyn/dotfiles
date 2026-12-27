@@ -47,7 +47,7 @@ let
     );
   };
 in
-runCommand "pi-review-${manifest.version}" { } ''
+runCommand "${manifest.name}-${manifest.version}" { } ''
   mkdir -p "$out/node_modules/pdfjs-dist"
   cp -r ${src}/. "$out/"
   tar -xzf ${pdfjs} -C "$out/node_modules/pdfjs-dist" --strip-components=1 \

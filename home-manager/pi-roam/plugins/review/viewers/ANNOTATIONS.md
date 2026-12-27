@@ -4,13 +4,13 @@ Viewers が文書を読み、行やページを描画する。Provider は注釈
 
 ## 読み取り専用の最小例
 
-`local.viewers` を `requires` に追加し、web facet で `ViewerExtensions` に登録する。`review-sdk/` は `pi-review` パッケージ内の共有ソースで、別バンドル間のモジュール変数や React Context の同一性には依存しない。
+`local.viewers` を `requires` に追加し、web facet で `ViewerExtensions` に登録する。`review-sdk/` は `pi-roam-review-workbench` パッケージ内の共有ソースで、別バンドル間のモジュール変数や React Context の同一性には依存しない。
 
 ```tsx
 import { collect, defineFacet } from "@earendil-works/pi-roam/v1";
 import { useLayoutEffect } from "react";
-import type { Binding } from "pi-review/annotations";
-import { ViewerExtensions, type Resource } from "pi-review/contract.web";
+import type { Binding } from "pi-roam-review-workbench/annotations";
+import { ViewerExtensions, type Resource } from "pi-roam-review-workbench/contract.web";
 
 function Note({ kind, publish }: Binding) {
   useLayoutEffect(() => {

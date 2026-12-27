@@ -53,27 +53,28 @@ for (const mode of [
 					requires: ["local.viewers"],
 				}),
 			);
-			await writeFile(
-				join(dir, "package.json"),
-				JSON.stringify({
-					name: "test-annotation-probe",
-					private: true,
-					type: "module",
-					dependencies: { "pi-review": "0.1.0" },
-					peerDependencies: { "@earendil-works/pi-roam": "^1.12.0" },
-				}),
-			);
-			await cp(join(import.meta.dirname, "probe.tsx"), join(dir, "web.tsx"));
-			// Test what an external provider actually gets, not a hand-picked
-			// subset of the contract's transitive imports. No registry access.
-			const kit = join(dir, "node_modules/pi-review");
-			await mkdir(kit, { recursive: true });
+			// Use the packed manifest for both the dependency and its install path.
 			const [archive] = JSON.parse(
 				execFileSync("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", dir], {
 					cwd: reviewRoot,
 					encoding: "utf8",
 				}),
 			);
+			await writeFile(
+				join(dir, "package.json"),
+				JSON.stringify({
+					name: "test-annotation-probe",
+					private: true,
+					type: "module",
+					dependencies: { [archive.name]: archive.version },
+					peerDependencies: { "@earendil-works/pi-roam": "^1.12.0" },
+				}),
+			);
+			await cp(join(import.meta.dirname, "probe.tsx"), join(dir, "web.tsx"));
+			// Test what an external provider actually gets, not a hand-picked
+			// subset of the contract's transitive imports. No registry access.
+			const kit = join(dir, "node_modules", archive.name);
+			await mkdir(kit, { recursive: true });
 			execFileSync("tar", ["-xzf", join(dir, archive.filename), "--strip-components=1", "-C", kit]);
 			plugins.push(dir);
 		}

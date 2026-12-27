@@ -1,6 +1,6 @@
-# Review
+# Review Workbench
 
-`pi-review` is one npm package providing four independent Pi Roam plugins.
+`pi-roam-review-workbench` is one npm package providing four independent Pi Roam plugins.
 The root `package.json` lists the plugin folders in `chord.plugins`. Each
 `plugin.json` retains its own identity and runtime dependencies. Studio is a
 separate host, not part of this package.
@@ -19,9 +19,9 @@ replaces its old four links; check loaded versions, permissions and existing
 drafts after restarting. This packaging change does not rename RPCs or tables.
 
 Contract consumers should replace the old `pi-threads` dependency with
-`pi-review`. The old `pi-threads/contract.ts`, `pi-threads/contract.web.ts`
-and `pi-threads/contract.server.ts` imports become `pi-review/threads/contract`,
-`pi-review/threads/contract.web` and `pi-review/threads/contract.server`.
+`pi-roam-review-workbench`. The old `pi-threads/contract.ts`, `pi-threads/contract.web.ts`
+and `pi-threads/contract.server.ts` imports become `pi-roam-review-workbench/threads/contract`,
+`pi-roam-review-workbench/threads/contract.web` and `pi-roam-review-workbench/threads/contract.server`.
 The former SDK is now part of this package, not a separate dependency.
 
 ## Interfaces
@@ -82,7 +82,7 @@ consumer does not need to run dependency install scripts. Home Manager uses
 `package.nix` to generate the same files from the pinned PDF.js archive.
 Update its hash when changing the dependency version.
 
-External plugins import `pi-review/contract.web` and `pi-review/annotations`;
+External plugins import `pi-roam-review-workbench/contract.web` and `pi-roam-review-workbench/annotations`;
 declare `local.viewers` in `requires` when contributing to `ViewerExtensions`.
 See [Annotation API](viewers/ANNOTATIONS.md). Importing a contract is not a
 substitute for loading the plugin in Pi Roam.

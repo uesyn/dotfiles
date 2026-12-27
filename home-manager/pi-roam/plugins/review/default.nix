@@ -9,7 +9,7 @@ let
 in
 {
   options.dotfiles.pi-roam.review.enable =
-    lib.mkEnableOption "the pi-review package (Explorer, Changes, Viewers and Threads)"
+    lib.mkEnableOption "the pi-roam-review-workbench package (Explorer, Changes, Viewers and Threads)"
     // {
       default = true;
     };

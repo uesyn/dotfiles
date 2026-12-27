@@ -1,5 +1,5 @@
 {
-	"name": "pi-review",
+	"name": "pi-roam-review-workbench",
 	"version": "0.1.0",
 	"description": "File exploration, change review, viewers and contextual annotations for Pi Roam.",
 	"license": "Apache-2.0",

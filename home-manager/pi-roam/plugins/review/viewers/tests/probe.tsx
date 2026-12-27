@@ -1,8 +1,8 @@
 // Disposable web facet for the integration test. Not part of the Nix plugin.
 import { collect, defineFacet } from "@earendil-works/pi-roam/v1";
 import { useLayoutEffect, useState } from "react";
-import { ViewerExtensions, type Resource } from "pi-review/contract.web";
-import { projector, type Binding, type Decoration } from "pi-review/annotations";
+import { ViewerExtensions, type Resource } from "pi-roam-review-workbench/contract.web";
+import { projector, type Binding, type Decoration } from "pi-roam-review-workbench/annotations";
 
 // Exercise a runtime SDK export as well as the type-only annotations.
 if (typeof projector !== "function") throw new Error("Missing projector export");

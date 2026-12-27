@@ -124,8 +124,8 @@ that directory).
 
 ## Review plugins
 
-[Review](plugins/review/README.md) installs Explorer, Review changes, Viewers
-and Threads as a single `pi-review` package. Set `dotfiles.pi-roam.review.enable = false`
+[Review Workbench](plugins/review/README.md) installs Explorer, Review changes, Viewers
+and Threads as a single `pi-roam-review-workbench` package. Set `dotfiles.pi-roam.review.enable = false`
 to omit it or use Pi Roam’s Plugins page to toggle individual plugins. Studio is independent.
 
 ## Threads plugin
