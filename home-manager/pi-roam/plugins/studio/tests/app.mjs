@@ -212,7 +212,7 @@ for (const withWorktrees of [false, true]) {
           `(()=>{ const s=document.querySelector('select[aria-label="${label}"]'); s.value='${value}';s.dispatchEvent(new Event('change',{bubbles:true}));})()`,
         );
       await wait(lower + ' [data-files-entry="source-0.txt"]');
-      await wait('[data-studio-edge="right"][data-studio-panel="pi.vcs.changes"]');
+      await wait('[data-studio-edge="right"]:disabled');
       const original = await b.box(lower);
       await b.drag(handle, 155, original.y - 100);
       await b.wait(
@@ -310,9 +310,21 @@ for (const withWorktrees of [false, true]) {
         await wait('[data-studio-assigned="local.worktrees.worktrees"] button');
       }
       await b.click(customize);
-      const bottomChanges = '[data-studio-edge="bottom"]:enabled';
-      await wait(bottomChanges);
-      await b.click(bottomChanges);
+      const rightPanel = '[data-studio-edge="right"]';
+      const bottomPanel = '[data-studio-edge="bottom"]';
+      await wait(bottomPanel + ":disabled");
+      await wait(rightPanel + ":disabled");
+      await b.click('[data-studio-tool="pi.terminals.pane"]');
+      await wait(bottomPanel + '[aria-pressed="true"]');
+      await b.click(bottomPanel);
+      await wait(bottomPanel + '[aria-pressed="false"]:enabled');
+      await b.click(bottomPanel);
+      await wait('[data-pane-tab="side:pi.terminals.pane"]');
+      assert.equal(
+        await b.evaluate(`!!document.querySelector('[data-pane-tab="side:pi.vcs.changes"]')`),
+        false,
+      );
+      await b.click('[data-studio-tool="pi.vcs.changes"]');
       await wait('[data-pane-tab="side:pi.vcs.changes"]');
       await b.click('[data-pane-tab="side:pi.vcs.changes"]');
       await wait('[data-studio-tool="pi.vcs.changes"][data-focused]');
@@ -324,19 +336,21 @@ for (const withWorktrees of [false, true]) {
       await wait('[data-studio-tool="pi.terminals.pane"][data-focused]');
       await b.click('[data-studio-tool="pi.terminals.pane"]');
       await b.wait(`!document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')`);
-      await b.click('[data-studio-edge="right"]:enabled');
+      await wait(bottomPanel + ":disabled");
+      await b.click('[data-studio-tool="pi.files.pane"]');
+      await wait(rightPanel + '[aria-pressed="true"]');
+      await b.click('[data-studio-tool="pi.debug.session-info"]');
       await wait('[data-pane-tab="side:pi.debug.session-info"]');
       const infoTab = '[data-pane-tab="side:pi.debug.session-info"]';
       assert.equal((await b.box(infoTab)).y, (await b.box('[data-pane-tab="side:pi.files.pane"]')).y);
       if (withWorktrees) {
         const worktreesTab = '[data-pane-tab="side:local.worktrees.worktrees"]';
+        await b.click('[data-studio-tool="local.worktrees.worktrees"]');
         await wait(worktreesTab);
         assert.equal((await b.box(worktreesTab)).y, (await b.box(infoTab)).y);
-        await b.click('[data-studio-tool="local.worktrees.worktrees"]');
         await wait("[data-worktrees]");
         await b.click('[data-pane-close="side:local.worktrees.worktrees"]');
       }
-      if (!withWorktrees) await b.click('[data-studio-tool="pi.debug.session-info"]');
       await b.click('[data-pane-close="side:pi.debug.session-info"]');
       await b.click('[data-pane-close="side:pi.files.pane"]');
       await b.wait(`!document.querySelector('[data-pane-close]')`);
@@ -345,20 +359,18 @@ for (const withWorktrees of [false, true]) {
       if (withWorktrees) await b.click('[data-studio-assigned="local.worktrees.worktrees"] button');
       await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       await b.click(customize);
-      const files = '[data-studio-panel="pi.files.pane"]';
-      const terminal = '[data-studio-panel="pi.terminals.pane"]';
       // Opening Files must not reuse the last active group, even when a
       // bottom-only layout has been folded.
-      await b.click(terminal);
-      await wait(terminal + '[aria-pressed="true"]');
+      await b.click('[data-studio-tool="pi.terminals.pane"]');
+      await wait(bottomPanel + '[aria-pressed="true"]');
       const fileTool = '[data-studio-tool="pi.files.pane"]';
       for (const folded of [false, true]) {
         if (folded) {
-          await b.click(terminal);
-          await wait(terminal + '[aria-pressed="false"]');
+          await b.click(bottomPanel);
+          await wait(bottomPanel + '[aria-pressed="false"]');
         }
         // An unassigned beside shortcut creates the missing right split
-        // directly, without opening the panel default or disturbing Terminal.
+        // directly, without opening Files or disturbing Terminal.
         const shortcut = threads ? "local.threads.inbox" : "pi.vcs.changes";
         const tool = `[data-studio-tool="${shortcut}"]`;
         await b.click(tool);
@@ -370,30 +382,30 @@ for (const withWorktrees of [false, true]) {
           await b.evaluate(`!!document.querySelector('[data-pane-tab="side:pi.files.pane"]')`),
           false,
         );
-        await wait(terminal + `[aria-pressed="${!folded}"]`);
+        await wait(bottomPanel + `[aria-pressed="${!folded}"]`);
         await b.click(tool);
-        await wait(files + '[aria-pressed="false"]:enabled');
-        await b.click(files);
-        await wait(files + '[aria-pressed="true"]');
+        await wait(rightPanel + '[aria-pressed="false"]:disabled');
+        await b.click(fileTool);
+        await wait(rightPanel + '[aria-pressed="true"]');
         await wait(fileTool + "[data-focused]");
         await b.wait(
           `document.activeElement?.closest('[data-pane-body]')?.dataset.pane === 'side:pi.files.pane'`,
         );
         assert.equal(
-          await b.evaluate(`document.querySelector('${terminal}').getAttribute('aria-pressed')`),
+          await b.evaluate(`document.querySelector('${bottomPanel}').getAttribute('aria-pressed')`),
           String(!folded),
         );
         const chatBox = await b.box('[data-pane-tab="transcript"]');
         const filesBox = await b.box('[data-pane-tab="side:pi.files.pane"]');
         assert.ok(filesBox.x > chatBox.x && filesBox.y === chatBox.y);
         await b.click(fileTool);
-        await wait(files + '[aria-pressed="false"]:enabled');
+        await wait(rightPanel + '[aria-pressed="false"]:disabled');
       }
-      await b.click(terminal);
-      await wait(terminal + '[aria-pressed="true"]');
+      await b.click(bottomPanel);
+      await wait(bottomPanel + '[aria-pressed="true"]');
       await wait('[data-studio-tool="pi.terminals.pane"][data-focused]');
       await b.click('[data-studio-tool="pi.terminals.pane"]');
-      await wait(terminal + '[aria-pressed="false"]:enabled');
+      await wait(bottomPanel + '[aria-pressed="false"]:disabled');
       await b.click('[data-studio-tool="pi.files.pane"]');
       await wait('[data-studio-area="side:pi.files.pane"]');
       await b.click('[data-studio-tool="pi.terminals.pane"]');
@@ -410,7 +422,7 @@ for (const withWorktrees of [false, true]) {
       const chat = "transcript",
         review = "side:pi.vcs.changes",
         term = "side:pi.terminals.pane";
-      await wait(files + '[aria-pressed="true"]');
+      await wait(rightPanel + '[aria-pressed="true"]');
       await b.click(changes);
       await shown(review, true);
       const before = await b.box(body(chat));
@@ -418,16 +430,16 @@ for (const withWorktrees of [false, true]) {
         `Array.from(document.querySelectorAll('[data-pane-tab]'),e=>e.dataset.paneTab)`,
       );
       assert.ok(originalTabs.includes("side:pi.files.pane") && originalTabs.includes(review));
-      await b.click(files);
-      await wait(files + '[aria-pressed="false"]');
+      await b.click(rightPanel);
+      await wait(rightPanel + '[aria-pressed="false"]');
       await shown(review, false);
       await shown(term, true);
       assert.ok((await b.box(body(chat))).width > before.width + 50);
-      await b.click(terminal);
-      await wait(terminal + '[aria-pressed="false"]');
+      await b.click(bottomPanel);
+      await wait(bottomPanel + '[aria-pressed="false"]');
       await shown(term, false);
       assert.ok((await b.box(body(chat))).height > before.height + 50);
-      await b.click(files);
+      await b.click(rightPanel);
       await shown(review, true);
       await shown(term, false);
       if (!withWorktrees) {
@@ -442,22 +454,22 @@ for (const withWorktrees of [false, true]) {
         await shown(review, true);
         await shown(term, false);
       }
-      await b.click(terminal);
+      await b.click(bottomPanel);
       await shown(term, true);
       assert.deepEqual(await b.box(body(chat)), before);
       // Repeated panel presses never add or remove a native tab.
-      for (const button of [files, terminal, files, terminal]) await b.click(button);
+      for (const button of [rightPanel, bottomPanel, rightPanel, bottomPanel]) await b.click(button);
       await shown(review, true);
       await shown(term, true);
       assert.deepEqual(
         await b.evaluate(`Array.from(document.querySelectorAll('[data-pane-tab]'),e=>e.dataset.paneTab)`),
         originalTabs,
       );
-      await b.click(files);
+      await b.click(rightPanel);
       await shown(review, false);
       await b.click(changes);
       await shown(review, true);
-      await wait(files + '[aria-pressed="true"]');
+      await wait(rightPanel + '[aria-pressed="true"]');
       if (!withWorktrees) {
         // Move Files below Chat. The right panel now contains only Changes,
         // and the bottom panel must fold both Files and Terminals together.
@@ -468,24 +480,24 @@ for (const withWorktrees of [false, true]) {
         await b.wait(
           `document.querySelector('${fileTab}')?.getBoundingClientRect().top === document.querySelector('${termTab}')?.getBoundingClientRect().top`,
         );
-        await b.click(terminal);
+        await b.click(bottomPanel);
         await shown(review, true);
         for (const tab of [fileTab, termTab])
           await b.wait(`document.querySelector('${tab}')?.checkVisibility() !== true`);
-        await b.click(files);
+        await b.click(rightPanel);
         await shown(review, false);
-        await b.click(terminal);
+        await b.click(bottomPanel);
         for (const tab of [fileTab, termTab])
           await b.wait(`document.querySelector('${tab}')?.checkVisibility()`);
-        await b.click(files);
+        await b.click(rightPanel);
         await shown(review, true);
         // Files is a singleton. Closing the last right tab must not let
         // the right control reopen or move the bottom group's Files.
         await b.click('[data-pane-tab="side:pi.vcs.changes"]');
         await wait(changes + "[data-focused]");
         await b.click(changes);
-        await wait(files + '[aria-pressed="false"]:disabled');
-        await wait(terminal + '[aria-pressed="true"]');
+        await wait(rightPanel + '[aria-pressed="false"]:disabled');
+        await wait(bottomPanel + '[aria-pressed="true"]');
         await wait(fileTab);
         await b.click(`[data-studio-close]:not([data-studio-close="${id}"])`);
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 1`);
@@ -499,8 +511,8 @@ for (const withWorktrees of [false, true]) {
       );
       assert.deepEqual(page.server.pageErrors, []);
       await b.click('[aria-label="Customize layout"]');
-      await b.click(terminal);
-      await wait(terminal + '[aria-pressed="false"]');
+      await b.click(bottomPanel);
+      await wait(bottomPanel + '[aria-pressed="false"]');
       await b.wait(
         `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() !== true`,
       );
@@ -519,8 +531,9 @@ for (const withWorktrees of [false, true]) {
         const other = await b.evaluate(
           `document.querySelector('[data-studio-tab][aria-current]').dataset.studioTab`,
         );
-        await b.click(terminal);
-        await wait(terminal + '[aria-pressed="true"]');
+        await wait(bottomPanel + ":disabled");
+        await b.click('[data-studio-tool="pi.terminals.pane"]');
+        await wait(bottomPanel + '[aria-pressed="true"]');
         await b.click(`[data-studio-tab="${id}"]`);
         await wait(`[data-studio-tab="${id}"][aria-current]`);
         await b.wait(
@@ -529,7 +542,7 @@ for (const withWorktrees of [false, true]) {
         // Switch back and forth to verify both independent saved states.
         await b.click(`[data-studio-tab="${other}"]`);
         await wait(`[data-studio-tab="${other}"][aria-current]`);
-        await wait(terminal + '[aria-pressed="true"]');
+        await wait(bottomPanel + '[aria-pressed="true"]');
         await b.click(`[data-studio-tab="${id}"]`);
         await wait(`[data-studio-tab="${id}"][aria-current]`);
         await b.wait(

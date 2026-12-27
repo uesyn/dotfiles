@@ -75,8 +75,8 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   one view under Sessions, or **Off**. Use **Add tab** and × for Center,
   Upper right, Lower right and Bottom. A single-tab menu view can be assigned
   once; the arrow in the picker names the previous section. Adding a Center
-  default opens its tab once per session, without taking focus. Other defaults
-  apply when creating a panel or opening a new tab. Changing the defaults
+  default opens its tab once per session, without taking focus. Right and bottom assignments
+  specify where a view opens, not which views to launch. Changing the defaults
   never moves or closes existing tabs. Close an existing tab to let its new
   default (including Filer) take effect.
 - All tabs in the editor, including Chat, can be dragged between groups or
@@ -85,12 +85,10 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   allowed. Singletons already open are not duplicated. Files open as previews
   next to Chat or other open files. Double-click a preview tab to keep it.
 - The right and bottom buttons fold or restore **all** groups on that side of
-  Chat, without closing tabs or losing split sizes. A new right column normally
-  starts with Changes (Files if available); the bottom starts with Terminals.
-  A lower-right group fills the column when alone. Add an upper tab to split it.
-  Closing the last upper tab and folding the column does not reopen that tab.
-  There is no prerequisite tab for a split. If all the defaults are already
-  open elsewhere and no such panel exists, its button is disabled.
+  Chat, without opening or closing tabs or losing split sizes. A button is
+  disabled until a tab opens on that side. Closing the last tab removes the
+  region and disables its button again. A single upper or lower group fills
+  the right column; opening a view in the other group splits it.
 - The activity bar opens individual tools. A shortcut reveals an existing tab
   where you left it, otherwise it uses the configured location or the plugin's
   placement. Click an active singleton again to close it. On phones tap **+**

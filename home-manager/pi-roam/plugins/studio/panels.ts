@@ -259,19 +259,10 @@ export function open(
   if (!background) return show(next, id);
   return previous ? { ...next, tree: activatePane(tree, previous) } : next;
 }
-export function toggle(layout: Layout, edge: Edge, plans: Record<Zone, { targets: Side[] }>): Layout {
-  const groups = regions(layout.tree)[edge];
-  if (groups.length) {
-    const folded = layout.folded.includes(edge)
-      ? layout.folded.filter((e) => e !== edge)
-      : [...layout.folded, edge];
-    return tidy({ ...layout, tree: zoomPane(layout.tree, null), folded });
-  }
-  let next = layout;
-  for (const z of (edge === "right" ? ["right", "below"] : ["bottom"]) as Zone[]) {
-    const entries = plans[z].targets.filter((p) => !find(next, p));
-    for (const entry of entries) next = open(next, entry, z);
-    if (entries.length) next = show(next, find(next, entries[0]!)!.pane);
-  }
-  return next;
+export function toggle(layout: Layout, edge: Edge): Layout {
+  if (!regions(layout.tree)[edge].length) return layout;
+  const folded = layout.folded.includes(edge)
+    ? layout.folded.filter((e) => e !== edge)
+    : [...layout.folded, edge];
+  return tidy({ ...layout, tree: zoomPane(layout.tree, null), folded });
 }

@@ -109,23 +109,17 @@ export function Actions({
     );
   }
   function panel(edge: Edge) {
-    const targets =
-      edge === "right" ? [...plans.right.targets, ...plans.below.targets] : plans.bottom.targets;
-    const available = areas[edge].length > 0 || targets.some((p) => !find(layout, p));
+    const available = areas[edge].length > 0;
     const name = t(edge);
     return (
       <button
         type="button"
-        data-studio-panel={targets[0]?.part ?? ""}
         data-studio-edge={edge}
         aria-label={name}
-        title={available ? name : targets.length ? t("placed") : t("noOpener")}
-        aria-pressed={!!areas[edge].length && !layout.folded.includes(edge)}
+        title={available ? name : t("emptyPanel")}
+        aria-pressed={available && !layout.folded.includes(edge)}
         disabled={!available}
-        onClick={(event) => {
-          if (!areas[edge].length) event.currentTarget.blur();
-          edit((l) => toggle(l, edge, plans));
-        }}
+        onClick={() => edit((l) => toggle(l, edge))}
       >
         <PanelIcon edge={edge} />
       </button>

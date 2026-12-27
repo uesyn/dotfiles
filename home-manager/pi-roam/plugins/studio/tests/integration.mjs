@@ -154,7 +154,8 @@ test(
     await b.click('[data-pane-tab="transcript"]');
     await visible("[data-message]");
     const bottom = '[data-studio-edge="bottom"]';
-    await b.click(bottom);
+    await visible(bottom + ":disabled");
+    await b.click('[data-studio-tool="pi.terminals.pane"]');
     await visible("[data-terminals-new]");
     await b.click("[data-terminals-new]");
     await visible('[data-terminal-state="connected"]');
@@ -188,7 +189,8 @@ test(
     );
     await b.click(customize);
     const right = '[data-studio-edge="right"]';
-    await b.click(right);
+    await visible(right + ":disabled");
+    await b.click('[data-studio-tool="pi.files.pane"]');
     const files = '[data-pane-body][data-pane="side:pi.files.pane"]';
     await visible(files);
     await visible('[data-files-entry="note-0.txt"]');
@@ -653,7 +655,7 @@ test(
     await b.click(customize);
     await b.click("[data-studio-reset]");
     await b.wait(`${width}==='277'`);
-    await b.wait(`!!document.querySelector('[data-studio-edge="right"][data-studio-panel="pi.files.pane"]')`);
+    await b.wait(`!!document.querySelector('[data-studio-assigned="pi.files.pane"]')`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );

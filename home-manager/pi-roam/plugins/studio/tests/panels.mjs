@@ -21,20 +21,28 @@ const files = side("files"),
   terminal = side("term"),
   info = side("info");
 const file = { part: "file", tabs: "each" };
-const plans = {
-  right: { targets: [files, info] },
-  below: { targets: [changes] },
-  bottom: { targets: [terminal] },
-};
 const ids = (l, p) => find(l, p).pane;
 function valid(l) {
   assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(l))), l);
   assert.equal(l.views.length + 1, panesOf(l.tree).length);
   assert.ok(!hidden(l, l.focus));
 }
+test("Empty edges cannot be toggled, even after closing the last tab", () => {
+  for (const edge of ["right", "bottom"]) {
+    assert.equal(toggle(initial, edge), initial);
+    const l = open(initial, changes, edge);
+    const empty = close(toggle(l, edge), [ids(l, changes)]);
+    assert.deepEqual(empty.folded, []);
+    assert.equal(toggle(empty, edge), empty);
+    valid(empty);
+  }
+});
 for (const first of ["bottom", "right"])
   test(`Create ${first} first: fold without losing topology, tabs, sizes or selection`, () => {
-    let l = toggle(toggle(initial, first, plans), first === "bottom" ? "right" : "bottom", plans);
+    let l = first === "bottom" ? open(initial, terminal, "bottom") : initial;
+    l = open(open(l, info, "right"), files, "right");
+    l = open(l, changes, "below");
+    if (first === "right") l = open(l, terminal, "bottom");
     const { right, bottom } = regions(l.tree);
     assert.equal(right.length, 2);
     assert.equal(bottom.length, 1);
@@ -51,14 +59,14 @@ for (const first of ["bottom", "right"])
     l = show(l, ids(l, info));
     const saved = l.tree;
     for (const e of ["right", "bottom", "bottom", "right"]) {
-      l = toggle(l, e, plans);
+      l = toggle(l, e);
       valid(l);
       assert.deepEqual(l.tree, saved);
     }
     l = close(l, [chat, ids(l, files), ids(l, info)]);
     valid(l);
     assert.equal(regions(l.tree).right.length, 1);
-    l = toggle(toggle(l, "right", plans), "right", plans);
+    l = toggle(toggle(l, "right"), "right");
     assert.equal(find(l, files), undefined);
     l = open(l, files, "right");
     assert.equal(regions(l.tree).right[1].active, ids(l, changes));
@@ -73,7 +81,7 @@ test("A manual move supersedes the default, and zoom and folds yield to explicit
     paneGroup: groupOf(l.tree, ids(l, terminal)).paneGroup,
     before: null,
   });
-  l = toggle(l, "bottom", plans);
+  l = toggle(l, "bottom");
   assert.ok(hidden(l, id));
   l = arrange(l, { kind: "zoom", pane: chat });
   assert.ok(zoomedGroup(l.tree));
@@ -105,7 +113,7 @@ test("Pending tabs replace, keep, follow routes and return to the previous centr
 });
 test("Background opens and singleton route changes do not steal focus or uncover folded views", () => {
   let l = open(initial, terminal, "bottom");
-  l = toggle(l, "bottom", plans);
+  l = toggle(l, "bottom");
   const passive = { focus: false };
   l = open(l, terminal, "right", passive, ["2"]);
   l = open(l, "thing-id", "center", passive);
