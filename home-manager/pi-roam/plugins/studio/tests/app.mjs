@@ -514,7 +514,7 @@ test(
   "Readers can use panels but not send or create sessions",
   { skip: BROWSER_SKIP, timeout: 85000 },
   async (t) => {
-    let project, session, pi;
+    let project, session, archived, pi;
     const page = await openPage(
       {
         plugins: [root, TEST_MODEL_PROVIDER],
@@ -544,6 +544,16 @@ test(
             },
             ctx,
           );
+          archived = await db.makeWorkspace(
+            {
+              workspace: project,
+              kind: SessionWorkspace.name,
+              name: "Past work",
+              input: {},
+              by: { kind: "person", person: by.person },
+            },
+            ctx,
+          );
           return person(server, { name: "Reader", in: [project], role: "viewer" }, ctx);
         },
       },
@@ -560,6 +570,14 @@ test(
     assert.equal(await b.evaluate(`!!document.querySelector('[data-message]')`), false);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add]')`), false);
     const db = await thingsStore(page.server.host, ctx);
+    await db.setArchived({ parent: project, workspace: archived, archived: true }, ctx);
+    await b.click("[data-studio-archive]");
+    await b.wait(`document.querySelector('[data-studio-archived="${archived}"]')?.checkVisibility()`);
+    await b.wait(
+      `document.querySelector('[data-studio-archived]').closest('ul').parentElement.innerText.includes('Viewer test')`,
+    );
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-archived] button')`), false);
+    await b.click("[data-studio-regular]");
     await b.click(`[data-studio-more="${session}"]`);
     await b.wait(`!!document.querySelector('[data-studio-action="settings"]')`);
     assert.deepEqual(

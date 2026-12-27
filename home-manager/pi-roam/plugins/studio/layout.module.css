@@ -985,3 +985,80 @@
     min-height: 44px;
   }
 }
+.switcher {
+  display: flex;
+  margin: 8px 9px 0;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--hover);
+  font-size: 12px;
+}
+.switcher button {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  font: inherit;
+  border: none;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.switcher button:hover {
+  color: var(--ink);
+}
+.switcher button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--accent);
+  font-weight: 600;
+}
+.switcher svg {
+  width: 14px;
+  height: 14px;
+}
+.switcher small {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.archiveSearch {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.archiveSearch:focus-visible,
+.switcher button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.archiveRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0 4px 12px;
+}
+.archiveRow .label {
+  flex: 1;
+}
+.tree .archiveRow button {
+  background: var(--wash);
+  color: var(--accent);
+  padding: 6px 8px;
+}
+.shell[data-phone] :is(.switcher, .archiveRow) button {
+  min-height: 40px;
+}
+.archiveList:not(:empty) + .archiveEmpty {
+  display: none;
+}
+.archiveEmpty,
+.archiveNotice:not(:empty) {
+  margin: 12px 4px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}

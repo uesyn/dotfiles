@@ -18,7 +18,13 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
 - Open **⋯** on a session, right-click it, or focus it and press Shift+F10
   or the Menu key. The menu targets that row without selecting it. Depending
   on permissions it offers Rename, Move, Share, Settings, Archive and Delete.
-  Archive is reversible via **Restore session…** in the command menu.
+  Switch from **Active** to **Archive** above the list to find archived sessions
+  by session or project name. The archive count shows loaded sessions; a +
+  means there are older entries to load. Searching automatically loads
+  older pages until the archive is exhausted or loading fails. Press Esc to clear the search.
+  **Restore** returns a session to its original place without leaving Archive.
+  Only people with Move permission there see Restore. **Restore session…**
+  in the command menu also restores and opens the session.
   **Delete session…** asks for confirmation and permanently removes the session
   and its contents for everyone, not the Git checkout or branch. The optional
   **Delete with worktree…** opens Worktrees' separate review and confirmation.

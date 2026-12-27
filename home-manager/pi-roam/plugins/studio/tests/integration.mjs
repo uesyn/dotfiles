@@ -306,6 +306,59 @@ test(
     await b.click(confirm);
     await absent(row(session));
     await visible("[data-studio-empty]");
+    await visible("[data-studio-archive]");
+    await b.click("[data-studio-archive]");
+    const archived = `[data-studio-archived="${session}"]`;
+    await visible(archived + " button");
+    const search = '[data-studio-sidebar] input[type="search"]';
+    await b.wait(`document.activeElement.matches('${search}')`);
+    await b.call("Input.insertText", { text: "missing" });
+    await absent(archived);
+    await b.evaluate(`document.querySelector('${search}').select()`);
+    await b.call("Input.insertText", { text: "studio" });
+    await visible(archived + " button");
+    await b.click(archived + " button");
+    await absent(archived);
+    await visible(search);
+    await b.wait(`document.activeElement.matches('${search}')`);
+    await b.wait(`document.querySelector('[data-studio-archive] small').textContent === '0'`);
+    await b.wait(`document.querySelector('[data-studio-regular] small').textContent === '1'`);
+    await b.click("[data-studio-regular]");
+    await visible(row(session));
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Archive search finds older sessions across pages and Escape clears the filter",
+  { skip: BROWSER_SKIP, timeout: 120000 },
+  async (t) => {
+    const { page, b, by, project, url } = await workspace(t, ["ok"]);
+    const db = await thingsStore(page.server.host, ctx);
+    // The archive is newest first, 50 per page.
+    const make = (name) =>
+      db.makeWorkspace({ workspace: project, kind: SessionWorkspace.name, name, input: {}, by }, ctx);
+    const older = await make("Older note");
+    const ids = [older];
+    for (let i = 0; i < 50; i++) ids.push(await make(`Recent ${i}`));
+    for (const id of ids) await db.setArchived({ parent: project, workspace: id, archived: true }, ctx);
+    await page.open(url);
+    await b.wait(`document.querySelector('[data-studio-archive] small')?.textContent === '50+'`);
+    await b.click("[data-studio-archive]");
+    const olderRow = `[data-studio-archived="${older}"]`;
+    await b.wait(`document.activeElement.type === 'search'`);
+    assert.equal(await b.evaluate(`!!document.querySelector('${olderRow}')`), false);
+    await b.call("Input.insertText", { text: "OLDER" });
+    await b.wait(`document.querySelector('${olderRow}')?.checkVisibility()`);
+    assert.equal(await b.evaluate(`document.querySelectorAll('[data-studio-archived]').length`), 1);
+    for (const type of ["keyDown", "keyUp"])
+      await b.call("Input.dispatchKeyEvent", {
+        type,
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+    await b.wait(`document.querySelectorAll('[data-studio-archived]').length === 51`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );
