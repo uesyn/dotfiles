@@ -1,4 +1,9 @@
 { config, lib, ... }:
+let
+  workbench = config.dotfiles.pi-roam.review-workbench.enable;
+  files = if workbench then "local.explorer.tree" else "pi.files.pane";
+  changes = if workbench then "local.changes.navigator" else "pi.vcs.changes";
+in
 {
   dotfiles.pi-roam.settings.kinds = {
     "pi.sessions.defaults".value.shared = false;
@@ -11,24 +16,27 @@
         };
         sessions.showBranches = true;
         layout = {
-          filer = "pi.files.pane";
+          filer = files;
           center = [ ];
-          right = [ "pi.vcs.changes" ];
-          below = [ ];
+          right = [ changes ];
+          below = [ "pi.debug.session-info" ];
           bottom = [ "pi.terminals.pane" ];
         };
         activityBar = {
           order = [
-            "pi.files.pane"
-            "pi.vcs.changes"
+            files
+            changes
             "pi.terminals.pane"
             "local.worktrees.worktrees"
           ];
-          hidden = [ ];
+          hidden = lib.optionals workbench [
+            "pi.files.pane"
+            "pi.vcs.changes"
+          ];
         };
         icons = {
-          "pi.files.pane" = "folder";
-          "pi.vcs.changes" = "branch";
+          ${files} = "folder";
+          ${changes} = "branch";
           "local.worktrees.worktrees" = "columns";
         };
       };
