@@ -55,6 +55,23 @@ async function workspace(t, script, ownServer, plugins = []) {
   );
   return { page, b, by, session, project, url: `/w/${db.pi}/${project}/${session}?app=local.studio.app` };
 }
+test("Global sessions precede projects and fold independently", { skip: BROWSER_SKIP }, async (t) => {
+  const { page, b, by, session, url } = await workspace(t, ["ok"]);
+  const db = await thingsStore(page.server.host, ctx);
+  const global = await db.makeWorkspace(
+    { workspace: db.pi, kind: SessionWorkspace.name, name: "Global notes", input: {}, by },
+    ctx,
+  );
+  await page.open(url);
+  const row = (id) => `document.querySelector('[data-studio-session="${id}"]')`;
+  const first = `${row(global)}?.compareDocumentPosition(${row(session)}) & Node.DOCUMENT_POSITION_FOLLOWING`;
+  await b.wait(`${row(session)} && (${first})`);
+  await b.click("[data-studio-global]");
+  await b.wait(`!${row(global)} && ${row(session)}?.checkVisibility()`);
+  await b.click("[data-studio-global]");
+  await b.wait(first);
+});
+
 test(
   "Live session: chat, previews, hosted things, terminal, commands and restore",
   { skip: BROWSER_SKIP, timeout: 120000 },

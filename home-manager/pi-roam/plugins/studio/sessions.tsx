@@ -149,66 +149,93 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
   return project ? <ProjectMethods place={child.workspace}>{folder}</ProjectMethods> : folder;
 }
 
-function Level({ path, active, only }: LevelProps & { only?: WorkspaceId }) {
+function Level({ path, active, only, globalPresent }: LevelProps & {
+  only?: WorkspaceId;
+  globalPresent?: boolean;
+}) {
   const { t } = useMessages(messages);
   const target = useContext(CreationTarget);
-  const current = useWorkspace(path.at(-1), children);
+  const [expanded, setExpanded] = useState(true);
+  const root = path.at(-1)!;
+  const here = globalPresent !== undefined && target?.place === root;
+  useEffect(() => {
+    if (here) setExpanded(true);
+  }, [here, target?.reveal]);
+  const current = useWorkspace(root, children);
   const links = useLinks();
   if (current.kind === "failed") return <ErrorLine text={current.error} />;
   if (current.kind === "unavailable") return <NotAvailable />;
   if (current.kind !== "ready") return null;
+  const rows = current.held.data.children.rows;
+  function renderChild(child: ChildRow) {
+    const id = child.workspace;
+    if (only && only !== id) return null;
+    if (child.kind === SessionWorkspace.name)
+      return child.presence.kind !== "present" ? null : (
+        <SessionRow
+          key={id}
+          parent={root}
+          onRemoved={() => target?.onRemoved(id)}
+          row={{
+            kind: "workspace",
+            workspace: id,
+            workspaceKind: child.kind,
+            name: child.name,
+            path: [...path, id],
+            presence: child.presence,
+            access: child.presence.access,
+          }}
+        >
+          <button
+            type="button"
+            className={styles.session}
+            title={child.name}
+            data-studio-session={id}
+            aria-current={active.at(-1) === id || undefined}
+            onClick={() => {
+              target?.onSelect();
+              links.open({ kind: "workspace", workspace: id }, destination);
+            }}
+          >
+            <span
+              className={styles.dot}
+              data-status={child.presence.attention}
+              aria-label={
+                child.presence.attention === "none"
+                  ? undefined
+                  : t(child.presence.attention === "needs-you" ? "attention" : child.presence.attention)
+              }
+            />
+            <span className={styles.label}>
+              {child.name}
+              <BranchLabel session={sessionOf(id)} />
+            </span>
+            <TimeAgo at={child.presence.touchedAt} className={styles.time} />
+          </button>
+        </SessionRow>
+      );
+    return child.leaf ? null : <Folder key={id} child={child} path={[...path, id]} active={active} />;
+  }
+  if (globalPresent === undefined) return <ul>{rows.map(renderChild)}</ul>;
   return (
-    <ul>
-      {current.held.data.children.rows.map((child) => {
-        const id = child.workspace;
-        if (only && only !== id) return null;
-        if (child.kind === SessionWorkspace.name)
-          return child.presence.kind !== "present" ? null : (
-            <SessionRow
-              key={id}
-              parent={path.at(-1)!}
-              onRemoved={() => target?.onRemoved(id)}
-              row={{
-                kind: "workspace",
-                workspace: id,
-                workspaceKind: child.kind,
-                name: child.name,
-                path: [...path, id],
-                presence: child.presence,
-                access: child.presence.access,
-              }}
-            >
-              <button
-                type="button"
-                className={styles.session}
-                title={child.name}
-                data-studio-session={id}
-                aria-current={active.at(-1) === id || undefined}
-                onClick={() => {
-                  target?.onSelect();
-                  links.open({ kind: "workspace", workspace: id }, destination);
-                }}
-              >
-                <span
-                  className={styles.dot}
-                  data-status={child.presence.attention}
-                  aria-label={
-                    child.presence.attention === "none"
-                      ? undefined
-                      : t(child.presence.attention === "needs-you" ? "attention" : child.presence.attention)
-                  }
-                />
-                <span className={styles.label}>
-                  {child.name}
-                  <BranchLabel session={sessionOf(id)} />
-                </span>
-                <TimeAgo at={child.presence.touchedAt} className={styles.time} />
-              </button>
-            </SessionRow>
-          );
-        return child.leaf ? null : <Folder key={id} child={child} path={[...path, id]} active={active} />;
-      })}
-    </ul>
+    <>
+      <div className={styles.project}>
+        <button
+          type="button"
+          className={styles.name}
+          data-studio-global=""
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+          <AppsIcon />
+          <span>{t("global")}</span>
+        </button>
+        {expanded && globalPresent && <Create place={root} />}
+      </div>
+      {expanded && <ul>{rows.filter((child) => child.kind === SessionWorkspace.name).map(renderChild)}</ul>}
+      <ul>{rows.filter((child) => child.kind !== SessionWorkspace.name).map(renderChild)}</ul>
+    </>
   );
 }
 
@@ -440,16 +467,7 @@ export function Sessions({
           {parentPath.length ? (
             <Level path={parentPath} only={root} active={active} />
           ) : (
-            <>
-              <div className={styles.project}>
-                <span className={styles.name}>
-                  <AppsIcon />
-                  {t("global")}
-                </span>
-                {present && <Create place={root} />}
-              </div>
-              <Level path={[root]} active={active} />
-            </>
+            <Level path={[root]} active={active} globalPresent={present} />
           )}
         </div>
       </CreationTarget.Provider>
