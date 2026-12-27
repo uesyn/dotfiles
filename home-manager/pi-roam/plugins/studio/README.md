@@ -17,6 +17,11 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   With Worktree Session and the Studio Worktree Session adapter, choose **New session with
   worktree…** for project creation.
   Global's own **+** always creates an ordinary session.
+- The terminal button between **+** and the gear opens a shell in the project's
+  folder on its configured machine. Pi Roam terminals belong to sessions, so each
+  click creates a new **Terminal** session, even when **+** uses Worktree Session.
+  Reopen that session to return to the same terminal. The button requires the
+  Terminals plugin, session creation access and a usable project machine.
 - The gear on a project row opens its standard **Project settings**. Choose
   **New here → Studio session defaults** the first time, then open **Studio session defaults**
   directly to change either operation. **Inherit Global** follows later Global changes; **Standard** always
