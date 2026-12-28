@@ -21,7 +21,7 @@ import {
   ChatBubbleIcon,
 } from "@earendil-works/pi-roam/v1/web";
 
-import { PersonalSettings, type Personal } from "./defaults.ts";
+import { iconNames, PersonalSettings, type Personal } from "./defaults.ts";
 import { StudioDefaults, useDefaultsReady, useIcons, useReset, useBranches, glyphs } from "./preferences.tsx";
 import { useDestinations } from "./placement.ts";
 import { Disclosure, useShortcuts, useTools } from "./tools.tsx";
@@ -231,7 +231,7 @@ function Rows({ parts }: { parts: readonly SessionPart[] }) {
                   label: t("auto") + (icons.defaults?.[p.part] ? ` (${t(icons.defaults[p.part]!)})` : ""),
                 },
                 { value: "native", label: t("nativeIcon") },
-                ...Object.keys(glyphs).map((k) => ({ value: k, label: t(k as keyof typeof glyphs) })),
+                ...iconNames.map((value) => ({ value, label: t(value) })),
               ]}
             />
           ))}

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
-import { writeFileSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -12,11 +12,28 @@ import { subset } from "../../../tests/review.mjs";
 
 test("Studio stores policy in its own namespace and retains it without replay", async (t) => {
   assert.equal(Defaults.name, "uesyn.studio.defaults");
-  let server = await testServer({ plugins: [await subset(t, ["studio", ...companions])] }, ctx);
+  const root = await subset(t, ["studio", ...companions]);
+  // Stage a v1 store with the original four icons, then upgrade without pi.json.
+  const file = resolve(root, "plugins/studio/server.ts");
+  const current = readFileSync(file, "utf8");
+  const legacy = current
+    .replace("version: 2,", "version: 1,")
+    .replace("schema: Preferences,", "schema: LegacyPreferences,");
+  assert.match(legacy, /version: 1,/);
+  const defaults = resolve(root, "plugins/studio/defaults.ts");
+  const schema = readFileSync(defaults, "utf8");
+  writeFileSync(defaults, schema + `
+    export const LegacyPreferences = optionalFields({
+      ...fields, icons: map(oneOf("folder", "branch", "chat", "columns")),
+    });
+  `);
+  writeFileSync(file, `import { LegacyPreferences } from "./defaults.ts";\n${legacy}`);
+  let server = await testServer({ plugins: [root] }, ctx);
   t.after(() => server.close(ctx));
   const config = resolve(server.dataDir, "pi.json");
   const expected = {
     sidebar: { width: 317 },
+    icons: { "uesyn.explorer.tree": "branch" },
     sessions: { showBranches: false },
     layout: { floating: ["uesyn.btw.pane"] },
   };
@@ -48,6 +65,8 @@ test("Studio stores policy in its own namespace and retains it without replay", 
   await check();
   await server.stop(ctx);
   rmSync(config);
+  writeFileSync(file, current);
+  writeFileSync(defaults, schema);
   server = await server.restart(ctx);
   await check();
   assert.deepEqual(server.errors, []);

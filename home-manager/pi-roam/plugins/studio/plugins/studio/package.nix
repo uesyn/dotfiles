@@ -3,6 +3,9 @@ lib.fileset.toSource {
   root = ./.;
   fileset = lib.fileset.unions [
     ./README.md
+    ./LICENSE
+    ./NOTICE
+    ./provenance.json
     ./package.json
     ./plugin.json
     ./plugin.ts

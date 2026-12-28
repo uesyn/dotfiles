@@ -15,6 +15,55 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { messages, studio } from "./plugin.ts";
 
+export const iconNames = [
+  "folder",
+  "branch",
+  "chat",
+  "columns",
+  "inbox",
+  "forum",
+  "notifications",
+  "search",
+  "apps",
+  "terminal",
+  "code",
+  "difference",
+  "merge",
+  "policy",
+  "edit-square",
+  "account-tree",
+  "history",
+  "smart-toy",
+  "group",
+  "lan",
+  "task-alt",
+  "view-agenda",
+  "bolt",
+  "calendar-month",
+  "schedule",
+  "plug-connect",
+  "build",
+  "neurology",
+  "compress",
+  "menu-book",
+  "description",
+  "draw",
+  "image",
+  "public",
+  "mic",
+  "palette",
+  "sports-esports",
+  "computer",
+  "layers",
+  "key",
+  "lock",
+  "monitoring",
+  "speed",
+  "payments",
+  "memory",
+  "steps",
+] as const;
+
 const views = arr(str({ min: 1 }));
 const layout = {
   filer: opt(nullable(str())),
@@ -33,7 +82,7 @@ export const fields = {
   sessions: obj({ showBranches: opt(bool()) }),
   layout: obj(layout),
   activityBar: obj({ order: opt(views), hidden: opt(views) }),
-  icons: map(oneOf("folder", "branch", "chat", "columns")),
+  icons: map(oneOf(...iconNames)),
 };
 function optionalFields<T extends Record<string, Schema>>(group: T) {
   return obj(
@@ -50,7 +99,7 @@ const personal = optionalFields({
   layout: fields.layout,
   activityBar: fields.activityBar,
   sessions: fields.sessions,
-  icons: map(oneOf("native", "folder", "branch", "chat", "columns")),
+  icons: map(oneOf("native", ...iconNames)),
 });
 export type Personal = Static<typeof personal>;
 export const PersonalSettings = studio.preference<Personal>("preferences", {

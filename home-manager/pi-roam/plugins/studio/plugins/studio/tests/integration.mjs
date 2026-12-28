@@ -491,8 +491,14 @@ test(
       `document.querySelector('[data-studio-picker="icon:uesyn.explorer.tree"]')?.textContent.includes('Branch')`,
     );
     const inherited = JSON.stringify(await b.evaluate(glyph));
-    await selectIcon("folder");
+    await selectIcon("inbox");
     await b.wait(`${glyph} !== ${inherited}`);
+    const inbox = JSON.stringify(await b.evaluate(glyph));
+    await selectIcon("notifications");
+    await b.wait(`${glyph} !== ${inbox} && ${glyph} !== ${inherited}`);
+    const bell = JSON.stringify(await b.evaluate(glyph));
+    await selectIcon("folder");
+    await b.wait(`${glyph} !== ${bell}`);
     await selectIcon("");
     await b.wait(`${glyph} === ${inherited}`);
     await b.wait(

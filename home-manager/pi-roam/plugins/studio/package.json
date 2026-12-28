@@ -20,6 +20,9 @@
   },
   "files": [
     "plugins/*/plugin.json",
+    "plugins/studio/LICENSE",
+    "plugins/studio/NOTICE",
+    "plugins/studio/provenance.json",
     "plugins/*/*.ts",
     "plugins/*/*.tsx",
     "plugins/*/*.css",

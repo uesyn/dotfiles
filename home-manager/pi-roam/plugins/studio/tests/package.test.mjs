@@ -12,6 +12,15 @@ test("the archive includes each plugin, SDK entry point and local PDF decoder", 
     execFileSync("npm", ["pack", "--dry-run", "--offline", "--ignore-scripts", "--json"], { cwd: root }),
   );
   const paths = new Set(archive.files.map(({ path }) => path));
+  for (const file of ["LICENSE", "NOTICE", "provenance.json"]) {
+    const path = `plugins/studio/${file}`;
+    assert.ok(paths.has(path), path);
+    assert.deepEqual(
+      readFileSync(join(root, path)),
+      readFileSync(join(root, "node_modules/@earendil-works/elanor-icons-react/dist", file)),
+      path,
+    );
+  }
   const pkg = json("package.json");
   const names = new Set();
   for (const dir of pkg.chord.plugins) {
