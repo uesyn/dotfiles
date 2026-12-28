@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupOf, panesOf, paneTree, splitPane, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
+import { groupOf, panesOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
 import {
   arrange,
   chat,
@@ -177,45 +177,13 @@ test("Dialogs switch independently, dismiss without losing routes and restore cl
   assert.deepEqual(close(l, [first, second]), main);
 });
 
-test("Legacy floating splits migrate to independent, launchable dialogs", () => {
+test("Dismissed dialogs dock as tabs without losing their route", () => {
   const main = open(initial, changes, "right");
-  const a = "side:info",
-    b = "side:term";
-  const group = paneTree([a, b]);
-  const tree = splitPane(group, b, group.paneGroup, "right");
-  const legacy = {
-    ...main,
-    floating: { tree, focus: b, visible: true },
-    views: [
-      ...main.views,
-      ...[info, terminal].map(({ part }) => ({
-        pane: `side:${part}`,
-        part,
-        thing: null,
-        piece: [part],
-        unseen: false,
-        back: a,
-      })),
-    ],
-    mobilePins: [a],
-  };
-  const l = parseLayout(legacy);
-  assert.equal(l.activeDialog, null);
-  assert.equal("floating" in l, false);
-  assert.deepEqual(l.tree, main.tree);
-  assert.deepEqual(l.mobilePins, [a]);
-  assert.equal(open(l, terminal, "floating").activeDialog, b);
-  assert.equal(find(l, info).back, null);
-  const center = open(l, info, "center", { focus: false });
-  assert.equal(center.focus, main.focus);
-  assert.equal(groupOf(center.tree, a).active, chat);
-  const docked = open(l, info, "bottom");
-  assert.equal(docked.focus, a);
-  assert.equal(groupOf(docked.tree, a).active, a);
+  const dialog = open(main, info, "floating", { focus: false }, ["info"]);
+  const docked = open(dialog, info, "bottom");
+  assert.equal(docked.focus, ids(docked, info));
   assert.deepEqual(find(docked, info).piece, ["info"]);
-  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(docked))), docked);
-  assert.equal(parseLayout({ ...legacy, floating: { tree: main.tree, focus: main.focus } }), undefined);
-  assert.equal(parseLayout({ ...legacy, views: legacy.views.slice(0, -1) }), undefined);
+  valid(docked);
 });
 
 test("Phone opens dialog tools inline without changing the desktop grid", () => {
@@ -269,18 +237,7 @@ test("Phone shortcuts are ordered independently of recency and keep previews aft
   assert.equal(toggleMobilePin(a, chat), a);
 });
 
-test("restoring retired navigation panes keeps unrelated tabs and pins", () => {
-  let layout = open(initial, terminal, "bottom");
-  const keep = ids(layout, terminal);
-  const stock = side("pi.files.pane");
-  layout = open(layout, stock, "right");
-  layout = open(layout, side("pi.vcs.changes"), "floating");
-  const restored = parseLayout({ ...layout, mobilePins: [ids(layout, stock), keep] });
-  assert.deepEqual(
-    restored.views.map((v) => v.pane),
-    [keep],
-  );
-  assert.deepEqual(restored.mobilePins, [keep]);
-  assert.equal(restored.activeDialog, null);
-  valid(restored);
+test("layouts with unsupported navigation panes are rejected", () => {
+  for (const part of ["pi.files.pane", "pi.vcs.changes"])
+    assert.equal(parseLayout(open(initial, side(part), "right")), undefined);
 });

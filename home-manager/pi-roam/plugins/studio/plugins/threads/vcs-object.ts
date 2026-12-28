@@ -3,7 +3,7 @@
 // person, Work for an agent), reaches the machine anew, places the folder and asks the backends, highest priority
 // first, for the repository holding it. A person with Read alone reads only a repository inside the session's folders
 // (the folder and the repository's root both in them), so a thread cannot read lines from elsewhere on the machine. The
-// comments are the session's (`CommentsStore`); only a comment's author changes or removes it, anyone present resolves.
+// comments are the session's (`CommentsStore`); SessionAccess grants posting and editing; only people see drafts.
 
 import { createHash } from "node:crypto";
 import {
@@ -30,7 +30,14 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { LocationInput } from "@earendil-works/pi-roam/v1/harness";
-import { callerOfPrincipal, givesTo, placedFolder, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	callerOfPrincipal,
+	givesTo,
+	placedFolder,
+	ServerRuntime,
+	SessionAccess,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
 import {
 	MachineConnections,
 	type MachineHost,
@@ -41,8 +48,6 @@ import { inFolders, outsideFolders, placeReachNow, reachablePath } from "@earend
 import { type VcsBackend, VcsBackends } from "@earendil-works/pi-roam/v1/server/vcs";
 import {
 	type Anchor,
-	type Comment,
-	type CommentId,
 	type NewAnchor,
 	MEDIA_BYTES_MAX,
 	QUOTE_LINES_MAX,
@@ -67,16 +72,21 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 			const keep = self.registry(MachineConnections);
 			const backends = self.registry(VcsBackends);
 			const runtime = self.registry(ServerRuntime);
-			/** Comment `comment`, refused unless the caller wrote it. */
-			const own = async (comment: CommentId, ctx: Ctx): Promise<Comment> => {
-				const row = await store.get({ session, comment }, ctx);
-				if (callerKeyOf(row.author) !== callerKeyOf(caller)) throw notYours();
-				return row;
+			const includeDrafts = caller.kind === "person";
+			const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(caller) });
+			const requireTick = (tick: "configure" | "send") => {
+				if (!answer.value?.ticks.includes(tick)) throw forbidden(`Threads requires session ${tick} access.`);
+			};
+			// The session's send tick is people-only. Its own agents are editors.
+			const requirePost = () => requireTick(caller.kind === "person" ? "send" : "configure");
+			const requireEdit = () => {
+				if (caller.kind !== "person") throw forbidden("Only people can edit or delete comments.");
+				requireTick("configure");
 			};
 			return {
-				comments: self.list("comments", [[store.comments.ofSession, { session, viewer: callerKeyOf(caller) }]]).value,
+				comments: self.list("comments", [[store.comments.ofSession, { session, includeDrafts }]]).value,
 				list: async ({ thread, all, offset, bodyOffset }, ctx) => {
-					const { page, more } = history(await store.list({ session }, ctx), thread, !!all, offset ?? 0);
+					const { page, more } = history(await store.list({ session, includeDrafts: false }, ctx), thread, !!all, offset ?? 0);
 					return {
 						more,
 						page: page.map((r) => ({
@@ -88,13 +98,14 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 				},
 				region: async ({ thread }, ctx) => {
 					await deliveries.wait(session, thread, ctx);
-					return store.region({ session, thread }, ctx);
+					return store.region({ session, thread, includeDrafts: false }, ctx);
 				},
 				preview: ({ thread }, ctx) => {
 					if (caller.kind !== "person") throw forbidden("Only people can preview a draft.");
-					return store.region({ session, thread, viewer: callerKeyOf(caller) }, ctx);
+					return store.region({ session, thread, includeDrafts: true }, ctx);
 				},
 				source: async ({ machine, root, anchor, body, selection }, ctx) => {
+					requirePost();
 					const region = selection?.region;
 					if (
 						region &&
@@ -121,6 +132,7 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 						const path = await reachablePath(on, reach, session, appendedPath(root, anchor.path)!, ctx);
 						if (region) await verifyMedia(on, path, region.hash, ctx);
 					}
+					requirePost();
 					return store.add(
 						{
 							session,
@@ -141,11 +153,14 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 					);
 				},
 				comment: async ({ at, anchor, body }, ctx) => {
+					requirePost();
 					const found = await foundAt({ things, keep: keep.value, backends: backends.value }, session, at, caller, ctx);
+					const resolved = await anchorOf(at.machine, found, anchor, ctx);
+					requirePost();
 					return store.add(
 						{
 							session,
-							anchor: await anchorOf(at.machine, found, anchor, ctx),
+							anchor: resolved,
 							body,
 							...authorOf(principal, caller),
 							state: caller.kind === "person" ? "draft" : "open",
@@ -155,6 +170,7 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 				},
 				reply: async ({ comment, body }, ctx) => {
 					await deliveries.wait(session, comment, ctx);
+					requirePost();
 					return store.add(
 						{
 							session,
@@ -167,17 +183,18 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 					);
 				},
 				edit: async ({ comment, body }, ctx) => {
-					await own(comment, ctx);
+					requireEdit();
 					await store.edit({ session, comment, body }, ctx);
 					return null;
 				},
 				resolve: async ({ comment, resolved }, ctx) => {
 					await deliveries.wait(session, comment, ctx);
+					requireTick("configure");
 					await store.setThread({ session, comment, state: resolved ? "resolved" : "open" }, ctx);
 					return null;
 				},
 				remove: async ({ comment }, ctx) => {
-					await own(comment, ctx);
+					requireEdit();
 					await store.remove({ session, comment }, ctx);
 					return null;
 				},
@@ -188,14 +205,12 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 						session,
 						ids,
 						async (publishOnly) => {
-							const ownDrafts = (await store.list({ session }, ctx)).filter(
-								(row) => row.state === "draft" && callerKeyOf(row.author) === callerKeyOf(caller),
-							);
-							const mine = selectedDrafts(ownDrafts, ids);
-							if (!mine)
+							requireTick("send");
+							const drafts = selectedDrafts(await store.list({ session, includeDrafts }, ctx), ids);
+							if (!drafts)
 								throw invalid("args", "vcs: no drafts to send", { message: messages.message("nothingToSend") });
 							if (!publishOnly)
-								await sendDrafts({ host: server, session, drafts: mine, note: note ?? "", requestId }, ctx);
+								await sendDrafts({ host: server, session, drafts, note: note ?? "", requestId }, ctx);
 						},
 						async () => {
 							// Once accepted by SessionControl, finish even if the sending browser disconnects.
@@ -344,11 +359,6 @@ function noRepository(folder: string) {
 	return invalid("args", `vcs: ${folder} is in no repository`, {
 		message: messages.message("noRepository", folder),
 	});
-}
-
-/** The refusal of a change of somebody else's comment. */
-function notYours() {
-	return forbidden("vcs: only a comment's author changes it", { message: messages.message("notYours") });
 }
 
 /** The denial of a caller not present in the session (or the server, which is no party there). */

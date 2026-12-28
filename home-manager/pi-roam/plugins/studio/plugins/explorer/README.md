@@ -7,6 +7,6 @@ with the picker. Refresh relists expanded directories; use Browse folders for
 paths outside the working directory. Keyboard navigation uses the standard tree.
 
 With Threads, file badges count the reader's visible thread starts (including
-resolved threads and private drafts, never individual replies). The bubble
+resolved threads and drafts, never individual replies). The bubble
 filter checks path existence, includes parent folders and keeps its own scroll
 and expansion state. No comment data is stored by Explorer.

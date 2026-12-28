@@ -9,7 +9,7 @@ import type { Binding, Decoration, Edit, Mark } from "../../review-sdk/annotatio
 import { bounds } from "../../review-sdk/media.ts";
 import { threadedPaths, threadsByFile, threadsOf } from "./anchors.ts";
 import { Batch } from "./batch.tsx";
-import { EditorScope, ThreadCard, CommentForm, type Review } from "./comments.tsx";
+import { EditorScope, ThreadCard, CommentForm, useReviewAccess, type Review } from "./comments.tsx";
 import { type Comment, Vcs, QUOTE_LINES_MAX } from "./contract.ts";
 import { SelectionForm, type RegionFocus } from "./media.tsx";
 import styles from "./vcs.module.css";
@@ -28,6 +28,7 @@ export function ThreadIndex({ session, machine, folder, hidden, children }: File
 const jump = plugin("uesyn.threads").pageSlot<string>("jump", { initial: "" });
 export function Inbox({ session }: { session: SessionId }) {
 	const side = useSessionSide();
+	const can = useReviewAccess(session);
 	const [, target] = usePageSlot(jump, JSON.stringify([side?.area, session]));
 	const viewer = useRegistry(SessionParts)?.some((p) => p.slot === "side" && p.part === Viewer.part);
 	const open = useOpenFile();
@@ -45,7 +46,7 @@ export function Inbox({ session }: { session: SessionId }) {
 	if (hold.kind !== "ready") return <>Loading…</>;
 	return (
 		<div className={styles.fileScroll} data-threads-inbox="">
-			<Batch key={session} embedded={locate} review={hold.held.plain} comments={hold.held.data.comments.rows} />
+			<Batch can={can} key={session} embedded={locate} review={hold.held.plain} comments={hold.held.data.comments.rows} />
 		</div>
 	);
 }
@@ -53,6 +54,7 @@ export function Inbox({ session }: { session: SessionId }) {
 // Only this controller reads Threads data. The host owns all three renderers.
 export function ThreadAnnotations({ session, resource, kind, publish, blocked, pin }: Binding) {
 	const side = useSessionSide();
+	const can = useReviewAccess(session);
 	const { machine, path } = resource;
 	const [id, target] = usePageSlot(jump, JSON.stringify([side?.area, session]));
 	const hold = useHeld(Vcs, { session }, fields);
@@ -172,6 +174,7 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 						{region && placement.kind === "overlay" && <small>#{i + 1}</small>}
 						<EditorScope value={pin}>
 							<ThreadCard
+								can={can}
 								review={review}
 								thread={{ start, replies }}
 								apart={
@@ -190,8 +193,8 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 		publish({
 			marks,
 			focus: destination,
-			toolbar: <Batch separateInbox comments={comments} review={review} />,
-			tool: {
+			toolbar: <Batch can={can} separateInbox comments={comments} review={review} />,
+			tool: !can.send ? undefined : {
 				label: "Comment",
 				lineLimit: QUOTE_LINES_MAX,
 				extend: true,
@@ -199,6 +202,7 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 			},
 		});
 	}, [
+		can,
 		comments,
 		review,
 		threads,

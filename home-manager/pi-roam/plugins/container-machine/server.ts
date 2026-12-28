@@ -1,5 +1,5 @@
-import { type Context, contribute, defineFacet } from "@earendil-works/pi-roam/v1";
-import { admitOwner, callerKey, OwnerAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { callerKeyOf, type Context, contribute, defineFacet, forbidden } from "@earendil-works/pi-roam/v1";
+import { admitOwner, OwnerAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	MachineHosts,
 	machineGone,
@@ -11,6 +11,10 @@ import { containerPlugin } from "./plugin.ts";
 import { list, verify } from "./runtime.ts";
 import { connectMachine, containerConnector } from "./server-connector.ts";
 import { serveTargets } from "./targets.ts";
+
+function requireOwner(owner: boolean) {
+	if (!owner) throw forbidden("Only a Pi owner can manage container machines.");
+}
 
 const Settings = containerPlugin.thingValue(ContainerMachine, "settings", {
 	version: 1,
@@ -56,17 +60,15 @@ export default defineFacet((host) => {
 		values: [Settings],
 		policy: { restrict: {} },
 		implement: ({ thing, self, caller }) => {
+			const { owner } = self.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
 			const settings = Settings.at(self, thing);
 			return {
 				status: machineStatus(self, thing),
-				config: () => settings.value,
+				config: () => self.derive([owner, settings.value], ([allowed, config]) => (allowed ? config : null)),
 				configure: async (config, ctx) => {
-					if (
-						caller.kind !== "person" ||
-						!(await ctx.get(OwnerAccess, { callerKey: callerKey({ ...caller, name: "" }) })).owner.value
-					)
-						throw new Error("Pi owner required");
+					requireOwner(owner.value);
 					await verify(config, ctx.abortSignal);
+					requireOwner(owner.value);
 					await settings.update(() => config, ctx);
 					await reconnectMachine(thing, ctx);
 					return null;
@@ -74,11 +76,9 @@ export default defineFacet((host) => {
 			};
 		},
 		making: async ({ thing, input, by }, ctx) => {
-			if (
-				by.kind !== "person" ||
-				!(await ctx.get(OwnerAccess, { callerKey: callerKey({ ...by, name: "" }) })).owner.value
-			)
-				throw new Error("Pi owner required");
+			requireOwner(
+				by.kind === "person" && (await ctx.get(OwnerAccess, { callerKey: callerKeyOf(by) })).owner.value,
+			);
 			await verify(input, ctx.abortSignal);
 			await Settings.start(thing, input, ctx);
 		},

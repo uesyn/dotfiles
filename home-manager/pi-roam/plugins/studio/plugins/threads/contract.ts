@@ -64,9 +64,7 @@ export type Region = Static<typeof Region>;
 export const SNAPSHOT_MAX = 800000;
 export const Snapshot = str({ min: 4, max: SNAPSHOT_MAX, pattern: "^/9j/[A-Za-z0-9+/]*={0,2}$" });
 
-// AnchorV1 is the original JSON shape. Keep its constraints independent of future VCS updates;
-// in particular, source threads use "source" rather than a revision from a stack.
-// An optional region is additive; for these threads both line fields hold the page number.
+// Source threads use "source" rather than a revision from a stack.
 const storedRevision = str({ min: 1, max: 200 });
 
 /**
@@ -74,7 +72,7 @@ const storedRevision = str({ min: 1, max: 200 });
  * `side`, and their text (`quote`, as the commenter saw them: what finds the comment again when the lines moved), on
  * the range it was made on.
  */
-const anchorFields = {
+export const Anchor = obj({
 	machine: MachineId,
 	root: FolderPath,
 	path: str({ min: 1, max: 4096 }),
@@ -83,15 +81,14 @@ const anchorFields = {
 	endLine: int({ min: 1 }),
 	quote: arr(str({ max: 4000 }), { max: QUOTE_LINES_MAX }),
 	range: obj({ from: storedRevision, to: storedRevision }),
-};
-export const AnchorV1 = obj(anchorFields);
-export const Anchor = obj({ ...anchorFields, region: opt(Region) });
+	region: opt(Region),
+});
 
 /** Where a comment is (see `Anchor`). */
 export type Anchor = Static<typeof Anchor>;
 
 /**
- * Where a comment stands: a person's `draft` (theirs until Send delivers it to the agent), `open` (sent, or the
+ * Where a comment stands: `draft` (shared among people until Send), `open` (sent, or the
  * agent's), `resolved`.
  */
 export const CommentState = oneOf("draft", "open", "resolved");
@@ -135,11 +132,12 @@ export const NewAnchor = obj({
 export type NewAnchor = Static<typeof NewAnchor>;
 
 /**
- * A session's review, for a person or an agent present in the session: `comments`, sent comments plus the reader’s own drafts,
+ * A session's review, for a person or an agent present in the session: `comments`, sent comments plus drafts visible to that person,
  * oldest first. Repository anchors are resolved on the caller’s machine with a fresh access check.
  */
 export const Vcs = vcsPlugin.remote("review", {
-	version: 2,
+	// Old pages promised private drafts. Require a reload before accepting shared ones.
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
@@ -174,14 +172,14 @@ export const Vcs = vcsPlugin.remote("review", {
 		comment: method(obj({ at: LocationInput, anchor: NewAnchor, body: CommentBody }), obj({ comment: CommentId })),
 		/** A reply to comment `comment`'s thread, on its anchor: a draft or open as `comment` would be. */
 		reply: method(obj({ comment: CommentId, body: CommentBody }), obj({ comment: CommentId })),
-		/** Changes what the caller's own comment `comment` says. */
+		/** Edits a session comment. */
 		edit: method(obj({ comment: CommentId, body: CommentBody })),
 		/** Resolves comment `comment`'s thread (`resolved: false`: opens it again). Drafts stay drafts. */
 		resolve: method(obj({ comment: CommentId, resolved: bool() })),
-		/** Removes the caller's own comment `comment` (with its replies when it starts a thread). */
+		/** Removes a session comment (with its replies when it starts a thread). */
 		remove: method(obj({ comment: CommentId })),
 		/**
-		 * Delivers selected drafts of the calling person to the session's main agent as their one message, each quoting its lines;
+		 * Delivers selected drafts to the session's main agent as their one message, each quoting its lines;
 		 * they are open from then on. Omit `requestId` for a stable key derived from the drafts and note. Answers how many went.
 		 */
 		send: method(

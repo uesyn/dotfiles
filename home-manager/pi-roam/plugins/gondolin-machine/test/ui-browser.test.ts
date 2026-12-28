@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/pi-roam/v1';
-import { BROWSER_SKIP, DESKTOP, openPage, owner, ids, thingsStore } from '@earendil-works/pi-roam/v1/testing';
+import { BROWSER_SKIP, DESKTOP, openPage, owner, thingsStore } from '@earendil-works/pi-roam/v1/testing';
 import { DEFAULT_CONFIG, GondolinMachine } from '../contract.ts';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 it('opens the Gondolin settings page in Chromium', { skip: BROWSER_SKIP, timeout: 180000 }, async () => {
@@ -19,7 +19,7 @@ it('opens the Gondolin settings page in Chromium', { skip: BROWSER_SKIP, timeout
  try {
   page = await openPage({plugins:[copy], as:owner, viewport:DESKTOP},context);
   const things=await thingsStore(page.server.host,context);
-  const machine=await things.make({kind:GondolinMachine.name,name:'Browser test Gondolin',workspace:things.pi,input:DEFAULT_CONFIG,by:{kind:'plugin',plugin:ids.plugin('uesyn.gondolin-machine')}},context);
+  const machine=await things.make({kind:GondolinMachine.name,name:'Browser test Gondolin',workspace:things.pi,input:DEFAULT_CONFIG,by:{kind:'person',person:page.as.person}},context);
   await page.open(`/at/w/${things.pi}/t/${machine}/settings`);
   const waitFor = (expression: string) => page!.browser.wait(expression);
   await waitFor('document.body.innerText.includes("Start VM") && document.body.innerText.includes("Shared folders")');

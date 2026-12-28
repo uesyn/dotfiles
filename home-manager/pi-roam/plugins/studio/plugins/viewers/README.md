@@ -17,7 +17,7 @@ When several tools match, choose one before selecting a line or region.
 See [Annotation API](ANNOTATIONS.md) for registration and lifetime rules.
 
 Threads optionally provides inline comments and region review. Starting an inline editor
-keeps the preview tab and disables Reload. Save a private draft before closing
+keeps the preview tab and disables Reload. Save a session-shared draft before closing
 a tab, reloading the page or changing sessions; unsaved forms are not durable.
 
 ## Images and PDFs

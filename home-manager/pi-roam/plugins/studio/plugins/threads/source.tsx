@@ -14,7 +14,7 @@ import { Vcs, QUOTE_LINES_MAX } from "./contract.ts";
 import { DiffLines, Slot, type Selection } from "../../review-sdk/diff-lines.tsx";
 import { sourceLines } from "../../review-sdk/patch.ts";
 import { threadsOf, placeThreads } from "./anchors.ts";
-import { CommentForm, ThreadCard } from "./comments.tsx";
+import { CommentForm, ThreadCard, useReviewAccess } from "./comments.tsx";
 import { Batch } from "./batch.tsx";
 import styles from "./vcs.module.css";
 
@@ -91,7 +91,9 @@ function Annotated({ session, machine, ...code }: Code & FileScope) {
 	const { path, name, text, line } = code;
 	const hold = useHeld(Vcs, { session }, fields);
 	const files = useHeld(Files, { workspace: session, machine }, [] as const);
-	const [selection, select] = useState<Selection>();
+	const can = useReviewAccess(session);
+	const [selected, select] = useState<Selection>();
+	const selection = can.send ? selected : undefined;
 
 	const [container] = useState(() => document.createElement("div"));
 	const parsed = useMemo(() => sourceLines(text), [text]);
@@ -119,12 +121,12 @@ function Annotated({ session, machine, ...code }: Code & FileScope) {
 	return (
 		<div className={styles.source} data-source-lines="">
 			<div className={styles.bar}>
-				<Text className={styles.hint}>{t("selectLines")}</Text>
-				<Batch comments={comments} review={review} />
+				{can.send && <Text className={styles.hint}>{t("selectLines")}</Text>}
+				<Batch can={can} comments={comments} review={review} />
 			</div>
 
 			{placed.outdated.map((thread) => (
-				<ThreadCard key={thread.start.comment} thread={thread} apart="outdated" review={review} />
+				<ThreadCard can={can} key={thread.start.comment} thread={thread} apart="outdated" review={review} />
 			))}
 			<DiffLines
 				limit={QUOTE_LINES_MAX}
@@ -134,7 +136,7 @@ function Annotated({ session, machine, ...code }: Code & FileScope) {
 				mark={line}
 				selection={selection}
 				onSelect={(s, extend) =>
-					select((prev) =>
+					can.send && select((prev) =>
 						prev && extend ? { side: "new", from: Math.min(prev.from, s.from), to: Math.max(prev.to, s.to) } : s,
 					)
 				}
@@ -142,7 +144,7 @@ function Annotated({ session, machine, ...code }: Code & FileScope) {
 				under={(i) => (
 					<>
 						{placed.at.get(i)?.map((thread) => (
-							<ThreadCard key={thread.start.comment} thread={thread} review={review} />
+							<ThreadCard can={can} key={thread.start.comment} thread={thread} review={review} />
 						))}
 						{selection && i === selection.to - 1 && <Slot node={container} />}
 					</>

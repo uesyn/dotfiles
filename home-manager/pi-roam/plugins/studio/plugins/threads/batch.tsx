@@ -14,7 +14,7 @@ import { FilePane } from "@earendil-works/pi-roam/v1/web/files";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { InboxToken } from "./contract.web.ts";
 import type { Comment, CommentId } from "./contract.ts";
-import { EditorScope, ThreadCard, useEditors, useLinesText, type Review } from "./comments.tsx";
+import { EditorScope, ThreadCard, useEditors, useLinesText, type Review, type ReviewAccess } from "./comments.tsx";
 import { LoadSlots, useLoad } from "../../review-sdk/load.ts";
 import { threadsOf } from "./anchors.ts";
 import { MAX_BATCH, MAX_INPUT, inputFor } from "./budget.ts";
@@ -67,11 +67,13 @@ function PreviewImage({ row, review }: { row: Comment; review: Review }) {
 
 type Tab = "drafts" | "threads" | "open" | "resolved";
 export function Batch({
+	can,
 	comments,
 	review,
 	embedded,
 	separateInbox,
 }: {
+	can: ReviewAccess;
 	comments: readonly Comment[];
 	review: Review;
 	separateInbox?: boolean;
@@ -83,12 +85,11 @@ export function Batch({
 	const { register, blocked: editing } = useEditors();
 	const afterClose = useRef<(() => void) | undefined>(undefined);
 	const drafts = comments.filter((r) => r.state === "draft");
-	const [chosen, setChosen] = useState<CommentId[]>(() =>
-		embedded ? drafts.slice(0, MAX_BATCH).map((d) => d.comment) : [],
-	);
+	// Never preselect drafts for delivery.
+	const [chosen, setChosen] = useState<CommentId[]>([]);
 	// A draft sent or removed from another surface must not block the remaining selection.
 	const available = new Set(drafts.map((d) => d.comment));
-	const ids = !embedded ? chosen : chosen.filter((id) => available.has(id));
+	const ids = chosen.filter((id) => can.send && available.has(id));
 	const [note, setNote] = useState("");
 	// The persistent Inbox can outlive its entire selection. Never reuse a
 	// previous batch's instructions when its last draft disappears elsewhere.
@@ -96,7 +97,7 @@ export function Batch({
 		if (!next.length) setNote("");
 		setChosen(next);
 	}
-	if (embedded && ids.length !== chosen.length) select(ids);
+	if (ids.length !== chosen.length) select(ids);
 	const [tab, setTab] = useState<Tab>(embedded && !drafts.length ? "open" : "drafts");
 	const action = useAction(review);
 	const lines = useLinesText();
@@ -108,7 +109,7 @@ export function Batch({
 			iconStart={<ChatBubbleIcon />}
 			onClick={() => {
 				if (separateInbox && side) return side.open(InboxToken);
-				select(drafts.slice(0, MAX_BATCH).map((d) => d.comment));
+				select([]);
 				setTab(drafts.length ? "drafts" : "threads");
 				sheet.open("review", {
 					ended: () => {
@@ -193,7 +194,7 @@ export function Batch({
 									{region && ` · p. ${region.page}`}
 								</Button>
 								{region && <Preview row={thread.start} review={review} />}
-								<ThreadCard thread={thread} review={review} apart="elsewhere" />
+								<ThreadCard can={can} thread={thread} review={review} apart="elsewhere" />
 							</section>
 						);
 					})}
@@ -211,7 +212,7 @@ export function Batch({
 									<Checkbox.Root
 										checked={count === rows.length}
 										indeterminate={count > 0 && count < rows.length}
-										disabled={action.pending}
+										disabled={!can.send || action.pending}
 										onCheckedChange={(on) =>
 											select(
 												on
@@ -243,7 +244,7 @@ export function Batch({
 										<label className={styles.draftChoice}>
 											<Checkbox.Root
 												checked={ids.includes(d.comment)}
-												disabled={action.pending}
+												disabled={!can.send || action.pending}
 												onCheckedChange={(on) =>
 													select(on ? [...ids, d.comment] : ids.filter((id) => id !== d.comment))
 												}
@@ -253,6 +254,7 @@ export function Batch({
 											<span className={styles.draftBody}>
 												{d.anchor.region && <Preview row={d} review={review} />}
 												<span className={styles.draftLocation}>
+													{d.authorName} ·
 													{d.anchor.side === "old" ? `${t("oldSide")} · ` : ""}
 													{d.anchor.region ? `p. ${d.anchor.region.page}` : lines(d.anchor.line, d.anchor.endLine)}
 												</span>
@@ -264,7 +266,7 @@ export function Batch({
 							</section>
 						);
 					})}
-					{drafts.length > 0 && (
+					{can.send && drafts.length > 0 && (
 						<div className={styles.reviewFoot}>
 							<TextArea
 								aria-label={t("instructions")}

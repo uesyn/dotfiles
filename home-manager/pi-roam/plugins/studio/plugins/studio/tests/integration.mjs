@@ -870,7 +870,7 @@ test(
 );
 
 test(
-  "Phone uses Explorer even with a legacy Filer and respects shortcut choices",
+  "Phone uses Explorer as Filer and respects shortcut choices",
   { skip: BROWSER_SKIP, timeout: 90000 },
   async (t) => {
     const { page, b, url } = await workspace(t, ["ok"], "Changes pi.json", [], { ...PHONE, width: 320 });
@@ -880,7 +880,7 @@ test(
         kinds: {
           "uesyn.studio.defaults": {
             value: {
-              layout: { filer: "pi.terminals.pane" },
+              layout: { filer: "uesyn.explorer.tree" },
               activityBar: { order: ["pi.debug.session-info"], hidden: ["uesyn.changes.navigator"] },
             },
           },

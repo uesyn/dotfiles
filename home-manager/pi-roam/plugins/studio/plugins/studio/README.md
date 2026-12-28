@@ -106,8 +106,7 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   click outside. Reopen it the same way you launched it. Views that request
   `keepMounted` (including Btw) retain their state while dismissed. Opening
   another dialog does not discard that state. A group's **+** can open a
-  dismissed tool as a regular tab instead. On reload, dialogs start closed;
-  old floating groups are read as individual views, without their splits.
+  dismissed tool as a regular tab instead. On reload, dialogs start closed.
 - The right and bottom buttons fold or restore **all** groups on that side of
   Chat, without opening or closing tabs or losing split sizes. A button is
   disabled until a tab opens on that side. Closing the last tab removes the
@@ -163,7 +162,7 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
 - `sidebar.width` is 192–520 pixels, further limited by the viewport;
   `lowerHeight` is 20–80 percent of the sidebar. `sessions.showBranches` only affects the list.
 - Layout uses singleton menu view IDs. `"filer": null` (or `""`) disables
-  the Filer. All other explicit Filer values select Explorer. With no setting,
+  the Filer. Only `uesyn.explorer.tree` enables it explicitly. With no setting,
   Explorer appears under Sessions unless assigned elsewhere. Review changes
   defaults to upper right; Btw opens floating.
   `right` and `below` are upper and lower right. Empty arrays clear assignments; Terminals is the
@@ -196,7 +195,8 @@ composer. Agent requests open in the background; selecting the corresponding
 tab brings the view forward. Settings opens the standard Settings face.
 
 `panels.ts` applies public `PaneLayout` edits and stores the `PaneNode`, view
-routes, selection and folds together per person, device and session. Studio
+routes, selection and folds together per person, device and session. Layouts
+with old floating groups or retired navigation panes reset instead of being migrated. Studio
 keeps its existing view preferences, but does not read or modify Coding's
 private layout. Older splits made inside Coding's `SessionFrame` stay there.
 `views.tsx` resolves registered side entries and authorized `HostedView`s.

@@ -1,7 +1,7 @@
 import {
+	admin,
 	arr,
 	bool,
-	editor,
 	type IdOf,
 	int,
 	map,
@@ -88,16 +88,17 @@ export type VmState = Static<typeof VmState>;
 export const GondolinMachine = gondolinPlugin.thing("local", {
 	implements: Machine,
 	version: 1,
-	make: { atLeast: editor, for: "people" },
+	make: { atLeast: admin, for: "people" },
+	placeAtLeast: admin,
 	input: LocalConfig,
-	state: { config: LocalConfig, vmState: VmState },
+	state: { config: union([LocalConfig, nul()]), vmState: VmState },
 	methods: { configure: method(LocalConfig, nul()), start: method(undefined, nul()), stop: method(undefined, nul()) },
 	ticks: {
 		edit: {
 			label: messages.message("tickEdit"),
 			for: "people",
 			gives: ["config", "vmState", "configure", "start", "stop"],
-			atLeast: editor,
+			atLeast: admin,
 		},
 	},
 });

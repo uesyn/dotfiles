@@ -15,10 +15,19 @@ changes requires Viewers. The other plugins can run independently.
 Stop Pi Roam before switching from separate plugin directories. Back up your
 data and avoid installing another copy of these plugin IDs from npm, a folder
 or a Git source alongside the shared repository. The Home Manager switch
-replaces its old four links; check loaded versions, permissions and existing
-drafts after restarting. This packaging change does not rename RPCs or tables.
+replaces its old four links; check loaded versions and permissions after restarting.
 
-### Migrating to the Threads review RPC v2
+### Migrating to the Threads review RPC v3
+
+Reload open pages and update custom clients together. New drafts, including
+quotes and image selections, are visible to people in the session as soon as
+they are saved. Agents only see published comments. The shared review starts
+empty: it uses new tables and does not import any previous comments, drafts or
+image selections. Back up the old data before switching. Sent messages in the
+session transcript are separate.
+See [Threads](../plugins/threads/README.md) for session permissions.
+
+### Migrating from the original Threads review RPC to v2
 
 `uesyn.threads.review` no longer provides `stack`, `files` or `patch`. Use the
 standard `Vcs` remote for these calls. Import VCS schemas, types and constants
@@ -29,7 +38,7 @@ import { Vcs, RepoPath, VcsRange, type ChangedFile } from "@earendil-works/pi-ro
 import { Vcs as Threads } from "pi-roam-studio/threads/contract";
 ```
 
-Use `Threads` for comments and drafts. Existing stored threads need no migration.
+Use `Threads` for comments and drafts.
 
 ## Interfaces
 
@@ -44,7 +53,7 @@ owns layout, navigation history and preview replacement.
 | [Explorer](../plugins/explorer/README.md) | Working tree and optional path counts | Opens Viewers or falls back to Files |
 | [Review changes](../plugins/changes/README.md) | Revision selection, changed paths, Viewed | Uses pi.vcs and Viewers |
 | [Viewers](../plugins/viewers/README.md) | Resource routes, validation, renderer selection | Source, unified/split patches, images and PDFs |
-| [Threads](../plugins/threads/README.md) | Private drafts, inline review, inbox, delivery | Optional for the other three |
+| [Threads](../plugins/threads/README.md) | Session-shared drafts, inline review, inbox, delivery | Optional for the other three |
 
 `review-sdk/` is shared source, not a separate package or plugin. Each
 facet still has its own module instances. `contract.web.ts` contains the named side token,

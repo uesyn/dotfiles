@@ -20,7 +20,7 @@ import { CommentsStore } from "../store.ts";
 import { Vcs } from "../contract.ts";
 
 test(
-	"Page 2 selection stays private until Send, then reaches the agent as an image",
+	"Page 2 selection stays hidden from the agent until Send, then reaches the agent as an image",
 	{ skip: BROWSER_SKIP, timeout: 100000 },
 	async (t) => {
 		const root = await subset(t, ["threads", "explorer", "viewers"]);
@@ -114,7 +114,7 @@ test(
 		);
 		assert.equal(await b.evaluate("window.lockedDuringSave"), true);
 		const [draft] = await server.host.root(
-			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session }, ctx),
+			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session, includeDrafts: true }, ctx),
 			context,
 		);
 		assert.equal(draft.anchor.region.page, 2);
@@ -328,13 +328,14 @@ test(
 		await b.wait(shown(line(4)));
 		const r = await b.box(line(4));
 		await b.drag(line(2), r.x + r.width / 2, r.y + r.height / 2);
+		await b.wait(`document.body.innerText.includes("Drafts are shared with people in this session")`);
 		await b.type("[data-vcs-comment-text]", "Tree draft test");
 		await b.click("[data-vcs-comment-save]");
 		await b.wait(
 			`document.body.innerText.includes('Tree draft test') && !document.querySelector('[data-vcs-comment-text]')`,
 		);
 		const [draft] = await server.host.root(
-			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session }, ctx),
+			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session, includeDrafts: true }, ctx),
 			context,
 		);
 		assert.equal(draft.state, "draft");

@@ -1,11 +1,8 @@
-// A review's threads as the diff shows them (`ThreadCard`, Elanor's file card) and the form a comment is written in
-// (`CommentForm`). A thread is its first comment and its replies: each says who wrote it (a person by name, "You" for
-// the reader, the agent), its state (a draft until its person sends it, resolved) and what it says, as Markdown. Its
-// author edits and removes it; anyone present replies, resolves and opens it again.
+// The original author is attribution only. Session ticks control review actions.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, FileCard, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
-import type { Context } from "@earendil-works/pi-roam/v1";
+import type { Context, SessionId } from "@earendil-works/pi-roam/v1";
 import {
 	CheckIcon,
 	DeleteIcon,
@@ -20,8 +17,8 @@ import {
 	useMe,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import { createContext, memo, use, type ReactNode, useCallback, useLayoutEffect, useState } from "react";
+import { TimeAgo, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { createContext, memo, use, type ReactNode, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type { Thread } from "./anchors.ts";
 import { COMMENT_MAX, type Comment, type CommentId, type Vcs } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -29,6 +26,14 @@ import styles from "./vcs.module.css";
 
 /** The review's methods as a page calls them. */
 export type Review = PlainAccess<typeof Vcs>;
+export type ReviewAccess = { send: boolean; configure: boolean };
+
+export function useReviewAccess(session: SessionId): ReviewAccess {
+	const agent = useSessionAgent(session, []);
+	const send = agent.kind === "ready" && !!agent.held.can.send;
+	const configure = agent.kind === "ready" && !!agent.held.can.configure;
+	return useMemo(() => ({ send, configure }), [send, configure]);
+}
 
 /**
  * Where a thread shows apart from its lines: `outdated`, its file is in the diff but its lines are not any more;
@@ -36,17 +41,14 @@ export type Review = PlainAccess<typeof Vcs>;
  */
 export type Apart = "outdated" | "elsewhere";
 
-/**
- * A thread under the lines it is on (see the file's head), or `apart` from them, saying where they were: Elanor's
- * `FileCard`, its header the thread's first comment (who, which lines, when, its state) with Reply, Resolve and its
- * author's Edit and Remove, its media the comment, its replies and the reply being written.
- */
 export const ThreadCard = memo(function ThreadCard({
 	thread,
+	can,
 	review,
 	apart,
 }: {
 	readonly thread: Thread;
+	readonly can: ReviewAccess;
 	readonly review: Review;
 	readonly apart?: Apart;
 }) {
@@ -58,11 +60,14 @@ export const ThreadCard = memo(function ThreadCard({
 	const { start, replies } = thread;
 	const resolved = start.state === "resolved";
 	const author = useAuthor(start);
+	const editable = can.configure;
 	const where = start.anchor.region
 		? `p. ${start.anchor.region.page}`
 		: linesText(start.anchor.line, start.anchor.endLine);
 	const state =
-		start.state === "draft" ? t("draft") : resolved ? t("resolved") : apart === "outdated" ? t("outdated") : undefined;
+		start.state === "draft"
+			? t("draft")
+			: resolved ? t("resolved") : apart === "outdated" ? t("outdated") : undefined;
 	return (
 		<FileCard.Root
 			className={styles.thread}
@@ -73,7 +78,7 @@ export const ThreadCard = memo(function ThreadCard({
 			defaultExpanded={!resolved}
 		>
 			<FileCard.Icon>{start.author.kind === "agent" ? <SmartToyIcon /> : <PersonIcon />}</FileCard.Icon>
-			<FileCard.Title>{author.name}</FileCard.Title>
+			<FileCard.Title>{author}</FileCard.Title>
 			<FileCard.Description>
 				{apart === "elsewhere" ? `${start.anchor.path} · ${where}` : where} · <TimeAgo at={start.at} />
 				{state === undefined ? null : ` · ${state}`}
@@ -82,14 +87,14 @@ export const ThreadCard = memo(function ThreadCard({
 				<IconButton
 					aria-label={t("reply")}
 					data-vcs-reply=""
-					disabled={start.state === "draft"}
+					disabled={!can.send || start.state === "draft"}
 					density="default"
 					hierarchy="tertiary"
 					onClick={() => setReplying(true)}
 				>
 					<ReplyIcon />
 				</IconButton>
-				{start.state === "draft" ? null : (
+				{!can.configure || start.state === "draft" ? null : (
 					<IconButton
 						aria-label={resolved ? t("reopen") : t("resolve")}
 						data-vcs-resolve={resolved ? "reopen" : "resolve"}
@@ -103,18 +108,18 @@ export const ThreadCard = memo(function ThreadCard({
 						{resolved ? <UndoIcon /> : <CheckIcon />}
 					</IconButton>
 				)}
-				{author.mine ? <OwnActions comment={start} onEdit={() => setEditing(true)} review={review} /> : null}
+				{editable && !editing ? <CommentActions comment={start} onEdit={() => setEditing(true)} review={review} /> : null}
 			</FileCard.Actions>
 			<FileCard.Media showLessLabel={t("showLess")} showMoreLabel={t("showMore")}>
 				<div className={styles.threadBody}>
 					{apart !== undefined && start.anchor.quote.length > 0 ? (
 						<pre className={styles.quote}>{dedented(start.anchor.quote)}</pre>
 					) : null}
-					<CommentText comment={start} editing={editing} onDone={() => setEditing(false)} review={review} />
+					<CommentText comment={start} editing={editable && editing} onDone={() => setEditing(false)} review={review} />
 					{replies.map((reply) => (
-						<Reply comment={reply} key={reply.comment} review={review} />
+						<Reply can={can} comment={reply} key={reply.comment} review={review} />
 					))}
-					{replying ? (
+					{can.send && replying ? (
 						<CommentForm
 							label={t("replyLabel")}
 							review={review}
@@ -129,17 +134,16 @@ export const ThreadCard = memo(function ThreadCard({
 	);
 });
 
-/** Who wrote `comment` as the reader reads it ("You", their name, the agent), and whether it is the reader. */
-function useAuthor(comment: Comment): { readonly name: string; readonly mine: boolean } {
+/** Who wrote `comment` as the reader reads it ("You", their name, the agent), for display only. */
+function useAuthor(comment: Comment): string {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const { author } = comment;
 	const mine = me?.kind === "person" && author.kind === "person" && author.person === me.person;
-	return { name: author.kind === "agent" ? t("agent") : mine ? t("you") : comment.authorName, mine };
+	return author.kind === "agent" ? t("agent") : mine ? t("you") : comment.authorName;
 }
 
-/** The author's Edit and Remove of `comment`, as the card's icon buttons. */
-function OwnActions({
+function CommentActions({
 	comment,
 	review,
 	onEdit,
@@ -199,8 +203,8 @@ function CommentText({
 	);
 }
 
-/** A reply in a thread: a line saying who and when (a draft marked), its author's Edit and Remove, what it says. */
-const Reply = memo(function Reply({ comment, review }: { readonly comment: Comment; readonly review: Review }) {
+const Reply = memo(function Reply({ comment, review, can }: { comment: Comment; review: Review; can: ReviewAccess }) {
+	const editable = can.configure;
 	const { t } = useMessages(messages);
 	const author = useAuthor(comment);
 	const [editing, setEditing] = useState(false);
@@ -210,18 +214,18 @@ const Reply = memo(function Reply({ comment, review }: { readonly comment: Comme
 				<span aria-hidden="true" className={styles.replyIcon}>
 					{comment.author.kind === "agent" ? <SmartToyIcon /> : <PersonIcon />}
 				</span>
-				<Text className={styles.replyAuthor}>{author.name}</Text>
+				<Text className={styles.replyAuthor}>{author}</Text>
 				<Text className={styles.replyMeta}>
 					<TimeAgo at={comment.at} />
 					{comment.state === "draft" ? ` · ${t("draft")}` : null}
 				</Text>
-				{author.mine && !editing ? (
+				{editable && !editing ? (
 					<span className={styles.replyTools}>
-						<OwnActions comment={comment} onEdit={() => setEditing(true)} review={review} />
+						<CommentActions comment={comment} onEdit={() => setEditing(true)} review={review} />
 					</span>
 				) : null}
 			</header>
-			<CommentText comment={comment} editing={editing} onDone={() => setEditing(false)} review={review} />
+			<CommentText comment={comment} editing={editable && editing} onDone={() => setEditing(false)} review={review} />
 		</article>
 	);
 });
@@ -297,6 +301,7 @@ export function CommentForm({
 	return (
 		<div className={styles.form} data-vcs-comment-form="">
 			{heading === undefined ? null : <Text className={styles.formHeading}>{heading}</Text>}
+			{!initial && <Text className={styles.note}>{t("sharedDrafts")}</Text>}
 			{options?.(locked)}
 			<TextArea
 				disabled={locked}

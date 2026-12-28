@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
+import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { kindServer } from "@earendil-works/pi-roam/v1/testing";
 import { compile } from "@earendil-works/pi-schema";
 import { DEFAULT_CONFIG, GondolinMachine, LocalConfig } from "../contract.ts";
@@ -70,6 +71,47 @@ it("registers the Gondolin machine kind on a test host", async () => {
 	);
 	try {
 		assert.ok(k);
+	} finally {
+		await k.close();
+	}
+});
+
+it("reserves all VM management for Pi owners, even for workspace admins", async () => {
+	const k = await kindServer(
+		{ name: gondolinPlugin.name, root: fileURLToPath(new URL("../", import.meta.url)), server },
+		GondolinMachine,
+		context,
+		[
+			{
+				name: "pi.environments",
+				facet: defineFacet((host) => {
+					host.serve(MachineConnections, {
+						compose: () => ({ status: () => "ready" as const, reach: async () => undefined }),
+					});
+				}),
+			},
+		],
+	);
+	try {
+		const admin = await k.person("Admin");
+		await k.role(k.pi, k.pi, { kind: "person", person: admin.person }, "admin");
+		const owner = await k.person("Owner");
+		await k.things.setOwner({ person: owner.person, owner: true }, context);
+		const make = (person: typeof owner) => k.things.make(
+			{ kind: GondolinMachine.name, workspace: k.pi, name: "Machine", input: DEFAULT_CONFIG,
+				by: { kind: "person", person: person.person } }, context,
+		);
+		const denied = { code: "forbidden" };
+		await assert.rejects(make(admin), denied);
+		const machine = await make(owner);
+		const config = { ...DEFAULT_CONFIG, cpus: 3 };
+		await k.holding(owner, k.pi, machine, (ref, ctx) => ref.configure!(config, ctx));
+		await k.holding(admin, k.pi, machine, async (ref, ctx) => {
+			assert.equal(ref.config!.value, null);
+			await assert.rejects(ref.configure!(config, ctx), denied);
+			await assert.rejects(ref.start!(ctx), denied);
+			await assert.rejects(ref.stop!(ctx), denied);
+		});
 	} finally {
 		await k.close();
 	}

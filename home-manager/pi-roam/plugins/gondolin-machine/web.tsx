@@ -8,6 +8,8 @@ import {
 	thingPage,
 	useAction,
 	useMakeState,
+	useMe,
+	useMessages,
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import { useRef, useState } from "react";
@@ -471,7 +473,12 @@ export function Fields({ draft, setDraft, disabled }: FieldsProps) {
 		</Stack>
 	);
 }
-function LocalMake({ onState, blocked }: MakeProps<LocalConfig>) {
+function LocalMake(props: MakeProps<LocalConfig>) {
+	const me = useMe();
+	const { t } = useMessages(messages);
+	return me?.kind === "person" && me.owner ? <OwnerMake {...props} /> : <Text>{t("ownerOnly")}</Text>;
+}
+function OwnerMake({ onState, blocked }: MakeProps<LocalConfig>) {
 	const [draft, setDraft] = useState(() => draftOf(DEFAULT_CONFIG));
 	useMakeState(onState, () => {
 		const config = configOf(draft);
@@ -669,6 +676,8 @@ export function SavedSummary({ config }: { config: LocalConfig }) {
 function LocalSettings({ held, readOnly }: ThingSettingsProps<typeof GondolinMachine>) {
 	const current = useWatch(held.can.edit?.config);
 	const state = useWatch(held.can.edit?.vmState);
+	const { t } = useMessages(messages);
+	if (current === null) return <Text>{t("ownerOnly")}</Text>;
 	if (current === undefined) return null;
 	return <SettingsForm held={held} current={current} state={state} readOnly={readOnly} />;
 }
