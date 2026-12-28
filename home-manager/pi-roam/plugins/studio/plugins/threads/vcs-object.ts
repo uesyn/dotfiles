@@ -75,12 +75,18 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 			const includeDrafts = caller.kind === "person";
 			const { answer } = self.get(SessionAccess, { session, callerKey: callerKeyOf(caller) });
 			const requireTick = (tick: "configure" | "send") => {
-				if (!answer.value?.ticks.includes(tick)) throw forbidden(`Threads requires session ${tick} access.`);
+				if (!answer.value?.ticks.includes(tick))
+					throw forbidden(`Threads requires session ${tick} access.`, {
+						message: tick === "send" ? messages.message("sendRequired") : messages.message("configureRequired"),
+					});
 			};
 			// The session's send tick is people-only. Its own agents are editors.
 			const requirePost = () => requireTick(caller.kind === "person" ? "send" : "configure");
 			const requireEdit = () => {
-				if (caller.kind !== "person") throw forbidden("Only people can edit or delete comments.");
+				if (caller.kind !== "person")
+					throw forbidden("Only people can edit or delete comments.", {
+						message: messages.message("peopleEdit"),
+					});
 				requireTick("configure");
 			};
 			return {
@@ -101,7 +107,10 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 					return store.region({ session, thread, includeDrafts: false }, ctx);
 				},
 				preview: ({ thread }, ctx) => {
-					if (caller.kind !== "person") throw forbidden("Only people can preview a draft.");
+					if (caller.kind !== "person")
+						throw forbidden("Only people can preview a draft.", {
+							message: messages.message("peoplePreview"),
+						});
 					return store.region({ session, thread, includeDrafts: true }, ctx);
 				},
 				source: async ({ machine, root, anchor, body, selection }, ctx) => {
@@ -114,7 +123,9 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 							anchor.line !== region.page ||
 							anchor.endLine !== region.page)
 					)
-						throw invalid("args", "Invalid page or rectangle");
+						throw invalid("args", "Invalid page or rectangle", {
+							message: messages.message("invalidRegion"),
+						});
 					if (
 						caller.kind !== "person" ||
 						!anchor.quote ||
@@ -124,9 +135,11 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 						/[\\/]/.test(anchor.path) ||
 						[".", ".."].includes(anchor.path)
 					)
-						throw invalid("args", "Invalid source selection");
+						throw invalid("args", "Invalid source selection", {
+							message: messages.message("invalidSource"),
+						});
 					const reach = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
-					if (reach.kind === "none") throw forbidden(reach.denial.text);
+					if (reach.kind === "none") throw forbidden(reach.denial.text, { message: reach.denial.message });
 					if (region || reach.kind === "read") {
 						const on = await reached(things, keep.value, session, machine, ctx);
 						const path = await reachablePath(on, reach, session, appendedPath(root, anchor.path)!, ctx);
@@ -199,7 +212,10 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 					return null;
 				},
 				send: async ({ requestId, ids, note }, ctx) => {
-					if (principal.kind !== "person") throw forbidden("vcs: only a person sends comments");
+					if (principal.kind !== "person")
+						throw forbidden("vcs: only a person sends comments", {
+							message: messages.message("peopleSend"),
+						});
 					const server = runtime.value.host;
 					await deliveries.send(
 						session,
@@ -233,7 +249,10 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
  * Never send the original back to the browser for a save. Metadata alone misses same-size edits. */
 async function verifyMedia(on: MachineHost, path: string, expected: string, ctx: Context) {
 	const opened = await on.env.openBinaryReader(path, { noFollow: true }, ctx);
-	if (!opened.ok) throw invalid("args", opened.error.message);
+	if (!opened.ok)
+		throw invalid("args", opened.error.message, {
+			message: messages.message("readFailed", path),
+		});
 	const reader = opened.value;
 	try {
 		const hash = createHash("sha256");
@@ -241,13 +260,18 @@ async function verifyMedia(on: MachineHost, path: string, expected: string, ctx:
 		while (offset <= MEDIA_BYTES_MAX) {
 			const length = Math.min(1024 * 1024, MEDIA_BYTES_MAX + 1 - offset);
 			const part = await reader.read(offset, length, ctx);
-			if (!part.ok) throw invalid("args", part.error.message);
+			if (!part.ok)
+				throw invalid("args", part.error.message, {
+					message: messages.message("readFailed", path),
+				});
 			hash.update(part.value);
 			offset += part.value.length;
 			if (part.value.length < length) break;
 		}
 		if (offset > MEDIA_BYTES_MAX || hash.digest("hex") !== expected)
-			throw invalid("args", "File changed. Reopen it before commenting.");
+			throw invalid("args", "File changed. Reopen it before commenting.", {
+				message: messages.message("fileChanged"),
+			});
 	} finally {
 		await reader.close(BACKGROUND_CONTEXT);
 	}
@@ -339,13 +363,20 @@ async function linesOf(found: Found, path: string, line: number, endLine: number
 	// A repository's path: no step out of its root, never a full path.
 	// machine-paths: a repository's own `/`-separated path (git's form on every system), never a machine's.
 	if (path.split("/").some((part) => part === ".." || part === "") || isFullPath(path))
-		throw invalid("args", `vcs: ${path} is no path in the repository`);
+		throw invalid("args", `vcs: ${path} is no path in the repository`, {
+			message: messages.message("invalidPath", path),
+		});
 	// The root is placed, so it has a system to join by.
 	const text = await found.host.env.readTextFile(appendedPath(found.root, path)!, ctx);
-	if (!text.ok) throw invalid("args", `vcs: ${path}: ${text.error.message}`);
+	if (!text.ok)
+		throw invalid("args", `vcs: ${path}: ${text.error.message}`, {
+			message: messages.message("readFailed", path),
+		});
 	const lines = text.value.split("\n");
 	if (line > lines.length)
-		throw invalid("args", `vcs: ${path} has ${lines.length} lines; line ${line} is past its end`);
+		throw invalid("args", `vcs: ${path} has ${lines.length} lines; line ${line} is past its end`, {
+			message: messages.message("pastEnd", path, lines.length, line),
+		});
 	return lines.slice(line - 1, Math.min(endLine, line - 1 + QUOTE_LINES_MAX)).map((each) => each.slice(0, 4000));
 }
 

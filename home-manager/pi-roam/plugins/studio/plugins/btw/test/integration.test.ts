@@ -181,9 +181,9 @@ test(
 		).durable.waitForTask(blocked.task as TaskId, ctx);
 		assert.equal(result.state.outcome.status, "aborted");
 		assert.equal(sends, 0);
-		assert.match(
+		assert.equal(
 			(await remote.list()).find((row) => row.thread === blocked.thread)!.error,
-			/読み取り/,
+			"readDisabled",
 		);
 		assert.deepEqual(h.errors, []);
 		assert.deepEqual(s.errors, []);

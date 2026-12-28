@@ -10,11 +10,13 @@ import {
 	useHeld,
 	useMakeState,
 	useMe,
+	useMessages,
 	useWatch,
+	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
 import { ContainerMachine, type Details, Discovery, type LocalConfig, type Runtime } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { messages, pluginTexts } from "./messages.ts";
 import styles from "./web.module.css";
 
 export default defineFacet((_host, self) => {
@@ -26,26 +28,29 @@ export default defineFacet((_host, self) => {
 		make: { component: Make },
 		settings: { component: Settings },
 	});
+	self.contribute(PluginTexts, pluginTexts);
 	self.contribute(Translations, messages.translations);
 });
 const empty: LocalConfig = { runtime: "docker", id: "", created: "", user: "", cwd: "/" };
 function Make({ onState, blocked }: MakeProps<LocalConfig>) {
+	const { t } = useMessages(messages);
 	const [result, setResult] = useState<{ config: LocalConfig; name: string }>();
 	useMakeState(
 		onState,
 		() =>
 			result
 				? { kind: "ready", input: result.config, name: result.name }
-				: { kind: "missing", line: "Select a running container and test the connection." },
-		[result],
+				: { kind: "missing", line: t("selectAndTest") },
+		[result, t],
 	);
 	return <Form initial={empty} blocked={blocked} tested={setResult} />;
 }
 function Settings({ held, readOnly }: ThingSettingsProps<typeof ContainerMachine>) {
+	const { t } = useMessages(messages);
 	const saved = useWatch(held.can.edit?.config);
 	const action = useAction(held);
 	const edit = held.can.edit;
-	if (saved === null) return <p>Only a Pi owner can manage containers.</p>;
+	if (saved === null) return <p>{t("ownerOnly")}</p>;
 	if (!saved || !edit) return null;
 	return (
 		<>
@@ -71,6 +76,7 @@ function Form({
 	tested?: (value?: { config: LocalConfig; name: string }) => void;
 	save?: (config: LocalConfig) => void;
 }) {
+	const { t } = useMessages(messages);
 	const me = useMe();
 	const owner = me?.kind === "person" && me.owner;
 	const hold = useHeld(Discovery, owner ? {} : undefined, noRead);
@@ -96,7 +102,7 @@ function Form({
 			current = false;
 		};
 	}, [api, runtime, revision, overlap, tested]);
-	if (!owner) return <p>Only a Pi owner can manage containers.</p>;
+	if (!owner) return <p>{t("ownerOnly")}</p>;
 	const selected = items?.find((item) => item.id === id && item.created === created);
 	const change = (next: LocalConfig) => {
 		setConfig(next);
@@ -110,7 +116,7 @@ function Form({
 		<Stack align="stretch" gap="small">
 			<fieldset className={styles.fields} disabled={busy}>
 				<label>
-					Runtime
+					{t("runtime")}
 					<select value={runtime} onChange={(e) => change({ ...empty, runtime: e.target.value as Runtime })}>
 						<option value="docker">Docker</option>
 						<option value="podman">Podman</option>
@@ -118,7 +124,7 @@ function Form({
 					</select>
 				</label>
 				<label>
-					Running container
+					{t("runningContainer")}
 					<select
 						value={selected?.id ?? ""}
 						onChange={(e) => {
@@ -127,7 +133,7 @@ function Form({
 						}}
 					>
 						<option value="" disabled>
-							{items?.length === 0 ? "No running containers" : "Select container…"}
+							{items?.length === 0 ? t("noContainers") : t("selectContainer")}
 						</option>
 						{items?.map((row) => (
 							<option key={row.id} value={row.id}>
@@ -137,38 +143,36 @@ function Form({
 					</select>
 				</label>
 				<Button disabled={busy} onClick={() => refresh((n) => n + 1)}>
-					Refresh
+					{t("refresh")}
 				</Button>
 				{id && !selected && items && (
-					<p role="alert">
-						Saved container {id.slice(0, 12)} is unavailable or replaced. Select the new target explicitly.
-					</p>
+					<p role="alert">{t("unavailable", id.slice(0, 12))}</p>
 				)}
 				{selected && (
 					<>
 						<label>
-							User (optional)
+							{t("user")}
 							<input
 								value={user}
 								maxLength={128}
-								placeholder={selected.user || "Container default"}
+								placeholder={selected.user || t("defaultUser")}
 								onChange={(e) => change({ ...config, user: e.target.value })}
 							/>
 						</label>
 						<label>
-							Working directory
+							{t("workingDirectory")}
 							<input value={cwd} maxLength={4096} onChange={(e) => change({ ...config, cwd: e.target.value })} />
 						</label>
-						{!valid && <p>Use a user or UID[:GID] and an absolute directory.</p>}
+						{!valid && <p>{t("invalidConfig")}</p>}
 						<details>
-							<summary>Container information</summary>
+							<summary>{t("information")}</summary>
 							<p>
 								{selected.image} · {selected.id}
 							</p>
 							{Object.entries({
-								Mounts: selected.mounts,
-								Networks: selected.networks,
-								"Published ports": selected.ports,
+								[t("mounts")]: selected.mounts,
+								[t("networks")]: selected.networks,
+								[t("ports")]: selected.ports,
 							}).map(([title, rows]) => (
 								<div key={title}>
 									<strong>{title}</strong>
@@ -176,10 +180,7 @@ function Form({
 								</div>
 							))}
 						</details>
-						<small>
-							Testing and connecting cache a verified pi-env executable in ~/.cache/pi-roam/bin or /tmp. Work
-							access includes this user's mounted files and network.
-						</small>
+						<small>{t("accessHint")}</small>
 					</>
 				)}
 			</fieldset>
@@ -197,13 +198,13 @@ function Form({
 						}
 					}}
 				>
-					Test connection
+					{t("testConnection")}
 				</Button>
 			)}
-			{passed && <output>Connected · {cwd}</output>}
+			{passed && <output>{t("connected", cwd)}</output>}
 			{save && (
 				<Button disabled={busy || !passed} onClick={() => save(config)}>
-					Save and reconnect
+					{t("saveReconnect")}
 				</Button>
 			)}
 		</Stack>

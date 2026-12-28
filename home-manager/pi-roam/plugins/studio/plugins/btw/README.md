@@ -1,4 +1,4 @@
-# ちょっと質問
+# Btw
 
 Pi Roam 1.12.0. Use the Main composer footer button or open the Btw tab (`uesyn.btw.pane`) in Coding or Studio. Each thread takes a snapshot at first send. Only the standard read registration can execute, in the current working directory. Questions run as background tasks, even before the first Main turn. History is saved per person and Main conversation. Delete a thread with the trash button. Recovery may repeat a billed model request.
 

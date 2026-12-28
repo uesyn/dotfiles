@@ -18,13 +18,13 @@ export function ReviewCommentsBody({ entry }: EntryRendererProps<ReviewCommentsD
 	const { comments } = entry.data;
 	return (
 		<div className={styles.sent} data-vcs-sent={comments.length}>
-			<details><summary>Threads · {t("sentComments", comments.length)}</summary><p>{entry.data.note}</p>
+			<details><summary>{t("title")} · {t("sentComments", comments.length)}</summary><p>{entry.data.note}</p>
 			<ul className={styles.sentList}>
 				{comments.map((comment) => (
 					<li className={styles.sentItem} key={comment.comment}>
 						<Text
 							className={styles.threadWhere}
-						>{`${comment.path} · ${comment.page ? `p. ${comment.page}` : linesText(comment.line, comment.endLine)}`}</Text>
+						>{`${comment.path} · ${comment.page ? t("page", comment.page) : linesText(comment.line, comment.endLine)}`}</Text>
 						{comment.quote.length > 0 ? <pre className={styles.quote}>{dedented(comment.quote)}</pre> : null}
 						<div className={styles.commentBody}>
 							<Markdown text={comment.body} />

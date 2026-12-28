@@ -10,5 +10,13 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-roam": {
+      "optional": true
+    }
   }
 }

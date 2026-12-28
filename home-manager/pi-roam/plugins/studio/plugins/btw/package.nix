@@ -3,6 +3,7 @@ lib.fileset.toSource {
   root = ./.;
   fileset = lib.fileset.unions [
     ./btw.module.css
+    ./context.ts
     ./contract.ts
     ./core.ts
     ./documents.ts

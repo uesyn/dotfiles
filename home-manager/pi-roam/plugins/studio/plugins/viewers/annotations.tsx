@@ -11,7 +11,8 @@ import {
 	type ReactNode,
 	type ReactElement,
 } from "react";
-import { useComponent } from "@earendil-works/pi-roam/v1/web";
+import { messages } from "./messages.ts";
+import { useComponent, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
 	ReviewAnnotations,
 	type RenderProps,
@@ -40,14 +41,21 @@ class Boundary extends Component<{ children: ReactNode; label: string; cancel?: 
 		return { failed: true };
 	}
 	render() {
-		return this.state.failed ? (
-			<small role="alert">
-				{this.props.label} unavailable{this.props.cancel && <Button density="compact" onClick={this.props.cancel}>Cancel</Button>}
-			</small>
-		) : (
-			this.props.children
-		);
+		return this.state.failed ? <Unavailable label={this.props.label} cancel={this.props.cancel} /> : this.props.children;
 	}
+}
+function Unavailable({ label, cancel }: { label: string; cancel?: () => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<small role="alert">
+			{t("unavailable", label)}
+			{cancel && <Button density="compact" onClick={cancel}>{t("cancel")}</Button>}
+		</small>
+	);
+}
+function InvalidAnnotations({ id }: { id: string }) {
+	const { t } = useMessages(messages);
+	return <small role="alert">{t("invalid", id)}</small>;
 }
 type Registration = { id: string; Controller: ComponentType<Binding> };
 type Entry = Registration & Layer & { writable: boolean; owner: Provider };
@@ -127,6 +135,7 @@ export function Host({
 }) {
 	// Pane keys this subtree by the entire route and reload count. Registration identity
 	// also changes if a plugin is replaced while the same document stays mounted.
+	const { t } = useMessages(messages);
 	const bridge = useComponent(ReviewAnnotations);
 	const previous = useRef(new Map<string, Registration>());
 	const registrations = useMemo(() => {
@@ -189,12 +198,12 @@ export function Host({
 			))}
 			{tools.length > 1 && (
 				<select
-					aria-label="Annotation tool"
+					aria-label={t("tool")}
 					disabled={blocked}
 					value={writer?.id ?? ""}
 					onChange={(e) => choose(e.target.value)}
 				>
-					<option value="">Select a tool</option>
+					<option value="">{t("selectTool")}</option>
 					{tools.map((e) => (
 						<option key={e.id} value={e.id}>
 							{e.tool!.label}
@@ -232,11 +241,7 @@ export function project(surface: Surface, entries: readonly Entry[], resolve = p
 		apart: ReactElement[] = [];
 	for (const e of entries) {
 		if (rejected.includes(e.id)) {
-			apart.push(
-				<small role="alert" key={e.id}>
-					Invalid annotations: {e.id}
-				</small>,
-			);
+			apart.push(<InvalidAnnotations key={e.id} id={e.id} />);
 			continue;
 		}
 		e.marks.forEach((mark, index) => {

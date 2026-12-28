@@ -2,14 +2,14 @@ import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { Source, BindArea } from "./source.tsx";
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CallSplitIcon, ChatBubbleIcon, CheckRow, Components, componentOf } from "@earendil-works/pi-roam/v1/web";
+import { CallSplitIcon, ChatBubbleIcon, CheckRow, Components, componentOf, PluginTexts } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { FileIndex, ReviewAnnotations } from "../../review-sdk/contract.web.ts";
 import { Inbox, ThreadIndex, ThreadAnnotations } from "./integration.tsx";
 import { REVIEW_SWITCHES, ReviewComments, ReviewToolsKind } from "./contract.ts";
 import { InboxToken } from "./contract.web.ts";
-import { messages } from "./messages.ts";
+import { messages, pluginTexts } from "./messages.ts";
 import { ReviewCommentsBody } from "./sent-row.tsx";
 
 export default defineFacet((_host, self) => {
@@ -35,6 +35,7 @@ export default defineFacet((_host, self) => {
 		}),
 	]);
 	entryRenderer(self, ReviewComments, ReviewCommentsBody);
+	self.contribute(PluginTexts, pluginTexts);
 	self.contribute(Translations, messages.translations);
 	switchesPage(self, ReviewToolsKind, {
 		makeRow: CheckRow,

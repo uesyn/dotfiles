@@ -159,10 +159,10 @@ export function Batch({
 				{embedded ? (
 					<>
 						<SegmentedControl.Item value="open">
-							Open ({all.filter((t) => t.start.state === "open").length})
+							{t("openTab", all.filter((thread) => thread.start.state === "open").length)}
 						</SegmentedControl.Item>
 						<SegmentedControl.Item value="resolved">
-							Done ({all.filter((t) => t.start.state === "resolved").length})
+							{t("doneTab", all.filter((thread) => thread.start.state === "resolved").length)}
 						</SegmentedControl.Item>
 					</>
 				) : (
@@ -191,7 +191,7 @@ export function Batch({
 									}}
 								>
 									{path}
-									{region && ` · p. ${region.page}`}
+									{region && ` · ${t("page", region.page)}`}
 								</Button>
 								{region && <Preview row={thread.start} review={review} />}
 								<ThreadCard can={can} thread={thread} review={review} apart="elsewhere" />
@@ -256,7 +256,7 @@ export function Batch({
 												<span className={styles.draftLocation}>
 													{d.authorName} ·
 													{d.anchor.side === "old" ? `${t("oldSide")} · ` : ""}
-													{d.anchor.region ? `p. ${d.anchor.region.page}` : lines(d.anchor.line, d.anchor.endLine)}
+													{d.anchor.region ? t("page", d.anchor.region.page) : lines(d.anchor.line, d.anchor.endLine)}
 												</span>
 												{d.body}
 											</span>
@@ -289,7 +289,7 @@ export function Batch({
 									hierarchy="tertiary"
 									onClick={embedded ? () => select([]) : sheet.close}
 								>
-									{embedded ? "Clear" : t("cancel")}
+									{embedded ? t("clear") : t("cancel")}
 								</Button>
 								<Button disabled={!input || action.pending} onClick={() => void send()}>
 									{action.pending ? t("working") : t("send", selected.length)}

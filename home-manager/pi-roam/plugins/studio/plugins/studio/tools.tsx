@@ -14,7 +14,7 @@ import { groupOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
 
 import { useState, type ReactNode } from "react";
 import { find, regions, hidden as folded, toggle, close, type Layout } from "./panels.ts";
-import { messages } from "./plugin.ts";
+import { messages } from "./messages.ts";
 
 import type { Side } from "./lower.tsx";
 import type { Placement, Edge } from "./placement.ts";
@@ -144,7 +144,7 @@ export function Actions({
         aria-label={name}
         aria-pressed={p.tabs === "one" ? pressed : undefined}
         data-focused={active || undefined}
-        title={current && active ? `${t("close")}: ${name}` : name}
+        title={current && active ? t("closeNamed", name) : name}
         onClick={(event) => {
           if (embedded === p && active) setClosed(true);
           else if (current && active) edit((l) => close(l, [current.pane]));

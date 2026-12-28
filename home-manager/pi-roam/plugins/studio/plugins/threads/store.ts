@@ -135,7 +135,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 						where = start.anchor;
 					}
 					// The contract's methods give one of the two: a thread's anchor, or the comment it answers.
-					if (where === undefined) throw invalid("args", "vcs: a new thread needs an anchor");
+					if (where === undefined)
+						throw invalid("args", "vcs: a new thread needs an anchor", {
+							message: messages.message("missingAnchor"),
+						});
 					if (snapshot) tx.put(crops, { session, comment, data: snapshot });
 					tx.put(comments, {
 						session,

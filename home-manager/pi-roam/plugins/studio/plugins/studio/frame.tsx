@@ -75,7 +75,7 @@ import { files, explorer, vcs, changes } from "./view-preferences.ts";
 import { usePlacement } from "./placement.ts";
 import type { Drawer } from "./mobile.tsx";
 import { Views } from "./views.tsx";
-import { messages } from "./plugin.ts";
+import { messages } from "./messages.ts";
 import styles from "./layout.module.css";
 
 // The host follows the live workspace and main agent rather than caching a

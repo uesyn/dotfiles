@@ -1,134 +1,171 @@
 import { invalid } from "@earendil-works/pi-roam/v1";
-import type {
-	Message,
-	AssistantMessage,
-	TextContent,
-} from "@earendil-works/pi-roam/v1/worker";
-import type { Thread } from "./contract.ts";
-import { readArgs, snapshot } from "./core.ts";
+import { btw } from "./plugin.ts";
 
-// Only explicitly chosen, user-facing messages may cross the task error boundary.
-export class QuestionError extends Error {}
-const LIMIT = 4 * 1024 * 1024;
-type Line = { role: "user" | "assistant"; text: string };
+export const messages = btw.messages({
+	en: {
+		title: "Btw",
+		ask: "Ask a side question",
+		permission: "You need permission to send messages in the main conversation.",
+		connecting: "Connecting…",
+		unavailable: "Side questions are unavailable.",
+		history: "Question history",
+		newQuestion: "New question",
+		discardDraft: "Discard draft",
+		deleteQuestion: "Delete question",
+		confirmDiscard: "Discard this draft?",
+		confirmDelete: "Delete this question?",
+		discardText: "You won’t be able to recover your draft.",
+		deleteText: "This stops any answer in progress and removes the question and all its answers from your history. You can’t undo this.",
+		discard: "Discard",
+		delete: "Delete",
+		sending: "Sending…",
+		you: "You",
+		showMore: "Show more",
+		showLess: "Show less",
+		tooLong: "Enter up to 16,000 characters.",
+		empty: "Ask a question about the main conversation",
+		copy: "Copy answer",
+		copied: "Copied",
+		copyFailed: "Couldn’t copy answer",
+		answering: "Answering…",
+		latest: "Latest answer",
+		followUp: "Ask a follow-up…",
+		placeholder: "Enter a question…",
+		note: "Read-only · Question history is saved",
+		stop: "Stop answering",
+		send: "Send",
+		conversationLimit: "The main conversation is too long. Shorten it and try again.",
+		readLimit: "The read result is too large. Narrow your request.",
+		sessionLoading: "The session is starting.",
+		mainChanged: "The main conversation has changed.",
+		mainLoading: "The main conversation is loading.",
+		chooseModel: "Select a model for the main conversation.",
+		stopped: "Answer stopped.",
+		missing: "This question is unavailable.",
+		timeout: "The answer timed out.",
+		failed: "Couldn’t get an answer.",
+		noPermission: "You don’t have permission to send messages.",
+		changed: "The question has changed.",
+		recoveryLimit: "Automatic recovery failed after several attempts. Ask again.",
+		modelLimit: "Model call limit reached. Narrow your question.",
+		readDisabled: "Stopped because reading was disabled. Start a new question.",
+		contextChanged: "The model, working directory or session changed. Start a new question.",
+		modelUnavailable: "This model is unavailable.",
+		answerLimit: "The answer is too long. Narrow your question.",
+		modelFailed: "Couldn’t get an answer from the model. Try again later.",
+		investigationLimit: "Reached the limit on research steps.",
+		locationChanged: "The working directory changed. Start a new question.",
+		emptyAnswer: "The model returned an empty answer.",
+		historyLimit: "Question history is full. Delete questions you no longer need.",
+		permissionLost: "Couldn’t verify permission to send messages.",
+		personOnly: "Only the person asking the question can access it.",
+		required: "Enter a question.",
+		threadLimit: "Delete a question from your history and try again.",
+		stateChanged: "The status of this question has changed.",
+		concurrencyLimit: "You can ask up to four questions at once.",
+		targetChanged: "Start a new question after changing the model or working directory.",
+		interrupted: "The previous answer was interrupted. Ask again.",
+		reads: (n: number) => n === 1 ? "1 read" : `${n} reads`,
+		cache: (percent: number) => `Cache ${percent}%`,
+	},
+	ja: {
+		title: "ちょっと質問",
+		ask: "ちょっと質問",
+		permission: "メインの会話への送信権限が必要です。",
+		connecting: "接続中…",
+		unavailable: "質問を利用できません",
+		history: "質問履歴",
+		newQuestion: "新しい質問",
+		discardDraft: "下書きを破棄",
+		deleteQuestion: "質問を削除",
+		confirmDiscard: "この下書きを破棄しますか？",
+		confirmDelete: "この質問を削除しますか？",
+		discardText: "入力した内容は元に戻せません。",
+		deleteText: "回答中の場合は停止し、この質問とすべての回答を履歴から削除します。元に戻せません。",
+		discard: "破棄する",
+		delete: "削除する",
+		sending: "送信中です",
+		you: "あなた",
+		showMore: "すべて表示",
+		showLess: "折りたたむ",
+		tooLong: "16,000文字以内で入力してください。",
+		empty: "メインの会話について質問できます",
+		copy: "回答をコピー",
+		copied: "コピーしました",
+		copyFailed: "コピーできませんでした",
+		answering: "回答中…",
+		latest: "最新の回答",
+		followUp: "追加で質問…",
+		placeholder: "質問を入力…",
+		note: "読み取り専用 · 質問履歴は保存されます",
+		stop: "回答を停止",
+		send: "送信",
+		conversationLimit: "メインの会話が長すぎます。会話を短くしてからお試しください。",
+		readLimit: "読み取り結果が大きすぎます。対象を絞ってください。",
+		sessionLoading: "セッションを準備中です。",
+		mainChanged: "メインの会話が変更されました。",
+		mainLoading: "メインの会話を準備中です。",
+		chooseModel: "メインのモデルを選択してください。",
+		stopped: "回答を停止しました。",
+		missing: "質問を利用できません。",
+		timeout: "回答がタイムアウトしました。",
+		failed: "回答を取得できませんでした。",
+		noPermission: "送信権限がありません。",
+		changed: "質問が変更されました。",
+		recoveryLimit: "自動復旧の上限です。もう一度質問してください。",
+		modelLimit: "モデル呼び出しの上限です。質問の範囲を絞ってください。",
+		readDisabled: "読み取りが無効になったため処理を停止しました。新しい質問を開始してください。",
+		contextChanged: "モデル、作業場所またはセッションが変更されました。新しい質問を開始してください。",
+		modelUnavailable: "モデルを利用できません。",
+		answerLimit: "回答が長すぎます。質問の範囲を絞ってください。",
+		modelFailed: "モデルから回答を取得できませんでした。時間をおいてお試しください。",
+		investigationLimit: "調査回数の上限に達しました。",
+		locationChanged: "作業場所が変更されました。新しい質問を開始してください。",
+		emptyAnswer: "応答が空でした。",
+		historyLimit: "質問履歴の容量上限です。不要な質問を削除してください。",
+		permissionLost: "送信権限を確認できません。",
+		personOnly: "本人のみ利用できます。",
+		required: "質問を入力してください。",
+		threadLimit: "質問履歴を削除してからお試しください。",
+		stateChanged: "質問の状態が変わりました。",
+		concurrencyLimit: "同時に実行できる質問は4件です。",
+		targetChanged: "モデルまたは作業場所の変更後は新しい質問を開始してください。",
+		interrupted: "前の回答が中断されました。もう一度質問してください。",
+		reads: (n: number) => `読み取り ${n} 回`,
+		cache: (percent: number) => `キャッシュ ${percent}%`,
+	},
+});
 
-// Long-lived history is text only. No tool arguments/results, system prompt,
-// attachments, reasoning, provider IDs, diagnostic payloads or tool definitions.
-export function conversationText(messages: readonly Message[]) {
-	const lines: Line[] = [];
-	for (const message of snapshot(messages)) {
-		if (message.role !== "user" && message.role !== "assistant") continue;
-		const text =
-			typeof message.content === "string"
-				? message.content
-				: message.content
-						.filter((p) => p.type === "text")
-						.map((p) => p.text)
-						.join("\n");
-		if (text.trim()) lines.push({ role: message.role, text });
-	}
-	const packed = JSON.stringify(lines);
-	if (Buffer.byteLength(packed) > LIMIT)
-		throw invalid(
-			"args",
-			"メインの会話が長すぎます。会話を短くしてからお試しください。",
-		);
-	return packed;
-}
-const usage: AssistantMessage["usage"] = {
-	input: 0,
-	output: 0,
-	cacheRead: 0,
-	cacheWrite: 0,
-	totalTokens: 0,
-	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
-export function contextMessages(
-	prefix: string,
-	history: Thread["history"],
-	model: { api: AssistantMessage["api"]; provider: string; id: string },
-): Message[] {
-	const lines: Line[] = JSON.parse(prefix);
-	for (const { question, answer } of history)
-		lines.push(
-			{ role: "user", text: question },
-			{ role: "assistant", text: answer },
-		);
-	return lines.map(({ role, text }): Message =>
-		role === "user"
-			? { role, content: text, timestamp: 0 }
-			: {
-					role,
-					content: [{ type: "text", text }],
-					api: model.api,
-					model: model.id,
-					provider: model.provider,
-					stopReason: "stop",
-					timestamp: 0,
-					usage,
-				},
-	);
+// History v1 stores errors as strings. Persist stable keys, and recognize
+// Japanese text saved before localization without rewriting old threads.
+const taskErrors = [
+	"interrupted", "stopped", "missing", "timeout", "failed", "noPermission",
+	"changed", "recoveryLimit", "modelLimit", "readDisabled", "chooseModel",
+	"contextChanged", "modelUnavailable", "answerLimit", "modelFailed",
+	"investigationLimit", "locationChanged", "emptyAnswer", "historyLimit",
+	"permissionLost", "readLimit",
+] as const;
+export type TaskError = (typeof taskErrors)[number];
+const legacy = messages.translations.find((entry) => entry.locale === "ja")!.messages;
+export function taskMessage(error: string) {
+	const key = taskErrors.find((key) => error === key || error === legacy[key]);
+	return messages.message(key ?? "failed");
 }
 
-// Only the unfinished round needs the provider's signed blocks and tool outputs.
-// WorkDoc is retired on completion, failure, stop, recovery cleanup or deletion.
-function textPart({ text, textSignature }: TextContent): TextContent {
-	return { type: "text", text, textSignature };
+export function invalidQuestion(key:
+	| "sessionLoading" | "mainChanged" | "mainLoading" | "chooseModel"
+	| "required" | "threadLimit" | "stateChanged" | "concurrencyLimit"
+	| "targetChanged" | "historyLimit" | "conversationLimit"
+) {
+	return invalid("args", messages(key), { message: messages.message(key) });
 }
-function checkpoint(m: Message): Message {
-	const { timestamp } = m;
-	if (m.role === "user" && typeof m.content === "string")
-		return { role: "user", content: m.content, timestamp };
-	if (m.role === "toolResult")
-		return {
-			role: "toolResult",
-			timestamp,
-			toolCallId: m.toolCallId,
-			toolName: m.toolName,
-			isError: m.isError,
-			content: m.content.map((p) =>
-				p.type === "text"
-					? textPart(p)
-					: { type: "image", data: p.data, mimeType: p.mimeType },
-			),
-		};
-	if (m.role !== "assistant") throw new Error("unexpected checkpoint role");
-	const content: AssistantMessage["content"] = [];
-	for (const p of m.content) {
-		if (p.type === "text") content.push(textPart(p));
-		if (p.type === "thinking" && p.thinkingSignature)
-			content.push({
-				type: "thinking",
-				thinking: p.thinking,
-				thinkingSignature: p.thinkingSignature,
-				redacted: p.redacted,
-			});
-		if (p.type === "toolCall")
-			content.push({
-				type: "toolCall",
-				id: p.id,
-				name: p.name,
-				arguments: readArgs(p) ?? {},
-				namespace: p.namespace,
-				thoughtSignature: p.thoughtSignature,
-			});
-	}
-	return {
-		role: "assistant",
-		timestamp,
-		api: m.api,
-		provider: m.provider,
-		model: m.model,
-		stopReason: m.stopReason,
-		content,
-		usage,
-	};
-}
-export function pack(messages: Message[]) {
-	const data = JSON.stringify(messages.map(checkpoint));
-	if (Buffer.byteLength(data) > LIMIT)
-		throw new QuestionError(
-			"読み取り結果が大きすぎます。対象を絞ってください。",
-		);
-	return data;
-}
+
+export const pluginTexts = [{
+	locale: "ja",
+	plugins: {
+		[messages.namespace]: {
+			title: "ちょっと質問",
+			description: "メインの会話を続けながら、自分だけに見える読み取り専用の質問ができます。",
+		},
+	},
+}];

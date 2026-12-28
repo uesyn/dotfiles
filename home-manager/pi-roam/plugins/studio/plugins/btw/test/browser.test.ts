@@ -71,7 +71,7 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					if (viewport.phone) await b.click("[data-composer-send]");
 					else await b.enter();
 					await b.wait('document.body.innerText.includes("main reply")');
-					const launch = 'button[title="ちょっと質問"]';
+					const launch = 'button[title="Ask a side question"]';
 					if (viewport.phone) {
 						const target = await b.box(launch);
 						assert.ok(
@@ -92,13 +92,13 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 						"question",
 					);
 					if (viewport.phone)
-						await b.click('[data-btw] button[aria-label="送信"]');
+						await b.click('[data-btw] button[aria-label="Send"]');
 					else await b.enter();
 					await b.wait(
 						'document.querySelector("[data-btw]")?.innerText.includes("side reply")',
 					);
 					await b.wait(
-						'!!document.querySelector("[data-btw] [aria-label=回答をコピー]")',
+						'!!document.querySelector("[data-btw] [aria-label=\'Copy answer\']")',
 					);
 					const fonts = await b.evaluate<string[][]>(`(() => {
  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
@@ -111,7 +111,7 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					for (const scheme of ["dark", "light"] as const) {
 						await b.colorScheme(scheme);
 						await b.wait(
-							`document.querySelector('[data-btw] [aria-label="質問を削除"]')?.checkVisibility() && document.documentElement.scrollWidth<=innerWidth`,
+							`document.querySelector('[data-btw] [aria-label="Delete question"]')?.checkVisibility() && document.documentElement.scrollWidth<=innerWidth`,
 						);
 					}
 					if (process.env.BTW_SHOT)
@@ -119,11 +119,11 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					if (viewport.phone) {
 						const active = "[data-btw-thread]:not([hidden])";
 						await b.type(active + " [data-btw-input]", "more");
-						await b.click(active + ' button[aria-label="送信"]');
+						await b.click(active + ' button[aria-label="Send"]');
 						await b.wait(
 							'document.querySelector("[data-btw]")?.innerText.includes("end of answer")',
 						);
-						await b.click('[data-btw] button[aria-label="新しい質問"]');
+						await b.click('[data-btw] button[aria-label="New question"]');
 						await b.wait('!!document.querySelector("[data-btw] select")');
 						assert.ok(
 							await b.evaluate(
@@ -139,28 +139,28 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 						await b.evaluate(
 							`document.querySelector('${active} [data-btw-log]').scrollTop=0`,
 						);
-						await b.click(active + ' button[aria-label="最新の回答"]');
+						await b.click(active + ' button[aria-label="Latest answer"]');
 						await b.wait(
 							`document.querySelector('${active} [data-btw-log]').scrollTop>0`,
 						);
 						if (process.env.BTW_SHOT)
 							await b.screenshot(process.env.BTW_SHOT + "-keyboard.png");
 					}
-					await b.click('[data-btw] button[aria-label="新しい質問"]');
-					await b.click('[data-btw] button[aria-label="新しい質問"]');
+					await b.click('[data-btw] button[aria-label="New question"]');
+					await b.click('[data-btw] button[aria-label="New question"]');
 					await b.wait(
 						`document.querySelectorAll('[data-btw] option').length===2`,
 					);
-					await b.click('[data-btw] [aria-label="下書きを破棄"]');
+					await b.click('[data-btw] [aria-label="Discard draft"]');
 					await b.wait(
 						`document.querySelectorAll('[data-btw] option').length===1`,
 					);
-					await b.click('[data-btw] button[aria-label="新しい質問"]');
+					await b.click('[data-btw] button[aria-label="New question"]');
 					await b.type(
 						"[data-btw-thread]:not([hidden]) [data-btw-input]",
 						"draft only",
 					);
-					await b.click('[data-btw] [aria-label="下書きを破棄"]');
+					await b.click('[data-btw] [aria-label="Discard draft"]');
 					await b.wait(`!!document.querySelector('[data-things-confirm-go]')`);
 					await b.click("[data-things-confirm-go]");
 					await b.wait(
@@ -173,11 +173,11 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					await b.wait(
 						`document.querySelector('[data-btw]')?.innerText.includes('side reply')`,
 					);
-					await b.click('[data-btw] [aria-label="質問を削除"]');
+					await b.click('[data-btw] [aria-label="Delete question"]');
 					await b.wait(`!!document.querySelector('[data-things-confirm-go]')`);
 					await b.click("[data-things-confirm-cancel]");
 					await b.wait(`!document.querySelector('[data-things-confirm-go]')`);
-					await b.click('[data-btw] [aria-label="質問を削除"]');
+					await b.click('[data-btw] [aria-label="Delete question"]');
 					await b.wait(`!!document.querySelector('[data-things-confirm-go]')`);
 					await b.click("[data-things-confirm-go]");
 					await b.wait(

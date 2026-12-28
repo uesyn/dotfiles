@@ -12,7 +12,7 @@ import { useTitleRow } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import { useState, useLayoutEffect, useRef, useEffect } from "react";
-import { messages } from "./plugin.ts";
+import { messages } from "./messages.ts";
 import styles from "./layout.module.css";
 import { slots, useBranches, useDefaults } from "./preferences.tsx";
 export function useShell() {
@@ -88,10 +88,13 @@ export function useShell() {
 // Only read a repository for the current session, never poll every rail row.
 const web = plugin("uesyn.studio");
 // Last seen in this page, not a persistent record of private branch names.
-const snapshot = web.pageSlot<string>("branch", { initial: "" });
+// null means detached HEAD. Resolve its label in the current language, even for inactive sessions.
+const snapshot = web.pageSlot<string | null>("branch", { initial: "" });
 
 export function BranchLabel({ session }: { session: SessionId }) {
-  const [branch] = usePageSlot(snapshot, session);
+  const [saved] = usePageSlot(snapshot, session);
+  const { t } = useMessages(messages);
+  const branch = saved ?? t("detached");
   const enabled = useBranches();
   return enabled && branch ? (
     <small className={styles.branch} title={branch}>
@@ -112,30 +115,29 @@ export function Repository({ session }: { session: SessionId }) {
   const [refresh, reload] = useState(0);
   const machine = at?.machine,
     folder = at?.folder;
-  const detached = t("detached");
   useEffect(() => {
     report("");
     if (!api || !machine || !folder) return;
     let live = true;
     void overlap((ctx) => api.stack({ at: { machine, folder } }, ctx)).then((result) => {
       if (live && result.kind === "done" && result.value.kind === "repository")
-        report(result.value.stack.branch || detached);
+        report(result.value.stack.branch || null);
     });
     return () => {
       live = false;
     };
-  }, [machine, folder, api, refresh, report, overlap, detached]);
+  }, [machine, folder, api, refresh, report, overlap]);
 
   return folder ? (
     <Button
       hierarchy="tertiary"
       density="compact"
-      title={`${folder} · ${t("refresh")}`}
+      title={t("refreshFolder", folder)}
       aria-label={t("refresh")}
       onClick={() => reload((n) => n + 1)}
     >
       <CallSplitIcon />
-      <bdi>{branch || folder.split(/[\\/]/).at(-1) || folder}</bdi>
+      <bdi>{(branch ?? t("detached")) || folder.split(/[\\/]/).at(-1) || folder}</bdi>
     </Button>
   ) : null;
 }

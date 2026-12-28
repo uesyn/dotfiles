@@ -6,6 +6,7 @@ lib.fileset.toSource {
     ./checkouts.ts
     ./contract.ts
     ./delete-session.tsx
+    ./messages.ts
     ./package.json
     ./plugin.json
     ./plugin.ts

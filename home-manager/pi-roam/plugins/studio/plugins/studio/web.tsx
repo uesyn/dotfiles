@@ -35,6 +35,7 @@ import {
   useNarrowViewport,
   usePageSlot,
   useWorkspace,
+  PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem, TitleBarTitle, useSharedPhoneBar } from "@earendil-works/pi-roam/v1/web/chrome";
 import { Sheet } from "./mobile.tsx";
@@ -44,7 +45,8 @@ import { useShell, Repository } from "./workspace.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { StudioMark, Contours } from "./mark.tsx";
-import { messages, Studio } from "./plugin.ts";
+import { Studio } from "./plugin.ts";
+import { messages, pluginTexts } from "./messages.ts";
 import { destination, Sessions } from "./sessions.tsx";
 import styles from "./layout.module.css";
 import mobileStyles from "./mobile.module.css";
@@ -66,6 +68,7 @@ const tabs = web.pageSlot<WorkspaceId[]>("sessions", {
 const info = ["info"] as const;
 
 export default defineFacet((_host, self) => {
+  self.contribute(PluginTexts, pluginTexts);
   self.contribute(Translations, messages.translations);
   thingPage(self, Defaults, {
     title: messages.message("defaultsTitle"),

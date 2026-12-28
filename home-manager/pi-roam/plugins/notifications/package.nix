@@ -10,6 +10,7 @@ let
     fileset = lib.fileset.unions [
       ./contract.ts
       ./delivery.ts
+      ./messages.ts
       ./package.json
       ./plugin.json
       ./policy.ts

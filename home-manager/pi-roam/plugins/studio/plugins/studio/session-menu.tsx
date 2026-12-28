@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions, CodingRailRows, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { messages } from "./plugin.ts";
+import { messages } from "./messages.ts";
 import styles from "./layout.module.css";
 
 const worktreeDelete = "uesyn.worktree-session.delete-session";

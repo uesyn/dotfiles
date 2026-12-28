@@ -6,6 +6,7 @@ import {
 	deny,
 	type FolderPath,
 	invalid,
+	type MessageData,
 	pathBelow,
 	Workspace,
 	type WorkspaceId,
@@ -23,7 +24,8 @@ import {
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { placeAccess, PlaceFolders } from "@earendil-works/pi-roam/v1/server/files";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { messages, Worktrees } from "./contract.ts";
+import { messages, WorktreeError } from "./messages.ts";
+import { Worktrees } from "./contract.ts";
 import { liveSessions, usage } from "./usage.ts";
 import { checkIndex, create, discardSessionWorktree, inspect, mergedInto, select, type Run } from "./worktree-git.ts";
 import { NotRepository, runner } from "./worktree-runner.ts";
@@ -55,18 +57,19 @@ export default defineFacet((host) => {
 			) {
 				const folder = await resolve(`${root}/${prefix}`);
 				if ((await git("-C", folder, "rev-parse", "--show-toplevel")) !== root)
-					throw Error("Project subfolder is outside this checkout");
+					throw new WorktreeError(messages.message("outside"));
 				return folder;
 			}
 			async function request<T>(
 				folder: FolderPath,
 				ctx: Context,
 				run: (git: Run, resolve: (path: string) => Promise<FolderPath>) => Promise<T>,
+				onFailure?: (detail: MessageData) => T,
 			) {
 				try {
-					if (kind.kind.value !== Project.name) throw Error("Select a Coding project");
+					if (kind.kind.value !== Project.name) throw new WorktreeError(messages.message("coding"));
 					const at = await reachMachine(things, connections.value, workspace, machine, ctx);
-					if (!at) throw Error("Machine unavailable");
+					if (!at) throw new WorktreeError(messages.message("machineUnavailable"));
 					const resolve = async (path: string) => {
 						const result = await placedFolder(at.env, path, ctx);
 						if (!result.ok) throw Error(result.error.message);
@@ -74,8 +77,13 @@ export default defineFacet((host) => {
 					};
 					return await run(runner(at, await resolve(folder), ctx), resolve);
 				} catch (error) {
-					const reason = error instanceof Error ? error.message : "Git operation failed";
-					throw invalid("args", reason, { message: messages.message("error", reason) });
+					const message = error instanceof WorktreeError
+						? error.detail
+						: error instanceof Error
+							? messages.message("error", error.message)
+							: messages.message("gitOperation");
+					if (onFailure) return onFailure(message);
+					throw invalid("args", messages.render(message), { message });
 				}
 			}
 			// A session's own use may be ignored only in the preview. The actual
@@ -85,11 +93,12 @@ export default defineFacet((host) => {
 					const repo = await inspect(git, workspace);
 					const row = repo.rows.find((r) => r.root === repo.root);
 					const main = repo.rows.find((r) => r.main);
-					if (row?.main) throw Error("The main checkout is protected.");
-					if (!main || !row || row.locked || !row.branch) throw Error("Not a removable project worktree.");
+					if (row?.main) throw new WorktreeError(messages.message("mainProtected"));
+					if (!main || !row || row.locked || !row.branch)
+						throw new WorktreeError(messages.message("notRemovable"));
 					const used = await folders(ctx);
 					if (!used.some((ref) => ref.session === session && ref.folder === folder && ref.archive === undefined))
-						throw Error("Session folder changed.");
+						throw new WorktreeError(messages.message("sessionChanged"));
 					const others = new Map(
 						used
 							.filter((ref) => ref.session !== session && pathBelow(row.root, ref.folder) !== undefined)
@@ -106,7 +115,7 @@ export default defineFacet((host) => {
 								own.info.value.kind !== SessionWorkspace.name ||
 								own.info.value.parent !== workspace
 							)
-								throw Error("Session unavailable.");
+								throw new WorktreeError(messages.message("sessionUnavailable"));
 							for (const [id, archive] of others) {
 								if (archive !== undefined) {
 									archives.push(archive);
@@ -148,32 +157,35 @@ export default defineFacet((host) => {
 						now.target.head !== target.head ||
 						(deleteMergedInto !== undefined && deleteMergedInto !== now.mergedInto)
 					)
-						throw invalid("args", "Refresh and review the worktree again.");
+						throw invalid("args", "Refresh and review the worktree again.", { message: messages.message("refreshReview") });
 					// Never perform the person's Delete through a privileged server context.
 					await runtime.value.host.root(
 						async (root) => {
 							const move = withTicks(await root.get(Workspace, { workspace }), "move");
-							if (!move) throw invalid("args", "Session deletion not permitted.");
+							if (!move)
+								throw invalid("args", "Session deletion not permitted.", { message: messages.message("notPermitted") });
 							await move.removeWorkspace({ workspace: session }, root);
 						},
 						ctx,
 						{ principal },
 					);
-					try {
-						await request(main, ctx, async (git) =>
-							discardSessionWorktree(
+					// The session is already gone. Return cleanup failures as data, not a failed delete.
+					return request<MessageData | null>(
+						main,
+						ctx,
+						async (git) => {
+							await discardSessionWorktree(
 								git,
 								workspace,
 								target,
 								async () =>
 									!(await folders(ctx)).some((ref) => pathBelow(target.root, ref.folder) !== undefined),
 								deleteMergedInto,
-							),
-						);
-						return null;
-					} catch (error) {
-						return `Session deleted. Check Git before retrying cleanup. ${error instanceof Error ? error.message : "Git operation failed"}`;
-					}
+							);
+							return null;
+						},
+						(detail) => detail,
+					);
 				},
 				source: ({ folder }, ctx) =>
 					request(folder, ctx, async (git) => {
@@ -206,9 +218,9 @@ export default defineFacet((host) => {
 		{
 			admit(params, principal, self) {
 				const caller = callerOfPrincipal(principal);
-				if (caller.kind !== "person") return constant(deny("Only people may manage worktrees"));
+				if (caller.kind !== "person") return constant(deny("Only people may manage worktrees", messages.message("peopleOnly")));
 				return self.derive([placeAccess(params, caller, self)], ([access]) =>
-					access.kind === "use" ? allow({}) : deny("Machine Use required"),
+					access.kind === "use" ? allow({}) : deny("Machine Use required", messages.message("machineUse")),
 				);
 			},
 		},

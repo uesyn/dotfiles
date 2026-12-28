@@ -62,7 +62,7 @@ export const ThreadCard = memo(function ThreadCard({
 	const author = useAuthor(start);
 	const editable = can.configure;
 	const where = start.anchor.region
-		? `p. ${start.anchor.region.page}`
+		? t("page", start.anchor.region.page)
 		: linesText(start.anchor.line, start.anchor.endLine);
 	const state =
 		start.state === "draft"

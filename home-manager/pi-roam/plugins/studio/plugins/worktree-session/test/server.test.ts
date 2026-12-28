@@ -10,6 +10,7 @@ import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { Worktrees } from "../contract.ts";
+import { messages } from "../messages.ts";
 
 test("project filter and live/archived deletion guards", { timeout: 60000 }, async () => {
 	const server = await testServer({ plugins: [join(import.meta.dirname, "..")] }, ctx);
@@ -129,7 +130,9 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 					},
 					r,
 				);
-				assert.match(partial ?? "", /Session deleted.*Worktree removed/);
+				assert.ok(partial);
+				assert.match(messages("partial", messages.render(partial)), /Session deleted.*Worktree removed/);
+				assert.deepEqual(partial, messages.message("branchCleanup", "child"));
 				assert.equal(git("worktree", "list").trim().split("\n").length, 1);
 				assert.equal(git("rev-parse", "child").trim(), commit);
 			},

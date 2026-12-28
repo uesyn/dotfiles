@@ -17,6 +17,7 @@ import {
 	useComponent,
 	useHeld,
 	useHeldEach,
+	useMessages,
 	usePageSlot,
 	useScreenId,
 	type PlainAccess,
@@ -27,6 +28,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import { countedTree } from "./tree.ts";
 import { FileIndex } from "./contract.web.ts";
 import { LoadSlots, useLoad } from "./load.ts";
+import { messages } from "./messages.ts";
 import "./tree.css";
 
 // pi.files keeps its own preference private. Store ours per person/device through the public page API.
@@ -36,6 +38,7 @@ const ShowHidden = plugin("uesyn.explorer").pageSlot("show-hidden", {
 });
 type Scope = { session: SessionId; machine: MachineId; current: string | undefined; onPick: (path: string) => void };
 export function SourceBrowser({ folder, ...scope }: Scope & { folder: string | undefined }) {
+	const { t } = useMessages(messages);
 	const Picker = useComponent(FilePicker);
 	const Index = useComponent(FileIndex);
 	const [start, setStart] = useState<string>();
@@ -57,14 +60,14 @@ export function SourceBrowser({ folder, ...scope }: Scope & { folder: string | u
 				Picker &&
 				(start ? (
 					<Button hierarchy="tertiary" data-threads-switch-browser="" onClick={() => setStart(undefined)}>
-						{"Tree"}
+						{t("tree")}
 					</Button>
 				) : (
 					<IconButton
 						hierarchy="tertiary"
 						data-threads-switch-browser=""
-						aria-label="Browse folders"
-						title="Browse folders"
+						aria-label={t("browse")}
+						title={t("browse")}
 						onClick={() => setStart((current && parentPath(current)) || folder)}
 					>
 						<FolderOpenIcon />
@@ -111,8 +114,8 @@ export function SourceBrowser({ folder, ...scope }: Scope & { folder: string | u
 				<IconButton
 					hierarchy="tertiary"
 					data-threads-filter=""
-					aria-label="Only files with threads"
-					title={filtered ? "Show all files" : "Only files with threads"}
+					aria-label={t("withThreads")}
+					title={filtered ? t("allFiles") : t("withThreads")}
 					aria-pressed={filtered}
 					onClick={() => setFiltered(!filtered)}
 				>
@@ -122,8 +125,8 @@ export function SourceBrowser({ folder, ...scope }: Scope & { folder: string | u
 			<IconButton
 				hierarchy="tertiary"
 				data-threads-hidden=""
-				aria-label="Show hidden files"
-				title={hidden ? "Hide hidden files" : "Show hidden files"}
+				aria-label={t("showHidden")}
+				title={hidden ? t("hideHidden") : t("showHidden")}
 				aria-pressed={hidden}
 				onClick={() => setHidden(!hidden)}
 			>
@@ -164,6 +167,7 @@ function useTreeListings(
 		hidden,
 	}: Pick<Scope, "session" | "machine"> & { folder: string; expanded: readonly string[]; hidden: boolean },
 ) {
+	const { t } = useMessages(messages);
 	const screen = useScreenId();
 	const params = useMemo(() => {
 		// Remember descendants of a collapsed folder without holding their listings.
@@ -186,25 +190,25 @@ function useTreeListings(
 			const note = (name: string): Node[] => [{ id: `note:${path}`, name }];
 			if (!listing || listing.kind === "loading") {
 				loading = true;
-				return note("Loading…");
+				return note(t("loading"));
 			}
 			if (listing.kind === "failed") return note(listing.error);
-			if (listing.kind === "unavailable") return note(listing.why || "Folder unavailable");
+			if (listing.kind === "unavailable") return note(listing.why || t("unavailable"));
 			const { entries, status } = listing.held.data;
-			if (status.kind === "failed") return note(status.details || "Folder unavailable");
+			if (status.kind === "failed") return note(status.details || t("unavailable"));
 			if (status.kind === "reading") loading = true;
-			if (!entries.rows.length) return note(status.kind === "reading" ? "Loading…" : "Empty folder");
+			if (!entries.rows.length) return note(status.kind === "reading" ? t("loading") : t("empty"));
 			const result = entries.rows.map((entry) =>
 				entry.kind === "directory" && listings.has(entry.path)
 					? { ...leaf(entry), children: rows(entry.path) }
 					: leaf(entry),
 			);
-			if (entries.moreAfter) result.push({ id: `more:${path}`, name: "Show more", more: listing.held.plain });
+			if (entries.moreAfter) result.push({ id: `more:${path}`, name: t("more"), more: listing.held.plain });
 			return result;
 		}
 		const items = enabled ? rows(folder) : [];
 		return { items, loading };
-	}, [enabled, params, holds, folder]);
+	}, [enabled, params, holds, folder, t]);
 	const refresh = useAction();
 	const reload = () =>
 		void refresh.run(async (ctx) => {
@@ -333,6 +337,7 @@ function Tree({
 	onBrowse: (folder: string) => void;
 	children: ReactNode;
 }) {
+	const { t } = useMessages(messages);
 	const files = useHeld(Files, { workspace: session, machine }, [] as const);
 	const api = files.kind === "ready" ? files.held.plain : undefined;
 	const normal = useTreeListings(!filtered, { session, machine, folder, expanded, hidden });
@@ -340,7 +345,7 @@ function Tree({
 	const loading = filtered ? indexed.loading : normal.loading;
 	const pending = filtered ? indexed.loading && !!counts && !!api : normal.refresh.pending;
 	const error = filtered
-		? (indexed.error ?? (indexed.failed ? "Some files could not be checked. Refresh to retry." : undefined))
+		? (indexed.error ?? (indexed.failed ? t("checkFailed") : undefined))
 		: normal.refresh.error;
 	const shown = useMemo(
 		() => (filtered ? indexed.folders.filter((path) => !collapsed.has(path)) : expanded),
@@ -397,7 +402,7 @@ function Tree({
 						<span
 							className="pi-review-tree-treeCount"
 							data-threads-count={node.count}
-							aria-label={`${node.count} threads`}
+							aria-label={t("threads", node.count)}
 						>
 							{node.count}
 						</span>
@@ -427,7 +432,7 @@ function Tree({
 				</FileTree.Item>
 			);
 		},
-		[open, api, onPick, counts],
+		[open, api, onPick, counts, t],
 	);
 	return (
 		<div className="pi-review-tree-changes">
@@ -436,8 +441,8 @@ function Tree({
 				<IconButton
 					hierarchy="tertiary"
 					data-threads-refresh=""
-					aria-label="Refresh"
-					title="Refresh"
+					aria-label={t("refresh")}
+					title={t("refresh")}
 					disabled={pending}
 					aria-busy={pending}
 					onClick={() => {
@@ -457,7 +462,7 @@ function Tree({
 					</div>
 				) : (
 					<Text role="status">
-						{lastName(lookup.path)} · {"Loading…"}
+						{lastName(lookup.path)} · {t("loading")}
 					</Text>
 				))}
 			<TreeViewport key={filtered ? "indexed" : "all"} scroll={scroll} loading={loading}>
@@ -468,9 +473,9 @@ function Tree({
 				) : files.kind === "unavailable" ? (
 					<NotAvailable />
 				) : filtered && loading ? (
-					<Text>Loading…</Text>
+					<Text>{t("loading")}</Text>
 				) : filtered && !indexed.items.length ? (
-					<Text className="pi-review-tree-hint">No visible files with threads in this folder.</Text>
+					<Text className="pi-review-tree-hint">{t("noThreads")}</Text>
 				) : (
 					<FileTree.Root<Node>
 						className="pi-review-tree-browseTree"
@@ -494,13 +499,14 @@ function Tree({
 }
 
 function More({ calls }: { calls: Calls }) {
+	const { t } = useMessages(messages);
 	const action = useAction(calls);
 	return (
 		<FileTree.Item
 			render={<button type="button" disabled={action.pending} />}
 			onClick={() => void action.run((ctx) => calls.more({}, ctx))}
 		>
-			<FileTree.ItemLabel>{action.error ?? (action.pending ? "Loading…" : "Show more")}</FileTree.ItemLabel>
+			<FileTree.ItemLabel>{action.error ?? (action.pending ? t("loading") : t("more"))}</FileTree.ItemLabel>
 		</FileTree.Item>
 	);
 }

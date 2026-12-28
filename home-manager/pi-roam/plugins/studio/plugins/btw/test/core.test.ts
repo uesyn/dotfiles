@@ -33,7 +33,7 @@ test("drop incomplete tool rounds without touching main", () => {
 	assert.deepEqual(snapshot(main), [a]);
 	assert.equal(main.length, 2);
 });
-import { conversationText, pack, QuestionError } from "../messages.ts";
+import { conversationText, pack, QuestionError } from "../context.ts";
 test("only visible text persists; checkpoints keep signatures but not diagnostics", () => {
 	const answer = fauxAssistantMessage([
 		{ type: "text", text: "visible" },
@@ -64,4 +64,11 @@ test("only visible text persists; checkpoints keep signatures but not diagnostic
 		() => pack([fauxAssistantMessage("x".repeat(4 * 1024 * 1024))]),
 		QuestionError,
 	);
+});
+
+import { messages, taskMessage } from "../messages.ts";
+test("saved failures render from keys and pre-localization history", () => {
+	assert.deepEqual(taskMessage("stopped"), messages.message("stopped"));
+	assert.deepEqual(taskMessage("回答を停止しました。"), messages.message("stopped"));
+	assert.deepEqual(taskMessage("unknown"), messages.message("failed"));
 });

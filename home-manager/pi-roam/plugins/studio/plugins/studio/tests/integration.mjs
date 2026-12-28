@@ -543,7 +543,7 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
       if (viewport.phone) await b.click("[data-composer-send]");
       else await b.enter();
       await b.wait('document.body.innerText.includes("main reply")');
-      const launch = 'button[title="ちょっと質問"]';
+      const launch = 'button[title="Ask a side question"]';
       const narrow = viewport.width < 768;
       const input = narrow
         ? "[data-studio-mobile-view] [data-btw-input]"
@@ -557,7 +557,7 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
         await b.evaluate(
           `(()=>{const v=window.visualViewport;Object.defineProperty(v,'height',{configurable:true,value:${height}});v.dispatchEvent(new Event('resize'));})()`,
         );
-        const submit = '[data-btw] button[aria-label="送信"]';
+        const submit = '[data-btw] button[aria-label="Send"]';
         for (const selector of [input, submit]) {
           await b.wait(
             `(()=>{const r=document.querySelector('${selector}').getBoundingClientRect();return r.height>0 && r.top>=0 && r.bottom<=${height}})()`,
@@ -651,7 +651,7 @@ test(
       }),
       { mode: 0o600 },
     );
-    const launch = 'button[title="ちょっと質問"]';
+    const launch = 'button[title="Ask a side question"]';
     const focused = `document.activeElement?.matches('[data-btw-input]')`;
     await page.open(url);
     await b.wait(`!!document.querySelector('${launch}')`);
@@ -669,7 +669,7 @@ test(
     await b.click(launch);
     await b.wait(focused);
     await b.type("[data-btw-input]", "keep this draft");
-    await b.click('[data-btw] button[aria-label="新しい質問"]');
+    await b.click('[data-btw] button[aria-label="New question"]');
     await b.wait(`document.querySelectorAll('[data-btw-input]').length===2 && ${focused}`);
     assert.deepEqual(page.server.pageErrors, []);
   },

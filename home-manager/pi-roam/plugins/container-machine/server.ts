@@ -7,13 +7,15 @@ import {
 	reconnectMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { ContainerMachine, type ContainerMachineId, Discovery, LocalConfig } from "./contract.ts";
+import { containerError, messages } from "./messages.ts";
 import { containerPlugin } from "./plugin.ts";
 import { list, verify } from "./runtime.ts";
 import { connectMachine, containerConnector } from "./server-connector.ts";
 import { serveTargets } from "./targets.ts";
 
 function requireOwner(owner: boolean) {
-	if (!owner) throw forbidden("Only a Pi owner can manage container machines.");
+	if (!owner)
+		throw forbidden("Only a Pi owner can manage container machines.", { message: messages.message("ownerOnly") });
 }
 
 const Settings = containerPlugin.thingValue(ContainerMachine, "settings", {
@@ -36,7 +38,7 @@ export default defineFacet((host) => {
 	);
 	let lookup: ((machine: ContainerMachineId, ctx: Context) => Promise<LocalConfig>) | undefined;
 	const configFor = async (machine: ContainerMachineId, ctx: Context) => {
-		if (!lookup) throw new Error("Container settings unavailable");
+		if (!lookup) throw containerError(messages.message("settingsUnavailable"));
 		return lookup(machine, ctx);
 	};
 	contribute(host, containerPlugin.id("connector"), (part) => {
@@ -45,7 +47,7 @@ export default defineFacet((host) => {
 			async () => {
 				lookup = async (machine, ctx) => {
 					const stored = await store.values.get(machine, ctx);
-					if (!stored) throw new Error("Container machine no longer available");
+					if (!stored) throw containerError(messages.message("machineGone"));
 					return stored.value as LocalConfig;
 				};
 			},

@@ -17,7 +17,7 @@ import {
 import { groupOf, type Pane, type PaneId } from "@earendil-works/pi-roam/v1/web/layout";
 import type { Side } from "./lower.tsx";
 import { chat, close, toggleMobilePin, selectMobile, type Layout } from "./panels.ts";
-import { messages } from "./plugin.ts";
+import { messages } from "./messages.ts";
 import { Disclosure, type useShortcuts } from "./tools.tsx";
 import styles from "./mobile.module.css";
 
@@ -186,7 +186,7 @@ export function MobileNavigation({
     return (
       <IconButton
         data-studio-close-view={p.pane}
-        aria-label={typeof p.title === "string" ? `${t("close")}: ${p.title}` : t("close")}
+        aria-label={typeof p.title === "string" ? t("closeNamed", p.title) : t("close")}
         onClick={() => edit((l) => close(l, [p.pane]))}
       >
         <CloseIcon />

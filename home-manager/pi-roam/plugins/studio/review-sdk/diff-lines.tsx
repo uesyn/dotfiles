@@ -6,12 +6,13 @@
 // comment being written show under the row they belong to.
 
 import type { CodeToken } from "@earendil-works/elanor-react";
-import { createPortal, CodeLines, type ShownLines, useCodeColors } from "@earendil-works/pi-roam/v1/web";
+import { createPortal, CodeLines, type ShownLines, useCodeColors, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
 import { STEP, type Direction } from "./diff-context.ts";
 import { useLineDrag } from "./drag.ts";
 import type { Side } from "@earendil-works/pi-roam/v1/vcs";
 import type { DiffRow, Gap, ParsedPatch } from "./patch.ts";
+import { messages } from "./messages.ts";
 import "./lines.css";
 import { type Marks, wordChanges } from "./word-diff.ts";
 
@@ -204,6 +205,7 @@ const SIGNS = { same: " ", add: "+", remove: "-" } as const;
 
 /** A hunk's head: where it starts on each side, and its section (a function's name, as the diff found it). */
 function HunkRow({ row, props }: { readonly row: Extract<DiffRow, { kind: "hunk" }>; readonly props: DiffLinesProps }) {
+	const { t } = useMessages(messages);
 	const { gap } = row;
 	const count = gap?.remaining;
 	function button(direction: Direction, label: string, icon: string) {
@@ -227,14 +229,14 @@ function HunkRow({ row, props }: { readonly row: Extract<DiffRow, { kind: "hunk"
 				<span className="pi-review-lines-gap">
 					{gap.position !== "start" &&
 						(count === undefined || count > STEP) &&
-						button("down", `Show up to ${STEP} lines below`, "↓")}
+						button("down", t("below", STEP), "↓")}
 					{count !== undefined &&
 						(gap.position === "middle" || count <= STEP) &&
-						button("all", `Show all ${count} hidden lines`, `↕ ${count}`)}
+						button("all", t("allLines", count), `↕ ${count}`)}
 					{gap.position !== "end" &&
 						count !== undefined &&
 						count > STEP &&
-						button("up", `Show up to ${STEP} lines above`, "↑")}
+						button("up", t("above", STEP), "↑")}
 					{props.expandStatus && <span role="status">{props.expandStatus}</span>}
 				</span>
 			)}
@@ -256,10 +258,11 @@ function LineNumber({
 	readonly side: Side;
 	readonly onSelect: DiffLinesProps["onSelect"];
 }) {
+	const { t } = useMessages(messages);
 	if (number === undefined) return <span aria-hidden="true" className="pi-review-lines-number" />;
 	return (
 		<button
-			aria-label={`Select ${side} line ${number}`}
+			aria-label={side === "old" ? t("selectOld", number) : t("selectNew", number)}
 			className="pi-review-lines-number"
 			data-vcs-line={`${side}:${number}`}
 			onClick={(e) => {
@@ -282,6 +285,7 @@ function Code({
 	readonly tokens: readonly CodeToken[] | undefined;
 	readonly marks: Marks | undefined;
 }) {
+	const { t } = useMessages(messages);
 	const parts = useMemo(() => pieces(row.text, tokens, marks), [row.text, tokens, marks]);
 	return (
 		<span className="pi-review-lines-code">
@@ -294,7 +298,7 @@ function Code({
 					</Tag>
 				);
 			})}
-			{row.noNewline ? <span className="pi-review-lines-noNewline" title="No newline at end of file" /> : null}
+			{row.noNewline ? <span className="pi-review-lines-noNewline" title={t("noNewline")} /> : null}
 		</span>
 	);
 }

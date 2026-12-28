@@ -1,5 +1,6 @@
 import { type Context, type FolderPath, withCancel } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
+import { messages, WorktreeError } from "./messages.ts";
 import type { Run } from "./worktree-git.ts";
 
 export class NotRepository extends Error {}
@@ -20,7 +21,7 @@ export function runner(at: MachineHost, cwd: FolderPath, context: Context): Run 
 					else if (consume) consume(text);
 					else {
 						output += text;
-						if (output.length > 2_000_000) run.cancel(Error("Git output too large"));
+						if (output.length > 2_000_000) run.cancel(new WorktreeError(messages.message("largeOutput")));
 					}
 				},
 			},
@@ -35,7 +36,8 @@ export function runner(at: MachineHost, cwd: FolderPath, context: Context): Run 
 			/^fatal: not a git repository \(or any (?:of the parent directories|parent up to mount point )/.test(error)
 		)
 			throw new NotRepository(error.trim());
-		if (result.value.exitCode !== 0 || (consume && error)) throw Error(error.trim() || "Git failed");
+		if (result.value.exitCode !== 0 || (consume && error))
+			throw error.trim() ? Error(error.trim()) : new WorktreeError(messages.message("gitFailed"));
 		return output.replace(/\n$/, "");
 	}
 	const git: Run = (...args) => execute(args);

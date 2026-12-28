@@ -18,13 +18,15 @@ import {
 	useRolePlaces,
 	useThings,
 	useWorkspace,
+	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { firstOffered, ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { FirstLogin, LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useRef, useState } from "react";
-import { messages, Worktrees, type Source, type Target } from "./contract.ts";
+import { Worktrees, type Source, type Target } from "./contract.ts";
 import { worktreeSessionPlugin } from "./plugin.ts";
+import { messages } from "./messages.ts";
 import styles from "./worktrees.module.css";
 
 export const startCommand = { id: worktreeSessionPlugin.id("start"), title: messages.message("start"), keys: ["mod+enter"] };
@@ -42,6 +44,7 @@ export function NewSession(props: StartProps) {
 }
 
 function Start({ place, onStarted }: StartProps) {
+	const { t } = useMessages(messages);
 	const [project, choose] = useState(place);
 	const [name, rename] = useState("");
 	const places = useRolePlaces(PI_WORKSPACE, makes);
@@ -49,20 +52,20 @@ function Start({ place, onStarted }: StartProps) {
 	const action = useAction();
 	return (
 		<div className={`${styles.panel} ${styles.start}`} data-worktrees-start="">
-			<Heading level={2}>New session</Heading>
+			<Heading level={2}>{t("sessionName")}</Heading>
 			<fieldset disabled={action.pending} aria-busy={action.pending}>
 				<RowList>
-					<InputRow label="Name" placeholder="Optional" value={name} onChange={rename} />
+					<InputRow label={t("name")} placeholder={t("optional")} value={name} onChange={rename} />
 					<PickRow
-						label="Project"
+						label={t("project")}
 						data={{ "data-start-project": "" }}
 						value={project}
-						placeholder="Choose a project"
+						placeholder={t("chooseProject")}
 						options={rows.map((row) => ({
 							value: row.workspace,
 							label:
 								row.kind === Pi.name
-									? "Global"
+									? t("global")
 									: row.path
 											.slice(1)
 											.map((step) => step.name)
@@ -82,6 +85,7 @@ function Start({ place, onStarted }: StartProps) {
 
 type SettingsProps = StartProps & { name: string; action: ReturnType<typeof useAction> };
 function Settings({ place, name, onStarted, action }: SettingsProps) {
+	const { t } = useMessages(messages);
 	const workspace = useWorkspace(place, read);
 	const nearest = useNearestDefaults(place);
 	const machines = useMachines(place);
@@ -135,7 +139,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 	const [branch, setBranch] = useState(randomBranch);
 	const [base, setBase] = useState("");
 
-	const [stage, setStage] = useState("");
+	const [stage, setStage] = useState<"checking" | "creatingTree" | "creatingSession">("creatingSession");
 	const life = useRef<AbortController | null>(null);
 	useEffect(() => {
 		const controller = new AbortController();
@@ -151,7 +155,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 		hold.kind === "failed"
 			? hold.error
 			: hold.kind === "unavailable"
-				? (hold.why ?? "Worktrees unavailable.")
+				? (hold.why ?? t("unavailable"))
 				: result?.error;
 	const waiting = git && !created && !result && !scanError;
 	const canStart =
@@ -182,13 +186,13 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 			let title = name || created?.target.branch;
 			if (created) {
 				if (!api) return;
-				setStage("Checking worktree…");
+				setStage("checking");
 				const checked = await api.select({ folder: created.location.folder, target: created.target }, ctx);
-				if (checked !== created.location.folder) throw Error("Worktree folder changed.");
+				if (checked !== created.location.folder) throw Error(t("folderChanged"));
 				location = { kind: "folder", location: created.location };
 			} else if (newTree) {
 				if (!repo || !api || !machine || !folder || !commit) return;
-				setStage("Creating worktree…");
+				setStage("creatingTree");
 				const checkout = await api.create(
 					{ folder, plan: { branch, base, root: repo.root, commit } },
 					ctx,
@@ -199,11 +203,11 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 				title ||= branch;
 			}
 			if (ctx.abortSignal?.aborted) return;
-			setStage("Creating session…");
+			setStage("creatingSession");
 			const { workspace } = await make.makeWorkspace(
 				{
 					kind: SessionWorkspace.name,
-					name: title || "New session",
+					name: title || t("sessionName"),
 					input: {
 						...(location === undefined ? {} : { location }),
 						model,
@@ -218,23 +222,23 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 		});
 	}
 	useCommand(startCommand, canStart ? start : undefined);
-	if (workspace.kind === "loading" || nearest.kind === "loading") return <RowNote>Loading…</RowNote>;
-	if (!allowed) return <RowNote>Choose a project where you can create sessions.</RowNote>;
+	if (workspace.kind === "loading" || nearest.kind === "loading") return <RowNote>{t("loading")}</RowNote>;
+	if (!allowed) return <RowNote>{t("chooseWritable")}</RowNote>;
 	if (nearest.kind === "failed") return <ErrorLine text={nearest.error} />;
 	return (
 		<>
 			{created ? (
 				<RowNote>
-					Worktree created: {created.location.folder}. {action.error && "Retry to start a session there."}
+					{t("created", created.location.folder)} {action.error && t("retry")}
 				</RowNote>
 			) : (
 				<>
 					<RowList>
 						<PickRow
-							label="Machine"
+							label={t("machine")}
 							value={machine ?? ""}
 							placeholder={
-								selected ? `${selected.name} (unavailable)` : machine ? "Unavailable machine" : "This device"
+								selected ? t("offline", selected.name) : machine ? t("unavailableMachine") : t("thisDevice")
 							}
 							options={available.map((m) => ({ value: m.machine, label: m.name }))}
 							onPick={(id) => {
@@ -252,7 +256,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 						/>
 						{project && choice?.kind === "folder" ? (
 							<ValueRow
-								label="Folder"
+								label={t("folder")}
 								control={
 									<>
 										<span>{choice.location.folder}</span>
@@ -270,7 +274,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 							/>
 						) : (
 							<ValueRow
-								label="Folder"
+								label={t("folder")}
 								control={
 									<LocationPicker workspace={place} takes="choice" look="row" value={choice} onChange={move} />
 								}
@@ -280,9 +284,9 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 
 					{git && (
 						<div className={styles.bar}>
-							<Heading level={3}>Worktree</Heading>
+							<Heading level={3}>{t("worktree")}</Heading>
 							<IconButton
-								aria-label="Refresh branches"
+								aria-label={t("refresh")}
 								hierarchy="tertiary"
 								density="compact"
 								onClick={() => refresh((n) => n + 1)}
@@ -291,32 +295,32 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 							</IconButton>
 						</div>
 					)}
-					{waiting && <RowNote>Checking folder…</RowNote>}
-					{result?.source === null && <RowNote>Not a Git repository. Local only.</RowNote>}
-					{!git && <RowNote>No project repository selected. Local only.</RowNote>}
+					{waiting && <RowNote>{t("checkingFolder")}</RowNote>}
+					{result?.source === null && <RowNote>{t("notRepo")}</RowNote>}
+					{!git && <RowNote>{t("noRepo")}</RowNote>}
 					{confirmLocal && (
 						<Button hierarchy="secondary" onClick={() => setLocal(true)}>
-							Use Local
+							{t("useLocal")}
 						</Button>
 					)}
 					{repo && (
 						<>
 							<SegmentedControl.Root
-								aria-label="Working folder"
+								aria-label={t("workingFolder")}
 								density="compact"
 								value={[local ? "local" : "new"]}
 								onValueChange={([mode]) => {
 									if (mode) setLocal(mode === "local");
 								}}
 							>
-								<SegmentedControl.Item value="new">New worktree</SegmentedControl.Item>
-								<SegmentedControl.Item value="local">Local</SegmentedControl.Item>
+								<SegmentedControl.Item value="new">{t("newTree")}</SegmentedControl.Item>
+								<SegmentedControl.Item value="local">{t("local")}</SegmentedControl.Item>
 							</SegmentedControl.Root>
 							{newTree && (
 								<>
 									<RowList>
 										<PickRow
-											label="Base branch"
+											label={t("base")}
 											value={base || "HEAD"}
 											onPick={(v) => setBase(v === "HEAD" ? "" : v)}
 											options={[
@@ -325,10 +329,10 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 											]}
 										/>
 										<InputRow
-											label="Branch name"
+											label={t("branch")}
 											end={
 												<IconButton
-													aria-label="Generate branch name"
+													aria-label={t("generate")}
 													density="compact"
 													hierarchy="tertiary"
 													onClick={() => setBranch(randomBranch())}
@@ -341,7 +345,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 											data={{ "data-start-branch": "" }}
 										/>
 									</RowList>
-									{duplicate && <RowNote>Branch already exists. Choose a new name.</RowNote>}
+									{duplicate && <RowNote>{t("duplicate")}</RowNote>}
 								</>
 							)}
 						</>
@@ -351,7 +355,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 			{git && scanError && <ErrorLine text={scanError} />}
 			{machines.kind === "failed" && <ErrorLine text={machines.error} />}
 			{!ready && machines.kind !== "loading" && (
-				<RowNote>Choose an available machine with Use and agent Work access.</RowNote>
+				<RowNote>{t("chooseMachine")}</RowNote>
 			)}
 			{created && !action.pending && (
 				<Button
@@ -361,17 +365,17 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 						refresh((n) => n + 1);
 					}}
 				>
-					Back to settings (keep worktree)
+					{t("back")}
 				</Button>
 			)}
 			<div className={styles.bar}>
-				<Heading level={3}>Agent</Heading>
+				<Heading level={3}>{t("agent")}</Heading>
 				{override ? (
 					<Button hierarchy="tertiary" density="compact" onClick={() => changeModel(undefined)}>
-						Reset to defaults
+						{t("reset")}
 					</Button>
 				) : (
-					<RowNote>Session defaults</RowNote>
+					<RowNote>{t("defaults")}</RowNote>
 				)}
 			</div>
 			<RowList>
@@ -382,11 +386,11 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 			{models && !firstOffered(models) ? (
 				<FirstLogin workspace={place} />
 			) : (
-				models && !valid && <RowNote>Choose an available model.</RowNote>
+				models && !valid && <RowNote>{t("chooseModel")}</RowNote>
 			)}
 			<ErrorLine text={action.error} />
 			<Button hierarchy="primary" disabled={!canStart} onClick={start}>
-				{action.pending ? stage : "Start session"}
+				{action.pending ? t(stage) : t("start")}
 			</Button>
 		</>
 	);

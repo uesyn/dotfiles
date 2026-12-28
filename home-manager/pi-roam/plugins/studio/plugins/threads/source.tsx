@@ -49,6 +49,7 @@ export function BindArea({ session, conversation }: Area) {
 	return null;
 }
 export function Source({ file, line, onStatus }: FileViewerProps) {
+	const { t } = useMessages(messages);
 	const area = useSessionSide()?.area;
 	const scope = useSyncExternalStore(subscribe, () => (area ? bindings.get(area) : undefined));
 	const loaded = useLoad(file, (f, ctx) => f.text(ctx));
@@ -57,7 +58,7 @@ export function Source({ file, line, onStatus }: FileViewerProps) {
 		loaded.kind === "failed"
 			? loaded.error
 			: loaded.kind === "ready" && !loaded.stale && text === undefined
-				? "Open a UTF-8 file up to 1 MiB."
+				? t("openText")
 				: undefined;
 	useEffect(
 		() =>
@@ -109,7 +110,7 @@ function Annotated({ session, machine, ...code }: Code & FileScope) {
 	if (hold.kind !== "ready" || !comments)
 		return (
 			<>
-				<small>{hold.kind === "failed" ? hold.error : "Threads unavailable"}</small>
+				<small>{hold.kind === "failed" ? hold.error : t("unavailable")}</small>
 				<ReadOnly {...code} />
 			</>
 		);
@@ -153,8 +154,8 @@ function Annotated({ session, machine, ...code }: Code & FileScope) {
 			{selection &&
 				createPortal(
 					<CommentForm
-						label="Ask about these lines…"
-						heading={tooBig ? "Select up to 50 lines, each ≤ 4000 characters" : `L${selection.from}–${selection.to}`}
+						label={t("askLines")}
+						heading={tooBig ? t("selectionLimit", QUOTE_LINES_MAX) : t("selectedLines", selection.from, selection.to)}
 						review={review}
 						onClose={() => select(undefined)}
 						onSave={
@@ -163,7 +164,7 @@ function Annotated({ session, machine, ...code }: Code & FileScope) {
 								: async (body, ctx) => {
 										const current = await files.held.plain.read({ path }, ctx);
 										if (current.kind !== "text" || current.text !== text)
-											throw new Error("Session machine file differs. Reopen the file before commenting.");
+											throw new Error(t("fileDiffers"));
 										return review.source(
 											{
 												machine,

@@ -1,3 +1,4 @@
+import { messages, WorktreeError } from "./messages.ts";
 import { listCheckouts } from "./checkouts.ts";
 import type { Plan, Target } from "./contract.ts";
 
@@ -9,17 +10,17 @@ export type Run = {
 // The main checkout is stable even when the selected folder is a linked checkout.
 export function directory(main: string, project: string) {
 	if (!/^[a-zA-Z0-9_-]{1,128}$/.test(project) || !main.startsWith("/") || /[\r\n]/.test(main) || main === "/")
-		throw Error("Unsupported project ID or repository path");
+		throw new WorktreeError(messages.message("unsupported"));
 	return `${main}.worktrees/${project}/`;
 }
 
 export async function inspect(git: Run, project: string) {
 	const [root, prefix, ...extra] = (await git("rev-parse", "--show-toplevel", "--show-prefix")).split("\n");
 	if (!root || prefix === undefined || extra.length || /[\r\n]/.test(root + prefix))
-		throw Error("Invalid repository path");
+		throw new WorktreeError(messages.message("invalidPath"));
 	const all = await listCheckouts(git);
 	const main = all[0];
-	if (!main || main.bare) throw Error("Select a non-bare repository");
+	if (!main || main.bare) throw new WorktreeError(messages.message("bare"));
 	const parent = directory(main.root, project);
 	const rows = all
 		.filter(
@@ -33,7 +34,7 @@ export async function inspect(git: Run, project: string) {
 			main: row.main,
 			locked: row.locked,
 		}));
-	if (!rows.some((row) => row.root === root)) throw Error("Select the main checkout or a worktree of this project");
+	if (!rows.some((row) => row.root === root)) throw new WorktreeError(messages.message("checkout"));
 	const current = await git("rev-parse", "--abbrev-ref", "HEAD");
 	const head = await git("rev-parse", "--verify", "HEAD^{commit}");
 	const refs = await git(
@@ -46,32 +47,32 @@ export async function inspect(git: Run, project: string) {
 		.filter(Boolean)
 		.map((line) => {
 			const [name, commit] = line.split("\0");
-			if (!name || !commit) throw Error("Invalid Git branch");
+			if (!name || !commit) throw new WorktreeError(messages.message("invalidBranch"));
 			return { name, commit };
 		});
 	return { root, prefix, current, head, branches, rows, parent };
 }
 
 type Repo = Awaited<ReturnType<typeof inspect>>;
-const stale = "Repository changed. Refresh and select again.";
 export function select(repo: Repo, target: Omit<Target, "root"> & { root: string }) {
 	const row = repo.rows.find((r) => r.root === target.root && r.branch === target.branch && r.head === target.head);
-	if (!row) throw Error(stale);
+	if (!row) throw new WorktreeError(messages.message("stale"));
 	return row;
 }
 
 export async function create(git: Run, repo: Repo, plan: Plan) {
 	const { branch, commit } = plan;
-	if (repo.root !== plan.root || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw Error(stale);
-	if (branch.startsWith("-") || branch === "HEAD") throw Error("Invalid branch name");
+	if (repo.root !== plan.root || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit))
+		throw new WorktreeError(messages.message("stale"));
+	if (branch.startsWith("-") || branch === "HEAD") throw new WorktreeError(messages.message("invalidName"));
 	await git("check-ref-format", `refs/heads/${branch}`);
 	const selected = repo.branches.find((b) => b.name === branch);
 	const root = repo.parent + crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 	if (repo.prefix && (await git("cat-file", "-t", `${commit}:${repo.prefix.slice(0, -1)}`)) !== "tree")
-		throw Error("Project folder missing from this revision");
-	if (selected) throw Error("Branch already exists");
+		throw new WorktreeError(messages.message("missingFolder"));
+	if (selected) throw new WorktreeError(messages.message("exists"));
 	if ((plan.base ? repo.branches.find((b) => b.name === plan.base)?.commit : repo.head) !== commit)
-		throw Error(stale);
+		throw new WorktreeError(messages.message("stale"));
 	await git("worktree", "add", "--no-track", "-b", branch, "--", root, commit);
 	// Metadata belongs to this checkout, never to the shared repository config. If
 	// recording fails, keep the checkout but never offer its branch for deletion.
@@ -83,7 +84,7 @@ export async function create(git: Run, repo: Repo, plan: Plan) {
 // Git removes this private file with the linked checkout's administrative directory.
 async function metadata(git: Run, root: string) {
 	const dir = await git("-C", root, "rev-parse", "--absolute-git-dir");
-	if (!dir.startsWith("/") || /[\r\n]/.test(dir)) throw Error("Invalid Git directory");
+	if (!dir.startsWith("/") || /[\r\n]/.test(dir)) throw new WorktreeError(messages.message("invalidDir"));
 	return ["config", "--file", `${dir}/pi-worktree`, "--no-includes"];
 }
 
@@ -124,7 +125,7 @@ export async function checkIndex(git: Run, root: string) {
 	}
 	if (git.stream) await git.stream(args, consume);
 	else consume(await git(...args));
-	if (pending || unsafe) throw Error("Hidden changes, submodules or incomplete index");
+	if (pending || unsafe) throw new WorktreeError(messages.message("unsafeIndex"));
 }
 
 // Never run from inside the directory being removed. Only a verified session deletion may discard changes.
@@ -138,32 +139,32 @@ export async function discardSessionWorktree(
 	const repo = await inspect(git, project);
 	const row = select(repo, target);
 	const { root } = row;
-	if (row.main || row.locked || !row.branch || repo.root === root) throw Error("Protected checkout");
+	if (row.main || row.locked || !row.branch || repo.root === root)
+		throw new WorktreeError(messages.message("protectedCheckout"));
 	// Session enumeration can take time. Check the checkout itself afterwards.
-	if (!(await unused())) throw Error("Worktree in use");
+	if (!(await unused())) throw new WorktreeError(messages.message("inUse"));
 	if (
 		(await git("-C", root, "rev-parse", "--show-toplevel")) !== root ||
 		(await git("-C", root, "symbolic-ref", "HEAD")) !== `refs/heads/${row.branch}` ||
 		(await git("-C", root, "rev-parse", "HEAD")) !== row.head
 	)
-		throw Error(stale);
+		throw new WorktreeError(messages.message("stale"));
 	await checkIndex(git, root);
 	if (deleteMergedInto !== undefined && (!deleteMergedInto || (await mergedInto(git, repo, row)) !== deleteMergedInto))
-		throw Error("Cannot verify merge into the recorded base. Refresh and select again.");
-	if (!(await unused())) throw Error("Worktree in use");
+		throw new WorktreeError(messages.message("mergeFailed"));
+	if (!(await unused())) throw new WorktreeError(messages.message("inUse"));
 	const fresh = select(await inspect(git, project), target);
-	if (fresh.main || fresh.locked) throw Error(stale);
+	if (fresh.main || fresh.locked) throw new WorktreeError(messages.message("stale"));
 	await git("worktree", "remove", "--force", "--", root);
 	if (deleteMergedInto !== undefined) {
 		// Two separate operations. Recheck both refs and let Git veto deletion too.
 		try {
-			if ((await git("rev-parse", "--verify", `refs/heads/${row.branch}`)) !== row.head) throw Error(stale);
+			if ((await git("rev-parse", "--verify", `refs/heads/${row.branch}`)) !== row.head)
+				throw new WorktreeError(messages.message("stale"));
 			await git("merge-base", "--is-ancestor", row.head, `refs/heads/${deleteMergedInto}`);
 			await git("branch", "-d", "--", row.branch);
 		} catch {
-			throw Error(
-				`Worktree removed; could not confirm deletion of local branch ${row.branch}. Check Git and refresh.`,
-			);
+			throw new WorktreeError(messages.message("branchCleanup", row.branch));
 		}
 	}
 }

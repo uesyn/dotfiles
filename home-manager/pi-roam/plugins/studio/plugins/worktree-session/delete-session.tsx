@@ -1,5 +1,5 @@
 import { Button } from "@earendil-works/elanor-react";
-import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type MessageData, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -11,10 +11,12 @@ import {
 	useAction,
 	useHeld,
 	useWorkspace,
+	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useState } from "react";
 import { type Impact, Worktrees } from "./contract.ts";
+import { messages } from "./messages.ts";
 import styles from "./worktrees.module.css";
 
 const info = ["info"] as const;
@@ -44,6 +46,7 @@ function DeleteForm({
 	chosen?: Location | null | undefined;
 	locating?: boolean;
 }) {
+	const { t } = useMessages(messages);
 	const parent = useWorkspace(project, info);
 	const here = parent.kind === "ready" ? parent.held : undefined;
 	const move = here?.can.move;
@@ -65,7 +68,7 @@ function DeleteForm({
 	const key = JSON.stringify([session, machine, folder, revision]);
 	const [tree, setTree] = useState(false);
 	const [branch, setBranch] = useState(false);
-	const [partial, report] = useState<string>();
+	const [partial, report] = useState<MessageData>();
 	useEffect(() => {
 		let live = true;
 		setTree(false);
@@ -83,7 +86,7 @@ function DeleteForm({
 	const data = result?.impact;
 	const removeTree = tree && data && !data.inUse;
 	const removeBranch = removeTree && branch && data.mergedInto;
-	const label = tree ? "Delete" : "Delete session only";
+	const label = tree ? t("remove") : t("sessionOnly");
 	const disabled = !move || action.pending || (tree && !removeTree) || (branch && !removeBranch);
 	async function submit() {
 		if (disabled || !move) return;
@@ -92,7 +95,7 @@ function DeleteForm({
 				await move.removeWorkspace({ workspace: session }, ctx);
 				return null;
 			}
-			if (!api || !location || !data || !removeTree) throw Error("Review the worktree again.");
+			if (!api || !location || !data || !removeTree) throw Error(t("review"));
 			setDeleting(location);
 			return api.deleteWithTree(
 				{
@@ -118,30 +121,30 @@ function DeleteForm({
 	if (partial)
 		return (
 			<>
-				<ErrorLine text={partial} />
+				<ErrorLine text={t("partial", t.render(partial))} />
 				<Button hierarchy="secondary" onClick={close}>
-					Close
+					{t("close")}
 				</Button>
 			</>
 		);
 	if (!move)
-		return <RowNote>{parent.kind === "loading" ? "Loading…" : "Session deletion permission required."}</RowNote>;
+		return <RowNote>{parent.kind === "loading" ? t("loading") : t("permission")}</RowNote>;
 	const loading =
 		locating || (folder && here.data.info.kind === Project.name && (git.kind === "loading" || (api && !result)));
 	return (
 		<div className={styles.panel} data-delete-session="" data-delete-target={session}>
 			<fieldset disabled={action.pending} aria-busy={action.pending}>
-				<RowNote>This session and its history will be permanently deleted.</RowNote>
+				<RowNote>{t("permanent")}</RowNote>
 				{folder && !data && (
 					<RowList>
-						<ValueRow label="Folder" value={folder} />
+						<ValueRow label={t("folder")} value={folder} />
 					</RowList>
 				)}
 				{data ? (
 					<>
 						<RowList>
 							<CheckRow
-								label="Remove worktree"
+								label={t("removeTree")}
 								description={data.target.root}
 								data={{ "data-delete-tree": "" }}
 								checked={tree}
@@ -152,50 +155,50 @@ function DeleteForm({
 								}}
 							/>
 							<CheckRow
-								label="Delete local branch"
+								label={t("deleteBranch")}
 								data={{ "data-delete-branch": "" }}
 								checked={branch}
 								disabled={!removeTree || !data.mergedInto}
 								onChange={setBranch}
 								description={
 									data.inUse
-										? `${data.target.branch} · Worktree in use`
+										? t("busy", data.target.branch)
 										: data.mergedInto
-											? `${data.target.branch} → ${data.mergedInto} (merged)`
-											: `${data.target.branch} · Merge not verified. Branch will be kept.`
+											? t("merged", data.target.branch, data.mergedInto)
+											: t("unverified", data.target.branch)
 								}
 							/>
 						</RowList>
 						{data.inUse && (
 							<div className={styles.warning} role="alert">
-								Another session or archive uses this worktree.
-								{data.sessions.length > 0 && <div>Session · {data.sessions.join(", ")}</div>}
-								{data.archives.length > 0 && <div>Archived · {data.archives.join(", ")}</div>}
+								{t("shared")}
+								{data.sessions.length > 0 && <div>{t("sessions", data.sessions.join(", "))}</div>}
+								{data.archives.length > 0 && <div>{t("archives", data.archives.join(", "))}</div>}
 							</div>
 						)}
 						{removeTree && (
 							<div className={styles.warning} role="alert" data-discard-warning="">
-								Removing this worktree permanently discards all uncommitted changes, untracked files and ignored files.
+								{t("discard")}
 							</div>
 						)}
 					</>
 				) : loading ? (
-					<RowNote>Checking worktree…</RowNote>
+					<RowNote>{t("checking")}</RowNote>
 				) : (
-					<RowNote>{result?.error ?? "Worktree unavailable or not verified."} Only the session can be deleted.</RowNote>
+					<RowNote>{result?.error ?? t("unconfirmed")} {t("onlySession")}</RowNote>
 				)}
 				{api && (
 					<Button hierarchy="tertiary" density="compact" onClick={() => refresh((n) => n + 1)}>
-						Recheck worktree
+						{t("recheck")}
 					</Button>
 				)}
 				<ErrorLine text={action.error} />
 				<div className={styles.actions}>
 					<Button hierarchy="tertiary" data-delete-cancel="" onClick={close}>
-						Cancel
+						{t("cancel")}
 					</Button>
 					<Button hierarchy="primary" data-delete-confirm="" semantic="negative" disabled={disabled} onClick={submit}>
-						{action.pending ? "Deleting…" : label}
+						{action.pending ? t("deleting") : label}
 					</Button>
 				</div>
 			</fieldset>

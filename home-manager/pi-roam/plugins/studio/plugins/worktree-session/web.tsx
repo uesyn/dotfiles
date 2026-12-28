@@ -10,10 +10,12 @@ import {
 	DeleteIcon,
 	pageHold,
 	RowSheet,
+	useMessages,
+	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useState } from "react";
-import { messages } from "./contract.ts";
+import { messages, pluginTexts } from "./messages.ts";
 import { DeleteSession } from "./delete-session.tsx";
 import { NewSession, startCommand } from "./new-session.tsx";
 
@@ -26,8 +28,9 @@ type DeleteProps = {
 };
 const deleteSheet = plugin("uesyn.worktree-session").component<DeleteProps>("delete-session-sheet");
 function DeleteSheet({ name, onClose, ...props }: DeleteProps) {
+	const { t } = useMessages(messages);
 	return (
-		<RowSheet Icon={DeleteIcon} title="Delete session" line={name} onClose={onClose}>
+		<RowSheet Icon={DeleteIcon} title={t("deleteTitle")} line={name} onClose={onClose}>
 			{({ close }) => <DeleteSession key={props.session} {...props} close={close} />}
 		</RowSheet>
 	);
@@ -39,6 +42,7 @@ type Sheet =
 
 type SheetChannel = { show: ((start: Sheet) => void) | undefined };
 function Sheets({ channel }: { channel: SheetChannel }) {
+	const { t } = useMessages(messages);
 	const [start, set] = useState<Sheet>();
 	useEffect(() => {
 		channel.show = set;
@@ -49,7 +53,7 @@ function Sheets({ channel }: { channel: SheetChannel }) {
 	if (!start) return null;
 	if ("session" in start) return <DeleteSheet {...start} onClose={() => set(undefined)} />;
 	return (
-		<RowSheet Icon={CallSplitIcon} title="New session with worktree" line={null} onClose={() => set(undefined)}>
+		<RowSheet Icon={CallSplitIcon} title={t("startTitle")} line={null} onClose={() => set(undefined)}>
 			{({ close }) => {
 				const open = (id: WorkspaceId) => {
 					close();
@@ -62,6 +66,7 @@ function Sheets({ channel }: { channel: SheetChannel }) {
 }
 
 export default defineFacet((_host, self) => {
+	self.contribute(PluginTexts, pluginTexts);
 	self.contribute(Translations, messages.translations);
 	command(self, startCommand);
 	self.contribute(Components, [componentOf(deleteSheet, DeleteSheet)]);

@@ -1,15 +1,18 @@
+import type { messages } from "./messages.ts";
 import { getDocument } from "./generated/pdf.mjs";
 import { MEDIA_BYTES_MAX, REGION_SCALE, type Box } from "./media.ts";
 import type { PDFPageProxy } from "pdfjs-dist";
+
+type Translate = ReturnType<typeof messages.reading>;
 
 const MAX_IMAGE_EDGE = 3200;
 const MAX_PDF_EDGE = 2800;
 const MAX_PDF_IMAGE_PIXELS = 32_000_000;
 const SNAPSHOT_EDGES = [1600, 1200, 800, 512];
 
-export async function download(url: string, signal?: AbortSignal) {
+export async function download(url: string, signal: AbortSignal | undefined, t: Translate) {
 	const response = await fetch(url, { signal });
-	if (!response.ok || !response.body) throw new Error("Could not download the file.");
+	if (!response.ok || !response.body) throw new Error(t("downloadFailed"));
 	const reader = response.body.getReader();
 	const chunks: Uint8Array<ArrayBuffer>[] = [];
 	let size = 0;
@@ -19,12 +22,12 @@ export async function download(url: string, signal?: AbortSignal) {
 		size += value.length;
 		if (size > MEDIA_BYTES_MAX) {
 			await reader.cancel();
-			throw new Error("Open an image or PDF up to 32 MiB.");
+			throw new Error(t("tooLarge"));
 		}
 		chunks.push(value);
 	}
 	const blob = new Blob(chunks);
-	if (!crypto.subtle) throw new Error("Open Pi over HTTPS or localhost to view images and PDFs.");
+	if (!crypto.subtle) throw new Error(t("secureContext"));
 	const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
 	const hash = Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("");
 	return { blob, hash };
@@ -108,17 +111,17 @@ export async function textIn(page: PDFPageProxy, box: Box) {
 	return text.trim();
 }
 
-export function snapshot(canvas: HTMLCanvasElement, box: Box, max: number) {
+export function snapshot(canvas: HTMLCanvasElement, box: Box, max: number, t: Translate) {
 	const x = Math.round((box.left * canvas.width) / REGION_SCALE),
 		y = Math.round((box.top * canvas.height) / REGION_SCALE);
 	const w = Math.round((box.right * canvas.width) / REGION_SCALE) - x,
 		h = Math.round((box.bottom * canvas.height) / REGION_SCALE) - y;
-	if (w < 1 || h < 1) throw new Error("Select a larger area.");
+	if (w < 1 || h < 1) throw new Error(t("larger"));
 	for (const limit of SNAPSHOT_EDGES) {
 		const crop = surface(w, h, limit);
 		crop.getContext("2d")!.drawImage(canvas, x, y, w, h, 0, 0, crop.width, crop.height);
 		const data = crop.toDataURL("image/jpeg", 0.9).split(",")[1];
 		if (data && data.length <= max) return data;
 	}
-	throw new Error("Select a smaller area.");
+	throw new Error(t("smaller"));
 }

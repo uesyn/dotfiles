@@ -4,19 +4,21 @@ import { readFile } from "node:fs/promises";
 import type { PiEnvDaemons } from "@earendil-works/pi-roam/v1/server";
 import { cacheScript } from "./cache.ts";
 import type { Details, LocalConfig, Runtime } from "./contract.ts";
+import { containerError, messages } from "./messages.ts";
 
 const validId = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
 async function run(runtime: Runtime, args: string[], signal?: AbortSignal, input?: Buffer): Promise<string> {
-	if (!["docker", "podman", "container"].includes(runtime)) throw new Error("Unknown runtime");
+	if (!["docker", "podman", "container"].includes(runtime)) throw containerError(messages.message("unknownRuntime"));
 	return new Promise((resolve, reject) => {
 		const child = execFile(
 			runtime,
 			args,
 			{ signal, timeout: 30000, maxBuffer: 16 * 1024 * 1024, encoding: "utf8" },
 			(error, out, err) => {
-				if (error)
-					reject(new Error(`${runtime} ${args[0]}: ${err.trim().slice(-512) || error.code || "command failed"}`));
-				else resolve(out.trim());
+				if (error) {
+					const detail = err.trim().slice(-512) || String(error.code ?? "");
+					reject(containerError(messages.message("commandFailed", `${runtime} ${args[0]}`, detail)));
+				} else resolve(out.trim());
 			},
 		);
 		child.stdin?.on("error", reject);
@@ -100,7 +102,7 @@ export function details(runtime: Runtime, row: Snapshot | EngineInfo): Details |
 }
 async function inspect(runtime: Runtime, ids: string[], signal?: AbortSignal) {
 	if (!ids.length) return [];
-	if (ids.some((id) => !validId.test(id))) throw new Error("Invalid container ID");
+	if (ids.some((id) => !validId.test(id))) throw containerError(messages.message("invalidId"));
 	const args = runtime === "container" ? ["inspect"] : ["container", "inspect"];
 	const rows = JSON.parse(await run(runtime, [...args, ...ids], signal));
 	return (rows as (Snapshot | EngineInfo)[]).map((r) => details(runtime, r)).filter((d) => d !== undefined);
@@ -113,7 +115,7 @@ export async function list(runtime: Runtime, signal?: AbortSignal) {
 export async function verify(c: LocalConfig, signal?: AbortSignal) {
 	const [found] = await inspect(c.runtime, [c.id], signal);
 	if (!found || found.id !== c.id || found.created !== c.created)
-		throw new Error("Container stopped or replaced. Refresh and select a running container.");
+		throw containerError(messages.message("replaced"));
 }
 export function execArgs(c: LocalConfig) {
 	return ["exec", "-i", ...(c.user ? ["--user", c.user] : []), "--workdir", c.cwd, c.id];
@@ -124,14 +126,14 @@ export async function command(c: LocalConfig, daemons: PiEnvDaemons, signal: Abo
 	const cpu = await run(c.runtime, [...prefix, "uname", "-m"], signal);
 	const arch = cpu === "aarch64" || cpu === "arm64" ? "arm64" : cpu === "x86_64" ? "x64" : undefined;
 	const binary = arch && daemons.for({ platform: "linux", arch });
-	if (!binary) throw new Error(`No Linux pi-env for ${cpu}`);
+	if (!binary) throw containerError(messages.message("noBinary", cpu));
 	// Hash the exact bytes sent on a miss, even if the local installation changes.
 	const bytes = await readFile(binary, { signal });
 	const sha256 = createHash("sha256").update(bytes).digest("hex");
 	const cache = [...prefix, "sh", "-c", cacheScript, "pi-roam", sha256];
 	const state = await run(c.runtime, [...cache, "check"], signal);
 	if (state === "missing") await run(c.runtime, [...cache, "upload"], signal, bytes);
-	else if (state !== "present") throw new Error("Unexpected pi-env cache response");
+	else if (state !== "present") throw containerError(messages.message("cacheResponse"));
 	// Connection appends serve and its arguments. Recheck in the launching process.
 	return [c.runtime, ...cache, "launch"];
 }

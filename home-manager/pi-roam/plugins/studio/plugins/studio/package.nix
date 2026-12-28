@@ -6,6 +6,7 @@ lib.fileset.toSource {
     ./package.json
     ./plugin.json
     ./plugin.ts
+    ./messages.ts
     ./defaults.ts
     ./server.ts
     ./preferences.tsx

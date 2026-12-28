@@ -9,6 +9,7 @@ import {
 	PiSettings,
 	RowSheet,
 	useMe,
+	useMessages,
 	plugin,
 	usePageSlot,
 	pageHold,
@@ -17,11 +18,21 @@ import {
 	SwitchRow,
 	SettingsIcon,
 	useRolePlaces,
+	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { p, scope, api } from "./contract.ts";
 import { validSubject, type Preferences } from "./policy.ts";
-const messages = p.messages({ en: { title: "Notifications" } });
+import { messages, pluginTexts } from "./messages.ts";
+
+type Notice = ReturnType<typeof messages.message>;
+class NotificationError extends Error {
+	readonly notice: Notice;
+	constructor(notice: Notice) {
+		super(notice.key);
+		this.notice = notice;
+	}
+}
 type Status = {
 	configured: boolean;
 	prefs: Preferences;
@@ -29,17 +40,16 @@ type Status = {
 };
 async function call(action: string, fields: object = {}) {
 	const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
-	if (!token) throw Error("Sign in again.");
+	if (!token) throw new NotificationError(messages.message("signIn"));
 	const response = await fetch(api, {
 		method: "POST",
 		redirect: "error",
 		headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
 		body: JSON.stringify({ action, ...fields }),
 	});
-	if (!response.ok) throw Error("Request refused.");
+	if (!response.ok) throw new NotificationError(messages.message("refused"));
 	const data = await response.json();
-	if (data.ok === false)
-		throw Error("Request failed. Check the connection, vault and push service, then try again later.");
+	if (data.ok === false) throw new NotificationError(messages.message("failed"));
 	return data;
 }
 // A short lease, scoped to the authenticated login, not the whole person.
@@ -88,11 +98,11 @@ async function fingerprint(subscription: PushSubscription) {
 type Replacement = { reg: ServiceWorkerRegistration; key: string; previous: string };
 async function enable(ask: (replacement: Replacement) => void) {
 	if ((await Notification.requestPermission()) !== "granted")
-		throw Error("Allow notifications in browser settings.");
+		throw new NotificationError(messages.message("permission"));
 	const { key } = await call("key");
 	const reg = await navigator.serviceWorker.register(scope + "sw.js", { scope });
 	for (let i = 0; reg.active?.state !== "activated" && i < 100; i++) await new Promise((f) => setTimeout(f, 100));
-	if (reg.active?.state !== "activated") throw Error("Push worker did not start.");
+	if (reg.active?.state !== "activated") throw new NotificationError(messages.message("workerFailed"));
 	return exclusive(async () => {
 		const existing = await reg.pushManager.getSubscription();
 		if (existing) {
@@ -106,7 +116,7 @@ async function replace({ reg, key, previous }: Replacement) {
 	// Another tab may have switched subscriptions while the sheet was open.
 	const existing = await reg.pushManager.getSubscription();
 	if (!existing || (await fingerprint(existing)) !== previous || !(await existing.unsubscribe()))
-		throw Error("The browser subscription changed or could not be removed. Reopen Notifications and try again.");
+		throw new NotificationError(messages.message("changed"));
 	// Chromium can finish unsubscribe() before provider-side retirement settles.
 	// A replacement started immediately afterwards sometimes receives HTTP 410.
 	await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -131,7 +141,7 @@ async function pair(reg: ServiceWorkerRegistration, key: string) {
 			proof,
 			new Promise<never>((_, reject) => {
 				const timer = setTimeout(
-					() => reject(Error("No confirmation received. Keep this page open and try again.")),
+					() => reject(new NotificationError(messages.message("timeout"))),
 					45000,
 				);
 				abort.signal.addEventListener("abort", () => clearTimeout(timer));
@@ -145,25 +155,32 @@ async function pair(reg: ServiceWorkerRegistration, key: string) {
 	}
 }
 function Notifications() {
+	const { t } = useMessages(messages);
 	const [, setActive] = usePageSlot(Active);
 	const [replacement, ask] = useState<Replacement>();
 	const [status, set] = useState<Status>(),
 		[busy, pending] = useState(false),
-		[notice, say] = useState("");
+		[notice, say] = useState<{ message: Notice; recovery?: boolean }>();
+	const text = notice && (
+		<>
+			{t.render(notice.message)}
+			{notice.recovery && <p>{t("recovery")}</p>}
+		</>
+	);
 	const places = useRolePlaces(PI_WORKSPACE, { containers: true });
 	const supported =
 		"Notification" in window && "PushManager" in window && "serviceWorker" in navigator && !!navigator.locks;
-	async function run(task: () => Promise<unknown>, success = "", recovery = "") {
+	async function run(task: () => Promise<unknown>, success?: Notice, recovery = false) {
 		pending(true);
-		say("");
+		say(undefined);
 		try {
 			if ((await task()) === false) return;
 			const result: Status = await call("status");
 			set(result);
 			setActive(result.devices.some((d) => d.current));
-			say(success);
+			if (success) say({ message: success });
 		} catch (e) {
-			say((e instanceof Error ? e.message : "Notification settings unavailable.") + recovery);
+			say({ message: e instanceof NotificationError ? e.notice : messages.message("unavailable"), recovery });
 		} finally {
 			pending(false);
 		}
@@ -174,8 +191,8 @@ function Notifications() {
 	if (!status)
 		return (
 			<Stack gap="small">
-				<RowNote>{notice || "Loading notifications…"}</RowNote>
-				{notice && <Button onClick={() => void run(async () => {})}>Retry</Button>}
+				<RowNote>{text || t("loading")}</RowNote>
+				{notice && <Button onClick={() => void run(async () => {})}>{t("retry")}</Button>}
 			</Stack>
 		);
 	const { prefs, devices } = status;
@@ -185,45 +202,40 @@ function Notifications() {
 	) => void run(() => call("prefs", { patch }));
 	return (
 		<Stack gap="medium" align="stretch">
-			<RowNote>
-				Web Push uses your browser provider. Only a generic update is sent, not the conversation. Keep this page
-				open until the confirmation notification arrives.
-			</RowNote>
+			<RowNote>{t("privacy")}</RowNote>
 			{!supported ? (
-				<RowNote>
-					Use HTTPS and a supported browser. On iOS, add Pi Roam to the Home Screen and open it there.
-				</RowNote>
+				<RowNote>{t("unsupported")}</RowNote>
 			) : !status.configured ? (
-				<RowNote>Web Push is off. A Pi owner can configure it in Global settings → This Pi → Web Push.</RowNote>
+				<RowNote>{t("disabled")}</RowNote>
 			) : (
 				<Button
 					disabled={busy}
 					onClick={() =>
 						void run(
 							current ? () => call("test") : () => enable(ask),
-							current ? "Test accepted for delivery." : "Notifications enabled.",
+							current ? messages.message("accepted") : messages.message("enabled"),
 						)
 					}
 				>
-					{current ? "Send test notification" : busy ? "Please wait…" : "Enable on this device"}
+					{current ? t("test") : busy ? t("wait") : t("enable")}
 				</Button>
 			)}
 			{replacement && (
 				<ConfirmSheet
-					title="Replace notifications in this browser?"
-					text="This stops notifications for the previous sign-in, even if it belongs to another account or setup fails. To keep both, cancel and use a separate browser profile."
-					act="Replace subscription"
+					title={t("replaceTitle")}
+					text={t("replaceBody")}
+					act={t("replace")}
 					onClose={() => ask(undefined)}
 					onConfirm={() =>
 						run(
 							() => exclusive(() => replace(replacement)),
-							"Notifications enabled.",
-							" The previous subscription may have stopped. To restore it, return to the previous sign-in (even for the same account) or ask its owner to do so. In Notifications, remove This sign-in if listed, then enable again after 15 seconds.",
+							messages.message("enabled"),
+							true,
 						)
 					}
 				/>
 			)}
-			{notice && <div aria-live="polite">{notice}</div>}
+			{notice && <div aria-live="polite">{text}</div>}
 			{devices.map((d) => (
 				<Button
 					key={d.id}
@@ -242,28 +254,26 @@ function Notifications() {
 						})
 					}
 				>
-					Remove · {d.current ? "This sign-in" : d.label || "Other device"}
+					{t("remove", d.current ? t("current") : d.label || t("other"))}
 				</Button>
 			))}
-			<RowNote>
-				These choices apply to all your devices. Only main conversations you can read are included.
-			</RowNote>
+			<RowNote>{t("applies")}</RowNote>
 			<RowList>
 				<SwitchRow
-					label="Completed replies"
+					label={t("complete")}
 					checked={prefs.complete}
 					disabled={busy}
 					onChange={(complete) => update({ complete })}
 				/>
 				<SwitchRow
-					label="Failed runs"
+					label={t("runFailed")}
 					checked={prefs.failed}
 					disabled={busy}
 					onChange={(failed) => update({ failed })}
 				/>
 				<SwitchRow
-					label="All projects"
-					description="Include future projects, too."
+					label={t("all")}
+					description={t("future")}
 					checked={prefs.all}
 					disabled={busy}
 					onChange={(all) => update({ all })}
@@ -286,9 +296,10 @@ function Notifications() {
 	);
 }
 function ContactForm({ close }: { close: () => void }) {
+	const { t } = useMessages(messages);
 	const [current, set] = useState<{ subject: string; locked: boolean; open: boolean }>();
 	const [draft, edit] = useState(""),
-		[error, say] = useState(""),
+		[error, say] = useState<Notice>(),
 		[busy, pending] = useState(false);
 	useEffect(() => {
 		let mounted = true;
@@ -300,7 +311,7 @@ function ContactForm({ close }: { close: () => void }) {
 				}
 			})
 			.catch(() => {
-				if (mounted) say("Could not read the Web Push settings.");
+				if (mounted) say(messages.message("readFailed"));
 			});
 		return () => {
 			mounted = false;
@@ -311,37 +322,34 @@ function ContactForm({ close }: { close: () => void }) {
 	const fixed = current?.locked || !current?.open;
 	async function save() {
 		pending(true);
-		say("");
+		say(undefined);
 		try {
 			await call("save-contact", { subject, expected: current?.subject });
 			close();
 		} catch {
-			say("Could not save. Reopen Web Push to check the latest contact and policy.");
+			say(messages.message("saveFailed"));
 		} finally {
 			pending(false);
 		}
 	}
 	return (
 		<Stack gap="small" align="stretch">
-			<RowNote>
-				This Pi sends the contact to browser push providers for every user. Use a public HTTPS page or mailto:
-				address. Never enter secrets or an internal address.
-			</RowNote>
+			<RowNote>{t("contactInfo")}</RowNote>
 			{current && (
 				<>
 					<RowList>
 						{fixed ? (
-							<RowNote>{current.subject || "Off"}</RowNote>
+							<RowNote>{current.subject || t("off")}</RowNote>
 						) : (
-							<InputRow label="VAPID contact" value={draft} placeholder="https://… or mailto:…" onChange={edit} />
+							<InputRow label={t("contact")} value={draft} placeholder={t("placeholder")} onChange={edit} />
 						)}
 					</RowList>
 					<RowNote>
 						{fixed
-							? "Managed by configuration policy."
+							? t("managed")
 							: !valid
-								? "Enter a valid public contact without a query or fragment."
-								: "Clear the contact and save to stop sending for everyone. Devices stay registered."}
+								? t("invalid")
+								: t("clear")}
 					</RowNote>
 					{!fixed && (
 						<Button
@@ -349,25 +357,26 @@ function ContactForm({ close }: { close: () => void }) {
 							pending={busy}
 							onClick={() => void save()}
 						>
-							{subject || !current.subject ? "Save contact" : "Turn off Web Push"}
+							{subject || !current.subject ? t("save") : t("disable")}
 						</Button>
 					)}
 				</>
 			)}
-			{error && <div role="alert">{error}</div>}
+			{error && <div role="alert">{t.render(error)}</div>}
 		</Stack>
 	);
 }
 function ServiceRow() {
+	const { t } = useMessages(messages);
 	const me = useMe();
 	const [open, show] = useState(false);
 	if (me?.kind !== "person" || !me.owner) return null;
 	const close = () => show(false);
 	return (
 		<>
-			<ValueRow Icon={SettingsIcon} label="Web Push" onChoose={() => show(true)} />
+			<ValueRow Icon={SettingsIcon} label={t("webPush")} onChoose={() => show(true)} />
 			{open && (
-				<RowSheet title="Web Push" Icon={SettingsIcon} line={null} onClose={close}>
+				<RowSheet title={t("webPush")} Icon={SettingsIcon} line={null} onClose={close}>
 					{() => <ContactForm close={close} />}
 				</RowSheet>
 			)}
@@ -376,6 +385,7 @@ function ServiceRow() {
 }
 export default defineFacet((_, self) => {
 	self.contribute(PiSettings, [{ slot: "this-pi", part: p.id("push-contact"), order: 12, component: ServiceRow }]);
+	self.contribute(PluginTexts, pluginTexts);
 	self.contribute(Translations, messages.translations);
 	pageHold(self, Foreground);
 	preferenceSection(self, {

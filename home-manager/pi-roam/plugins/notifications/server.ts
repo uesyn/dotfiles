@@ -31,6 +31,7 @@ import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { events, p, service, scope, api } from "./contract.ts";
 import { contactFields, serveStore, Store } from "./store.ts";
 import { admission, fanOut, deliveryPool, retryDelivery, schedule } from "./delivery.ts";
+import { messages } from "./messages.ts";
 import { worker } from "./sw.ts";
 import { generate, send, subscription, type Subscription } from "./push.ts";
 import { validSubject, defaults, preferences, selected, type Preferences } from "./policy.ts";
@@ -52,9 +53,6 @@ const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const row = (key: string, value: unknown) => ({ key, data: JSON.stringify(value) });
 const parse = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes));
 const ok = (code: number) => code >= 200 && code < 300;
-const reasons = p.messages({
-	en: { invalidContact: "Use a public HTTPS URL or mailto: address, or leave the contact empty." },
-});
 async function contact(c: Root) {
 	return (await c.get(Store, {})).contact({}, c);
 }
@@ -159,12 +157,12 @@ export default defineFacet((host) => {
 		policy: {
 			value: {
 				fields: contactFields,
-				messages: reasons,
+				messages,
 				convert: async (_thing, { subject }) => {
 					if (!subject) return {};
 					if (subject.kind === "invalid") return { subject: { kind: "leftOut", why: subject.why } };
 					if (!validSubject(subject.value))
-						return { subject: { kind: "leftOut", why: reasons.message("invalidContact") } };
+						return { subject: { kind: "leftOut", why: messages.message("invalidContact") } };
 					return { subject: { kind: "converted", value: subject.value } };
 				},
 				read: async (_thing, c) => ({ subject: (await contact(c)).subject }),

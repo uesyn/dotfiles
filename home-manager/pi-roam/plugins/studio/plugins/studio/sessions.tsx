@@ -31,7 +31,8 @@ import { SessionDeletes, SessionRow } from "./session-menu.tsx";
 import { BranchLabel } from "./workspace.tsx";
 import styles from "./layout.module.css";
 import { createContext, useContext, useEffect, useState, type RefObject } from "react";
-import { messages, Studio } from "./plugin.ts";
+import { Studio } from "./plugin.ts";
+import { messages } from "./messages.ts";
 
 const CreationTarget = createContext<{
   place: WorkspaceId;

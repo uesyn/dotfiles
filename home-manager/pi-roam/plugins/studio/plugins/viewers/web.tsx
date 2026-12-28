@@ -18,6 +18,8 @@ import {
 	createPortal,
 	useRegistry,
 	useHeld,
+	useMessages,
+	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
 import { FilePane } from "@earendil-works/pi-roam/v1/web/files";
 import { SessionParts, sidePart, type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -42,11 +44,12 @@ import { sourceLines, parsePatch } from "../../review-sdk/patch.ts";
 import { isMedia } from "../../review-sdk/media.ts";
 import { MediaSurface } from "../../review-sdk/media-surface.tsx";
 import type { RenderMedia } from "../../review-sdk/contract.web.ts";
-import { messages } from "./plugin.ts";
+import { messages, pluginTexts } from "./messages.ts";
 import { route, resolveChange } from "./route.ts";
 import styles from "./viewer.module.css";
 
 function Pane({ session, route: { value } }: SidePartProps<Resource | undefined>) {
+	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	const [editors, setEditors] = useState(0);
 	const identity = JSON.stringify(route.format(value));
@@ -67,11 +70,11 @@ function Pane({ session, route: { value } }: SidePartProps<Resource | undefined>
 						hierarchy="tertiary"
 						onClick={() => side?.open(FilePane, { machine: value.machine, path: value.path })}
 					>
-						Open in Files
+						{t("openFiles")}
 					</Button>
 				)}
 				<Button density="compact" hierarchy="tertiary" disabled={editors > 0} onClick={() => refresh((n) => n + 1)}>
-					Reload
+					{t("reload")}
 				</Button>
 			</header>
 			<div
@@ -100,6 +103,7 @@ function ComparisonView({
 	session: SessionId;
 	pin: () => () => void;
 }) {
+	const { t } = useMessages(messages);
 	const hold = useHeld(Vcs, { session }, [] as const);
 	const result = useLoad(hold.kind === "ready" ? hold.held.plain : undefined, async (api, ctx) => {
 		const { machine, root, path, range } = resource;
@@ -111,8 +115,8 @@ function ComparisonView({
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <NotAvailable />;
 	if (result.kind === "failed") return <ErrorLine text={result.error} />;
-	if (result.kind !== "ready" || result.stale) return <>Loading…</>;
-	if (!result.value) return <>This path is no longer in the comparison.</>;
+	if (result.kind !== "ready" || result.stale) return <>{t("loading")}</>;
+	if (!result.value) return <>{t("missing")}</>;
 	return <Content session={session} resource={{ ...resource, file: result.value }} pin={pin} />;
 }
 
@@ -152,6 +156,7 @@ function Content(props: RenderProps) {
 	);
 }
 function Source({ session, resource, layers }: { session: SessionId; resource: FileResource; layers: Layers }) {
+	const { t } = useMessages(messages);
 	const hold = useHeld(Files, { workspace: session, machine: resource.machine }, [] as const);
 	const loaded = useLoad(hold.kind === "ready" ? hold.held.plain : undefined, (api, ctx) =>
 		api.read({ path: resource.path }, ctx),
@@ -159,9 +164,9 @@ function Source({ session, resource, layers }: { session: SessionId; resource: F
 	if (hold.kind === "unavailable") return <NotAvailable />;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind !== "ready" || loaded.kind !== "ready" || loaded.stale)
-		return loaded.kind === "failed" ? <ErrorLine text={loaded.error} /> : <>Loading…</>;
+		return loaded.kind === "failed" ? <ErrorLine text={loaded.error} /> : <>{t("loading")}</>;
 	const file = loaded.value;
-	if (file.kind !== "text") return <>Use Open in Files to view this format.</>;
+	if (file.kind !== "text") return <>{t("format")}</>;
 	return (
 		<Lines
 			session={session}
@@ -171,13 +176,14 @@ function Source({ session, resource, layers }: { session: SessionId; resource: F
 			verify={async (ctx) => {
 				const current = await hold.held.plain.read({ path: resource.path }, ctx);
 				if (current.kind !== "text" || current.text !== file.text)
-					throw new Error("File changed. Reload before commenting.");
+					throw new Error(t("fileChanged"));
 			}}
 		/>
 	);
 }
 type DiffResource = Extract<RenderProps["resource"], Comparison>;
 function Patch({ session, resource, layers }: { session: SessionId; resource: DiffResource; layers: Layers }) {
+	const { t } = useMessages(messages);
 	const hold = useHeld(Vcs, { session }, [] as const);
 	const { machine, root, path, range, file } = resource;
 	const open = useOpenFile();
@@ -201,18 +207,18 @@ function Patch({ session, resource, layers }: { session: SessionId; resource: Di
 					{path}
 				</button>
 				<small>
-					{file.status} +{file.additions} −{file.deletions}
+					{t(file.status)} +{file.additions} −{file.deletions}
 				</small>
 			</div>
-			{file.previous && <small>Renamed from {file.previous}</small>}
+			{file.previous && <small>{t("renamedFrom", file.previous)}</small>}
 			{file.binary ? (
-				<>Binary file</>
+				<>{t("binary")}</>
 			) : loaded.kind === "failed" ? (
 				<ErrorLine text={loaded.error} />
 			) : hold.kind !== "ready" || loaded.kind !== "ready" || loaded.stale ? (
-				<>Loading…</>
+				<>{t("loading")}</>
 			) : loaded.value.text.length > 256 * 1024 && !large ? (
-				<Button onClick={() => show(true)}>Show large diff</Button>
+				<Button onClick={() => show(true)}>{t("large")}</Button>
 			) : (
 				<Lines
 					session={session}
@@ -228,7 +234,7 @@ function Patch({ session, resource, layers }: { session: SessionId; resource: Di
 					verify={async (ctx) => {
 						const fresh = await hold.held.plain.patch(args, ctx);
 						if (fresh.text !== loaded.value.text || fresh.cut !== loaded.value.cut)
-							throw new Error("Diff changed. Reload before commenting.");
+							throw new Error(t("diffChanged"));
 					}}
 				/>
 			)}
@@ -239,6 +245,7 @@ export default defineFacet((host, self) => {
 	host.serve(ViewerExtensions, {
 		compose: (table, { report }) => collectedByKey<ViewerExtension>(table, (extension) => extension.id, report),
 	});
+	self.contribute(PluginTexts, pluginTexts);
 	self.contribute(Translations, messages.translations);
 	self.contribute(SessionParts, [
 		sidePart({
@@ -273,15 +280,16 @@ function Lines({
 	verify: (ctx: Context) => Promise<void>;
 	full?: (ctx: Context) => Promise<{ text: string; cut: boolean }>;
 }) {
+	const { t } = useMessages(messages);
 	const [split, toggle] = useState(false);
 	const [whole, all] = useState(false);
 	const [expansion, change] = useState<Expansion>();
 	const base = useMemo(() => (resource.kind === "file" ? sourceLines(text) : parsePatch(text)), [text, resource]);
 	const request = useLoad(full && (expansion || whole) ? base : undefined, async (_, ctx) => {
 		const result = await full!(ctx);
-		if (result.cut) throw new Error("Full diff too large to expand.");
+		if (result.cut) throw new Error(t("tooLarge"));
 		const parsed = parsePatch(result.text);
-		if (!matchesPatch(base, parsed)) throw new Error("Diff changed. Reload before expanding.");
+		if (!matchesPatch(base, parsed)) throw new Error(t("reloadExpand"));
 		return { parsed, text: result.text };
 	});
 	const context = request.kind === "ready" && !request.stale ? request.value : undefined;
@@ -378,7 +386,7 @@ function Lines({
 			<div className={styles.bar}>
 				{resource.kind === "diff" && (
 					<Button density="compact" onClick={() => toggle(!split)}>
-						{split ? "Unified" : "Split"}
+						{split ? t("unified") : t("split")}
 					</Button>
 				)}
 				{full && base.rows.length > 0 && (
@@ -388,21 +396,17 @@ function Lines({
 						data-vcs-whole={whole ? "on" : "off"}
 						onClick={() => all(!whole)}
 					>
-						All lines
+						{t("allLines")}
 					</Button>
 				)}
-				{selection && (
-					<small>
-						L{selection.from}–{selection.to}
-					</small>
-				)}
+				{selection && <small>{t("lineRange", selection.from, selection.to)}</small>}
 				{layers.toolbar}
 			</div>
-			{cut && <>Truncated patch</>}
+			{cut && <>{t("truncated")}</>}
 			{request.kind === "failed" && <ErrorLine text={request.error} />}
 			{cards.detached}
-			{placement?.kind === "unavailable" && <small>Expand the hidden lines before selecting this range.</small>}
-			{!parsed.rows.length && <pre>{text || "No text changes"}</pre>}
+			{placement?.kind === "unavailable" && <small>{t("expandHidden")}</small>}
+			{!parsed.rows.length && <pre>{text || t("noText")}</pre>}
 			<DiffLines
 				limit={layers.writer?.tool?.lineLimit}
 				parsed={parsed}
@@ -411,7 +415,7 @@ function Lines({
 				selection={selection}
 				onExpand={full && !whole ? reveal : undefined}
 				expandDisabled={busy || request.kind === "failed"}
-				expandStatus={busy ? "Loading…" : undefined}
+				expandStatus={busy ? t("loading") : undefined}
 				onSelect={(next, extend) => {
 					if (busy) return;
 					if (editing) {
@@ -455,12 +459,12 @@ function Lines({
 						selection={{ target, lines: quote }}
 						close={close}
 						verify={async (ctx) => {
-							if (line === undefined) throw new Error("Selection unavailable.");
+							if (line === undefined) throw new Error(t("noSelection"));
 							await verify(ctx);
 							if (context && full) {
 								const fresh = await full(ctx);
 								if (fresh.cut || fresh.text !== context.text)
-									throw new Error("Diff changed. Reload before commenting.");
+									throw new Error(t("diffChanged"));
 							}
 						}}
 					/>,

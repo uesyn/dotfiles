@@ -13,6 +13,7 @@ import {
 	type MachineConnector,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { ContainerMachine, type ContainerMachineId, type LocalConfig } from "./contract.ts";
+import { containerError, messages } from "./messages.ts";
 import { command } from "./runtime.ts";
 export function containerConnector(
 	configFor: (machine: ContainerMachineId, ctx: Context) => Promise<LocalConfig>,
@@ -34,7 +35,7 @@ export async function connectMachine(
 	let uploads: string;
 	try {
 		const info = await connection.info(context.abortSignal);
-		if (info.os !== "linux") throw new Error(`Container guest is not Linux: ${info.os}`);
+		if (info.os !== "linux") throw containerError(messages.message("notLinux", info.os));
 		uploads = remoteUploadsDir(info);
 		const placed = await placedFolder(env, target.cwd, context);
 		if (!placed.ok) throw placed.error;

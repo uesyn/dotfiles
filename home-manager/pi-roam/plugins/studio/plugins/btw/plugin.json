@@ -1,7 +1,7 @@
 {
 	"name": "uesyn.btw",
 	"version": "0.1.0",
-	"title": "ちょっと質問",
+	"title": "Btw",
 	"description": "Private read-only questions alongside the main conversation.",
 	"requires": ["pi.layout", "pi.sessions", "pi.tools", "pi.transcript", "pi.harness"],
 	"icon": "smart_toy"

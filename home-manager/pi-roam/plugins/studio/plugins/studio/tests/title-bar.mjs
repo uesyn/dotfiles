@@ -35,3 +35,30 @@ test(
     assert.deepEqual(page.server.pageErrors, []);
   },
 );
+
+test(
+  "Studio follows the browser's Japanese locale on desktop and phone",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const page = await openPage({ plugins: [studioRoot], viewport: DESKTOP, as: owner }, ctx);
+    t.after(() => page.close(ctx));
+    const b = page.browser;
+    const { identifier } = await b.call("Page.addScriptToEvaluateOnNewDocument", {
+      source: `Object.defineProperty(navigator, 'languages', { value: ['ja-JP', 'en'] });`,
+    });
+    try {
+      await page.open("/?app=uesyn.studio.app");
+      for (const viewport of [DESKTOP, PHONE]) {
+        await b.size(viewport);
+        for (const scheme of ["light", "dark"]) {
+          await b.colorScheme(scheme);
+          await b.wait(`document.querySelector('[data-studio-toggle][aria-label="セッション一覧の表示切り替え"]')?.checkVisibility()`);
+          assert.equal(await b.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
+        }
+      }
+      assert.deepEqual(page.server.pageErrors, []);
+    } finally {
+      await b.call("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
+  },
+);

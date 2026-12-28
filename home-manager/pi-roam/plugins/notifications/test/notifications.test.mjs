@@ -82,17 +82,27 @@ test("service worker only renders fixed text and opens a fixed location", async 
 	const handlers = {},
 		notes = [],
 		links = [];
+	const navigator = { language: "en-US" };
 	runInNewContext(worker, {
 		self: {
+			navigator,
 			addEventListener: (k, h) => (handlers[k] = h),
 			registration: { showNotification: (title, o) => notes.push(o.body) },
-			clients: { openWindow: (path) => links.push(path) },
+			clients: { matchAll: async () => [], openWindow: (path) => links.push(path) },
 		},
 	});
 	const data = { json: () => ({ type: "update", body: "private", url: "https://example.org" }) };
 	await handlers.push({ data, waitUntil: (p) => p });
 	handlers.notificationclick({ notification: { close() {}, data }, waitUntil: (p) => p });
-	assert.deepEqual(notes, ["An update is available."]);
+	navigator.language = "ja-JP";
+	for (const type of ["update", "test", "pair"])
+		await handlers.push({ data: { json: () => ({ type, body: "private" }) }, waitUntil: (p) => p });
+	assert.deepEqual(notes, [
+		"An update is available.",
+		"新しいお知らせがあります。",
+		"テスト通知",
+		"このデバイスで通知を受け取れるか確認しています。",
+	]);
 	assert.deepEqual(links, ["/"]);
 });
 

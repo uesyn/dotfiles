@@ -93,6 +93,19 @@ stays out of the store tree Pi loads.
 - Check desktop and narrow layouts, light and dark, on an isolated test host.
   Don't exercise settings or session mutations against the running Pi.
 
+## Pi Roam plugin localization
+
+- Use Pi Roam's `plugin.messages` in `messages.ts`, English first, and register
+  `Translations` in the web facet. Update English and Japanese together,
+  including accessible names, placeholders, confirmations and user-facing errors.
+  Keep manifest text in English and contribute Japanese `PluginTexts`.
+- Use `useMessages` in React and `messages.message()` for data. Translate
+  complete sentences with parameters, not fragments joined in English order.
+  Keep agent prompts, tool descriptions, diagnostics and error codes in English.
+- After `npm ci` in `home-manager/pi-roam/plugins/studio/`, run
+  `node --test home-manager/pi-roam/plugins/messages.test.mjs` from the repo
+  root and typecheck the affected plugins.
+
 ## nono
 
 - The profile comes from `home-manager/nono/default.nix` and renders to

@@ -3,7 +3,7 @@ import { CommandScope, ExpandMoreIcon, useMessages, usePageSlot } from "@earendi
 import { PaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import type { SessionPart, SessionPartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useId, useState } from "react";
-import { messages } from "./plugin.ts";
+import { messages } from "./messages.ts";
 import styles from "./layout.module.css";
 
 export type Side = Extract<SessionPart, { slot: "side" }>;

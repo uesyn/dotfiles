@@ -13,6 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { GondolinMachine, type GondolinMachineId, type LocalConfig } from "./contract.ts";
 import type { GondolinManager, GondolinTarget } from "./manager.ts";
+import { messages, problem } from "./messages.ts";
 import { gondolinTransport } from "./src/transport.js";
 
 /** The server and all workers must use this identical filesystem namespace. */
@@ -52,7 +53,7 @@ async function connectMachine(
 	let uploads: string;
 	try {
 		const info = await connection.info(context.abortSignal);
-		if (info.os !== "linux") throw new Error(`Gondolin guest is not Linux: ${info.os}`);
+		if (info.os !== "linux") throw problem(messages.message("notLinux", info.os));
 		uploads = remoteUploadsDir(info);
 		const placed = await placedFolder(env, info.home, context);
 		if (!placed.ok) throw placed.error;

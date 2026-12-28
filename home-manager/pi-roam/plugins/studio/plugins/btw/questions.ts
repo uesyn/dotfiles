@@ -1,10 +1,10 @@
+import { invalidQuestion, type TaskError } from "./messages.ts";
 import {
 	type Context,
 	type NativeWatchable,
 	type SessionId,
 	until,
 	withAbortSignal,
-	invalid,
 } from "@earendil-works/pi-roam/v1";
 import {
 	conversationId,
@@ -35,7 +35,7 @@ import {
 	fits,
 	type Seed,
 } from "./documents.ts";
-import { contextMessages, pack, QuestionError } from "./messages.ts";
+import { contextMessages, pack, QuestionError } from "./context.ts";
 import { enabledRead, readOnly } from "./core.ts";
 
 export const LIMIT = 180000;
@@ -49,7 +49,7 @@ export async function ready(
 	ctx: Context,
 ) {
 	const open = await until(harness, (x) => !!x, ctx);
-	if (!open) throw invalid("args", "セッションを準備中です。");
+	if (!open) throw invalidQuestion("sessionLoading");
 	await open.ready(ctx);
 	const s = settings.value;
 	if (
@@ -59,12 +59,12 @@ export async function ready(
 		open.closing ||
 		open !== harness.value
 	)
-		throw invalid("args", "メインの会話が変更されました。");
+		throw invalidQuestion("mainChanged");
 	const main = await open.durable.conversation(
 		conversationId(conversation),
 		ctx,
 	);
-	if (!main) throw invalid("args", "メインの会話を準備中です。");
+	if (!main) throw invalidQuestion("mainLoading");
 	return { open, main };
 }
 export async function target(
@@ -75,7 +75,7 @@ export async function target(
 	selected?: { provider: string; modelId: string },
 ) {
 	const ref = selected ?? (await main.agent(ctx)).model;
-	if (!ref) throw invalid("args", "メインのモデルを選択してください。");
+	if (!ref) throw invalidQuestion("chooseModel");
 	return {
 		provider: ref.provider,
 		model: ref.modelId,
@@ -106,19 +106,19 @@ export function questionTask(
 		async abort({ input: key }, rt, ctx) {
 			const body = await rt.snapshot(Body, key, ctx);
 			await rt.commit(
-				(tx) => clear(tx, body, key, rt.taskId, "回答を停止しました。"),
+				(tx) => clear(tx, body, key, rt.taskId, "stopped"),
 				ctx,
 			);
 		},
 		phases: {
 			async round({ input: key, state }, rt, context) {
 				const body = await rt.snapshot(Body, key, context);
-				const fail = (reason: string) =>
+				const fail = (reason: TaskError) =>
 					rt.commit((tx) => clear(tx, body, key, rt.taskId, reason), context);
 				if (!body || conversationId(body.conversation) !== rt.conversationId)
-					return fail("質問を利用できません。");
+					return fail("missing");
 				const remaining = body.deadline - Date.now();
-				if (remaining <= 0) return fail("回答がタイムアウトしました。");
+				if (remaining <= 0) return fail("timeout");
 				const lost = new AbortController();
 				const signal = AbortSignal.any([
 					rt.signal,
@@ -126,13 +126,13 @@ export function questionTask(
 					AbortSignal.timeout(Math.min(LIMIT, remaining)),
 				]);
 				const ctx = withAbortSignal(signal, context);
-				let reason = "回答を取得できませんでした。";
+				let reason: TaskError = "failed";
 				try {
 					const { open, main } = await ready(sources, body.conversation, ctx);
 					// A restored task has no original page hold. Watch its owner's live Send grant.
 					const gate = hold(Gate, { session, person: body.person }, ctx);
 					if (!(await until(gate.allowed, (value) => value !== undefined, ctx)))
-						return fail("送信権限がありません。");
+						return fail("noPermission");
 					const revoke = () => lost.abort();
 					void until(gate.allowed, (value) => !value, ctx).then(revoke, revoke);
 					const index = await rt.snapshot(
@@ -144,22 +144,18 @@ export function questionTask(
 						(x) => x.thread === key && x.task === rt.taskId,
 					);
 					const saved = await rt.snapshot(WorkDoc, key, ctx);
-					if (!row || !saved) return fail("質問が変更されました。");
+					if (!row || !saved) return fail("changed");
 					const work = { ...saved };
 					if (work.attempt >= 3)
-						return fail("自動復旧の上限です。もう一度質問してください。");
+						return fail("recoveryLimit");
 					if (work.sends >= 6)
-						return fail(
-							"モデル呼び出しの上限です。質問の範囲を絞ってください。",
-						);
+						return fail("modelLimit");
 					const check = async () => {
 						const agent = await main.agent(ctx);
 						if (work.reads && !enabledRead(agent))
-							throw new QuestionError(
-								"読み取りが無効になったため処理を停止しました。新しい質問を開始してください。",
-							);
+							throw new QuestionError("readDisabled");
 						if (!agent.model)
-							throw new QuestionError("メインのモデルを選択してください。");
+							throw new QuestionError("chooseModel");
 						const s = sources.settings.value;
 						if (
 							!s?.known ||
@@ -174,9 +170,7 @@ export function questionTask(
 							!(await rt.snapshot(Body, key, ctx)) ||
 							!gate.allowed.value
 						)
-							throw new QuestionError(
-								"モデル、作業場所またはセッションが変更されました。新しい質問を開始してください。",
-							);
+							throw new QuestionError("contextChanged");
 						signal.throwIfAborted();
 						return agent;
 					};
@@ -202,7 +196,7 @@ export function questionTask(
 					const agent = await check();
 					const models = rt.models,
 						model = models.getModel(body.provider, body.model);
-					if (!model) return fail("モデルを利用できません。");
+					if (!model) return fail("modelUnavailable");
 					// Never inherit Main's tools; advertise only the current guarded read.
 					const prefix = contextMessages(body.prefix, row.history, model);
 					const read = enabledRead(agent);
@@ -237,9 +231,7 @@ export function questionTask(
 						if (event.type === "text_delta") {
 							text += event.delta;
 							if (text.length > 256000)
-								throw new QuestionError(
-									"回答が長すぎます。質問の範囲を絞ってください。",
-								);
+								throw new QuestionError("answerLimit");
 							if (Date.now() - last > 120) {
 								last = Date.now();
 								partial(rt.taskId, text);
@@ -249,9 +241,7 @@ export function questionTask(
 					const answer = await events.result();
 					await check();
 					if (answer.stopReason === "error" || answer.stopReason === "aborted")
-						return fail(
-							"モデルから回答を取得できませんでした。時間をおいてお試しください。",
-						);
+						return fail("modelFailed");
 					work.cached += answer.usage.cacheRead;
 					work.input +=
 						answer.usage.input +
@@ -261,7 +251,7 @@ export function questionTask(
 					const requests = answer.content.filter((c) => c.type === "toolCall");
 					if (requests.length) {
 						if (work.calls + requests.length > 10 || work.round >= 5)
-							return fail("調査回数の上限に達しました。");
+							return fail("investigationLimit");
 						// Reserve the full batch before reading: interrupted batches also count.
 						let allowed = false;
 						await rt.commit(async (tx) => {
@@ -278,9 +268,7 @@ export function questionTask(
 									? await open.location(body.conversation, ctx)
 									: undefined;
 							if (location && JSON.stringify(location) !== body.location)
-								throw new QuestionError(
-									"作業場所が変更されました。新しい質問を開始してください。",
-								);
+								throw new QuestionError("locationChanged");
 							const env = location ? await open.env(location, ctx) : undefined;
 							await check();
 							const result = await readOnly(
@@ -312,7 +300,7 @@ export function questionTask(
 						.filter((p) => p.type === "text")
 						.map((p) => p.text)
 						.join("\n");
-					if (!response.trim()) return fail("応答が空でした。");
+					if (!response.trim()) return fail("emptyAnswer");
 
 					const pair = {
 						question: row.waiting,
@@ -329,18 +317,16 @@ export function questionTask(
 						live.row.waiting = "";
 						live.row.task = 0;
 						if (!fits(live.index.items))
-							throw new QuestionError(
-								"質問履歴の容量上限です。不要な質問を削除してください。",
-							);
+							throw new QuestionError("historyLimit");
 
 						await tx.retireDoc(WorkDoc, key);
 						return completed;
 					}, ctx);
 				} catch (error) {
 					if (rt.signal.aborted) throw error;
-					if (lost.signal.aborted) reason = "送信権限を確認できません。";
-					else if (signal.aborted) reason = "回答がタイムアウトしました。";
-					else if (error instanceof QuestionError) reason = error.message;
+					if (lost.signal.aborted) reason = "permissionLost";
+					else if (signal.aborted) reason = "timeout";
+					else if (error instanceof QuestionError) reason = error.key;
 					await fail(reason);
 				} finally {
 					lost.abort();

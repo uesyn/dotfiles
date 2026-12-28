@@ -3,23 +3,29 @@ export const POLICY_LIMITS = Object.freeze({ rules: 256, depth: 4, children: 32,
 const token = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = (value, allowed) => Object.keys(value).every(k => allowed.includes(k));
-const fail = message => { throw new Error(`Invalid network policy: ${message}`); };
+export class PolicyError extends Error {
+  constructor(code, message) {
+    super(`Invalid network policy: ${message}`);
+    this.code = code;
+  }
+}
+const fail = (code, message) => { throw new PolicyError(code, message); };
 
 // URL implements the same IDNA and IP parsing on both sides. Strip only the DNS
 // root dot; an empty label elsewhere is not a valid configured domain.
 function normalizeHost(value) {
-  if (typeof value !== 'string' || !value || value.length > 253 || /[\s\/@?#\\%]/u.test(value)) fail('invalid host');
+  if (typeof value !== 'string' || !value || value.length > 253 || /[\s\/@?#\\%]/u.test(value)) fail('invalidHost', 'invalid host');
   let url;
-  try { url = new URL(`http://${value}/`); } catch { fail('invalid host'); }
-  if (url.port || url.username || url.password || (value.startsWith('[') ? !/^\[[^\]]+\]$/.test(value) : value.includes(':'))) fail('host must not include a port');
+  try { url = new URL(`http://${value}/`); } catch { fail('invalidHost', 'invalid host'); }
+  if (url.port || url.username || url.password || (value.startsWith('[') ? !/^\[[^\]]+\]$/.test(value) : value.includes(':'))) fail('hostPort', 'host must not include a port');
   const h = url.hostname.toLowerCase().replace(/\.$/, '');
-  if (!h || (!h.startsWith('[') && (h.includes('..') || h.split('.').some(label => !label || label.length > 63 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u.test(label))))) fail('invalid host');
+  if (!h || (!h.startsWith('[') && (h.includes('..') || h.split('.').some(label => !label || label.length > 63 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u.test(label))))) fail('invalidHost', 'invalid host');
   return h;
 }
 function hostPattern(value) {
-  if (typeof value !== 'string' || !value || value.length > 253 || !/^[a-zA-Z0-9.*-]+$/.test(value) || value.includes('..')) fail('host wildcard supports ASCII letters, digits, dots, hyphens and * only');
+  if (typeof value !== 'string' || !value || value.length > 253 || !/^[a-zA-Z0-9.*-]+$/.test(value) || value.includes('..')) fail('wildcardChars', 'host wildcard supports ASCII letters, digits, dots, hyphens and * only');
   const pattern = value.toLowerCase().replace(/\.$/, '');
-  if (!pattern || pattern.split('.').some(label => !label || label.length > 63)) fail('invalid host wildcard; use ASCII labels and *');
+  if (!pattern || pattern.split('.').some(label => !label || label.length > 63)) fail('badWildcard', 'invalid host wildcard; use ASCII labels and *');
   return pattern;
 }
 function isIp(host) { return host.startsWith('[') || /^\d+\.\d+\.\d+\.\d+$/.test(host); }
@@ -30,30 +36,30 @@ function validPath(path) {
   try { return new URL(`http://policy.invalid${path}`).pathname === path; } catch { return false; }
 }
 function checkLeaf(n) {
-  if (!keys(n, ['type','field','operator','value'])) fail('unknown condition field');
+  if (!keys(n, ['type','field','operator','value'])) fail('unknownField', 'unknown condition field');
   const ops = { host:['exact','domain','subdomain','wildcard'], path:['exact','directory','prefix'], method:['exact'], protocol:['exact'], port:['exact'] };
-  if (!Object.hasOwn(ops,n.field) || !ops[n.field].includes(n.operator)) fail('invalid field or operator');
-  if (n.field === 'port') { if (!Number.isInteger(n.value) || n.value < 1 || n.value > 65535) fail('port must be between 1 and 65535'); return; }
-  if (typeof n.value !== 'string' || !n.value || n.value.length > POLICY_LIMITS.value) fail('condition value is required');
+  if (!Object.hasOwn(ops,n.field) || !ops[n.field].includes(n.operator)) fail('invalidField', 'invalid field or operator');
+  if (n.field === 'port') { if (!Number.isInteger(n.value) || n.value < 1 || n.value > 65535) fail('badPort', 'port must be between 1 and 65535'); return; }
+  if (typeof n.value !== 'string' || !n.value || n.value.length > POLICY_LIMITS.value) fail('missingValue', 'condition value is required');
   if (n.field === 'host') {
     const host = n.operator === 'wildcard' ? hostPattern(n.value) : normalizeHost(n.value);
-    if ((n.operator === 'domain' || n.operator === 'subdomain') && isIp(host)) fail('domain matching requires a domain name');
+    if ((n.operator === 'domain' || n.operator === 'subdomain') && isIp(host)) fail('domainRequired', 'domain matching requires a domain name');
   }
-  if (n.field === 'path' && !validPath(n.value)) fail('path must be an absolute URL path without encoding, backslashes, dot segments, spaces, query or fragment');
-  if (n.field === 'method' && !token.test(n.value)) fail('invalid HTTP method');
-  if (n.field === 'protocol' && !['http','https'].includes(n.value)) fail('protocol must be http or https');
+  if (n.field === 'path' && !validPath(n.value)) fail('invalidPath', 'path must be an absolute URL path without encoding, backslashes, dot segments, spaces, query or fragment');
+  if (n.field === 'method' && !token.test(n.value)) fail('badMethod', 'invalid HTTP method');
+  if (n.field === 'protocol' && !['http','https'].includes(n.value)) fail('badProtocol', 'protocol must be http or https');
 }
 export function validatePolicy(policy) {
-  if (!object(policy) || !keys(policy,['defaultAction','rules']) || !['allow','deny'].includes(policy.defaultAction) || !Array.isArray(policy.rules) || policy.rules.length > POLICY_LIMITS.rules) fail('invalid policy');
+  if (!object(policy) || !keys(policy,['defaultAction','rules']) || !['allow','deny'].includes(policy.defaultAction) || !Array.isArray(policy.rules) || policy.rules.length > POLICY_LIMITS.rules) fail('badPolicy', 'invalid policy');
   let count = 0;
   function visit(n, depth) {
-    if (++count > POLICY_LIMITS.nodes || !object(n)) fail('too many or invalid conditions');
+    if (++count > POLICY_LIMITS.nodes || !object(n)) fail('badConditions', 'too many or invalid conditions');
     if (n.type === 'condition') { checkLeaf(n); return; }
-    if (n.type !== 'group' || depth > POLICY_LIMITS.depth || !keys(n,['type','operator','children']) || !['and','or'].includes(n.operator) || !Array.isArray(n.children) || n.children.length < 1 || n.children.length > POLICY_LIMITS.children) fail('invalid condition group');
+    if (n.type !== 'group' || depth > POLICY_LIMITS.depth || !keys(n,['type','operator','children']) || !['and','or'].includes(n.operator) || !Array.isArray(n.children) || n.children.length < 1 || n.children.length > POLICY_LIMITS.children) fail('badGroup', 'invalid condition group');
     for (const child of n.children) visit(child, depth + 1);
   }
   for (const r of policy.rules) {
-    if (!object(r) || !keys(r,['name','action','condition']) || !['allow','deny'].includes(r.action) || r.condition?.type !== 'group' || (r.name !== undefined && (typeof r.name !== 'string' || !r.name.trim() || r.name.length > POLICY_LIMITS.name))) fail('invalid rule');
+    if (!object(r) || !keys(r,['name','action','condition']) || !['allow','deny'].includes(r.action) || r.condition?.type !== 'group' || (r.name !== undefined && (typeof r.name !== 'string' || !r.name.trim() || r.name.length > POLICY_LIMITS.name))) fail('badRule', 'invalid rule');
     visit(r.condition,1);
   }
 }

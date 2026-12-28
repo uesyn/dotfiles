@@ -11,6 +11,8 @@ import {
 	plugin,
 	usePageSlot,
 	useHeld,
+	useMessages,
+	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
 import { ConversationPicker, useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { SessionParts, sidePart, type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -20,7 +22,7 @@ import { conversationRoute } from "../../review-sdk/conversation.ts";
 import { useLoad } from "../../review-sdk/load.ts";
 import { currentPick, rangeOf, type Picked } from "../../review-sdk/range.ts";
 import { useTurnEnds } from "../../review-sdk/turns.ts";
-import { messages } from "./plugin.ts";
+import { messages, pluginTexts } from "./messages.ts";
 import styles from "./changes.module.css";
 
 // Page-only progress. The working tree and a committed comparison never share a check mark.
@@ -46,6 +48,7 @@ function Viewed({
 	range: VcsRange;
 	path: string;
 }) {
+	const { t } = useMessages(messages);
 	const [viewed, mark] = usePageSlot(viewedFiles, progressKey(session, machine, root, range));
 	return (
 		<label>
@@ -58,20 +61,21 @@ function Viewed({
 			>
 				<Checkbox.Indicator />
 			</Checkbox.Root>{" "}
-			Viewed
+			{t("viewed")}
 		</label>
 	);
 }
 
 const token = plugin("uesyn.changes").sidePart<ConversationKey | undefined>("navigator");
 function Changes({ session, conversation, route }: SidePartProps<ConversationKey | undefined>) {
+	const { t } = useMessages(messages);
 	const selected = route.value ?? conversation;
 	const where = useConversationLocation(session, selected);
 	return (
 		<div className={styles.pane} data-review-changes="">
 			<ConversationPicker session={session} value={selected} onPick={route.go} />
 			{where.kind === "loading" ? (
-				<>Loading…</>
+				<>{t("loading")}</>
 			) : where.kind === "failed" ? (
 				<ErrorLine text={where.error} />
 			) : where.kind !== "ready" || !where.chosen ? (
@@ -98,6 +102,7 @@ function Repository({
 	session: SessionId;
 	conversation: ConversationKey;
 }) {
+	const { t } = useMessages(messages);
 	const held = useHeld(Vcs, { session }, [] as const);
 	const api = held.kind === "ready" ? held.held.plain : undefined;
 	const turns = useTurnEnds(session, conversation);
@@ -109,14 +114,14 @@ function Repository({
 	return (
 		<>
 			<Button density="compact" hierarchy="tertiary" onClick={() => reload((n) => n + 1)}>
-				Refresh changes
+				{t("refresh")}
 			</Button>
 			{stack.kind === "failed" ? (
 				<ErrorLine text={stack.error} />
 			) : stack.kind !== "ready" || !api ? (
-				<>Loading…</>
+				<>{t("loading")}</>
 			) : stack.value.kind === "none" ? (
-				<>No repository</>
+				<>{t("noRepo")}</>
 			) : (
 				<div inert={stack.stale} className={styles.list}>
 					<Ranges session={session} key={stack.value.stack.root} api={api} at={at} stack={stack.value.stack} />
@@ -128,6 +133,7 @@ function Repository({
 
 type Repo = { session: SessionId; api: Calls; at: Location; stack: Stack };
 function Ranges({ session, api, at, stack }: Repo) {
+	const { t } = useMessages(messages);
 	const [picked, pick] = useState<Picked>();
 	const working = stack.revisions[0]?.kind === "working" ? stack.revisions[0].revision : undefined;
 	const current = currentPick(
@@ -138,21 +144,21 @@ function Ranges({ session, api, at, stack }: Repo) {
 	const range = useMemo(() => rangeOf(stack.revisions, current), [stack, picked]);
 	return (
 		<>
-			<strong>{stack.branch || "Detached HEAD"}</strong>
+			<strong>{stack.branch || t("detached")}</strong>
 			<details>
 				<summary>
 					{!range
-						? "No changes"
+						? t("noChanges")
 						: current.kind === "all"
-							? "All changes"
+							? t("allChanges")
 							: range.from === working && range.to === working
-								? "Working tree"
+								? t("working")
 								: `${range.from.slice(0, 8)} … ${range.to.slice(0, 8)}`}
 				</summary>
 				<Button density="compact" onClick={() => pick({ kind: "all" })}>
-					All changes
+					{t("allChanges")}
 				</Button>
-				<p>Shift-click to extend the range.</p>
+				<p>{t("extend")}</p>
 				{stack.revisions.map((r) => (
 					<button
 						key={r.revision}
@@ -166,10 +172,10 @@ function Ranges({ session, api, at, stack }: Repo) {
 							})
 						}
 					>
-						{r.kind === "working" ? "Working tree" : `${r.short} ${r.title}`}
+						{r.kind === "working" ? t("working") : `${r.short} ${r.title}`}
 					</button>
 				))}
-				{stack.cut && <>Older revisions omitted</>}
+				{stack.cut && <>{t("older")}</>}
 			</details>
 			{range && <Listing session={session} key={JSON.stringify(range)} api={api} at={at} stack={stack} range={range} />}
 		</>
@@ -177,13 +183,14 @@ function Ranges({ session, api, at, stack }: Repo) {
 }
 
 function Listing({ session, api, at, stack, range, folder }: Repo & { range: VcsRange; folder?: string }) {
+	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	const [viewed] = usePageSlot(viewedFiles, progressKey(session, at.machine, stack.root, range));
 	const request = useMemo(() => ({ at, range, folder }), [at, range, folder]);
 	const list = useLoad(request, (args, ctx) => api.files(args, ctx));
 	const [expanded, expand] = useState<string[]>([]);
 	if (list.kind === "failed") return <ErrorLine text={list.error} />;
-	if (list.kind !== "ready" || list.stale) return <>Loading…</>;
+	if (list.kind !== "ready" || list.stale) return <>{t("loading")}</>;
 	return (
 		<>
 			{list.value.folders.map((item) => (
@@ -218,10 +225,10 @@ function Listing({ session, api, at, stack, range, folder }: Repo & { range: Vcs
 				>
 					<small>{viewed.includes(file.path) ? "✓" : file.status[0].toUpperCase()}</small>
 					<span>{file.path}</span>
-					<small>{file.binary ? "Binary" : `+${file.additions} −${file.deletions}`}</small>
+					<small>{file.binary ? t("binary") : `+${file.additions} −${file.deletions}`}</small>
 				</button>
 			))}
-			{list.value.cut && <>More files omitted</>}
+			{list.value.cut && <>{t("more")}</>}
 		</>
 	);
 }
@@ -229,6 +236,7 @@ export default defineFacet((_host, self) => {
 	collect(self, ViewerExtensions, [
 		{ id: "uesyn.changes.progress", accepts: (r) => r.kind === "diff", toolbar: Progress },
 	]);
+	self.contribute(PluginTexts, pluginTexts);
 	self.contribute(Translations, messages.translations);
 	self.contribute(SessionParts, [
 		sidePart({

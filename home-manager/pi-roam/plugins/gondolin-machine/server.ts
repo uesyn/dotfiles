@@ -1,4 +1,4 @@
-import { callerKeyOf, type Context, contribute, defineFacet, forbidden } from "@earendil-works/pi-roam/v1";
+import { callerKeyOf, type Context, contribute, defineFacet, forbidden, PluginError } from "@earendil-works/pi-roam/v1";
 import { OwnerAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	MachineHosts,
@@ -11,11 +11,26 @@ import { GondolinManager, type GondolinTarget } from "./manager.ts";
 import { gondolinPlugin } from "./plugin.ts";
 import { gondolinConnector } from "./server-connector.ts";
 import { serveTargets } from "./targets.ts";
-// @ts-expect-error -- the shared JavaScript substrate has no declarations yet
-import { validateNetworkPolicy } from "./src/config.js";
+import { messages, problem } from "./messages.ts";
+import { PolicyError, validatePolicy } from "./network/policy.js";
+
+function validateNetworkPolicy(policy: LocalConfig["networkPolicy"]) {
+	try {
+		validatePolicy(policy);
+	} catch (error) {
+		if (error instanceof PolicyError) throw problem(messages.message(error.code));
+		throw error;
+	}
+}
+
+// VM runtime exceptions are diagnostics, not messages to send across the link.
+function runtimeFailure(error: unknown, key: "startFailure" | "stopFailed"): never {
+	if (error instanceof PluginError) throw error;
+	throw Object.assign(problem(messages.message(key)), { cause: error });
+}
 
 function requireOwner(owner: boolean) {
-	if (!owner) throw forbidden("Only a Pi owner can manage Gondolin machines.");
+	if (!owner) throw forbidden(messages.in(undefined)("ownerOnly"), { message: messages.message("ownerOnly") });
 }
 
 /** Per-machine, non-secret settings; retired with the thing. */
@@ -46,7 +61,7 @@ export class MachineSerial {
 		}
 	}
 	assertPresent(machine: GondolinMachineId): void {
-		if (this.deleted.has(machine)) throw new Error("Gondolin machine was deleted");
+		if (this.deleted.has(machine)) throw problem(messages.message("deleted"));
 	}
 	markDeleted(machine: GondolinMachineId): void {
 		this.deleted.add(machine);
@@ -64,18 +79,18 @@ export default defineFacet((host) => {
 	// keyed.get rather than at(): the latter pins a key and is factory-only.
 	let readConfig: ((machine: GondolinMachineId, ctx: Context) => Promise<LocalConfig>) | undefined;
 	const configFor = async (machine: GondolinMachineId, ctx: Context): Promise<LocalConfig> => {
-		if (!readConfig) throw new Error("Gondolin configuration store is unavailable");
+		if (!readConfig) throw problem(messages.message("storeUnavailable"));
 		return readConfig(machine, ctx);
 	};
 	const targetFor = (machine: GondolinMachineId, ctx: Context): Promise<GondolinTarget> =>
 		serial.run(machine, async () => {
 			serial.assertPresent(machine);
-			if (ctx.abortSignal?.aborted) throw new Error("Gondolin connection aborted");
+			if (ctx.abortSignal?.aborted) throw problem(messages.message("aborted"));
 			const config = await configFor(machine, ctx);
-			if (ctx.abortSignal?.aborted) throw new Error("Gondolin connection aborted");
-			if (!activeManager) throw new Error("Gondolin manager is unavailable");
+			if (ctx.abortSignal?.aborted) throw problem(messages.message("aborted"));
+			if (!activeManager) throw problem(messages.message("managerUnavailable"));
 			if (activeManager.state(machine) !== "running")
-				throw new Error("VM is stopped; start it in the machine settings");
+				throw problem(messages.message("mustStart"));
 			return activeManager.target(machine, config);
 		});
 	contribute(host, gondolinPlugin.id("connector"), (part) => {
@@ -122,9 +137,9 @@ export default defineFacet((host) => {
 					return serial.run(thing, async () => {
 						requireOwner(owner.value);
 						serial.assertPresent(thing);
-						if (!activeManager) throw new Error("Gondolin manager is unavailable");
+						if (!activeManager) throw problem(messages.message("managerUnavailable"));
 						if (activeManager.state(thing) !== "stopped")
-							throw new Error("Stop the VM before changing its settings");
+							throw problem(messages.message("mustStop"));
 						validateNetworkPolicy(config.networkPolicy);
 						await settings.update(() => config, ctx);
 						return null;
@@ -134,9 +149,9 @@ export default defineFacet((host) => {
 					serial.run(thing, async () => {
 						requireOwner(owner.value);
 						serial.assertPresent(thing);
-						if (!activeManager) throw new Error("Gondolin manager is unavailable");
+						if (!activeManager) throw problem(messages.message("managerUnavailable"));
 						const config = await configFor(thing, ctx);
-						await activeManager.target(thing, config);
+						await activeManager.target(thing, config).catch((error) => runtimeFailure(error, "startFailure"));
 						await reconnectMachine(thing, ctx);
 						return null;
 					}),
@@ -144,8 +159,8 @@ export default defineFacet((host) => {
 					serial.run(thing, async () => {
 						requireOwner(owner.value);
 						serial.assertPresent(thing);
-						if (!activeManager) throw new Error("Gondolin manager is unavailable");
-						await activeManager.stop(thing);
+						if (!activeManager) throw problem(messages.message("managerUnavailable"));
+						await activeManager.stop(thing).catch((error) => runtimeFailure(error, "stopFailed"));
 						await reconnectMachine(thing, ctx);
 						return null;
 					}),

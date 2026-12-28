@@ -36,8 +36,14 @@ export class Deliveries {
 
 	assertIdle(session: SessionId, id: CommentId) {
 		const key = `${session}:${id}`;
-		if (this.#pending.has(key)) throw invalid("args", "A selected draft is already being sent.");
-		if (this.#unpublished.has(key)) throw invalid("args", "Already delivered. Retry Send to publish before editing.");
+		if (this.#pending.has(key))
+			throw invalid("args", "A selected draft is already being sent.", {
+				message: messages.message("draftPending"),
+			});
+		if (this.#unpublished.has(key))
+			throw invalid("args", "Already delivered. Retry Send to publish before editing.", {
+				message: messages.message("retryBeforeEdit"),
+			});
 	}
 
 	// Only forget accepted inputs once their drafts have actually been cleared.
@@ -45,7 +51,10 @@ export class Deliveries {
 		this.assertNotClearing(session);
 		const prefix = `${session}:`;
 		for (const key of this.#pending.keys()) {
-			if (key.startsWith(prefix)) throw invalid("args", "A draft is being sent in this session.");
+			if (key.startsWith(prefix))
+				throw invalid("args", "A draft is being sent in this session.", {
+					message: messages.message("sessionPending"),
+				});
 		}
 		this.#clearing.add(session);
 		try {
@@ -58,7 +67,10 @@ export class Deliveries {
 	}
 
 	private assertNotClearing(session: SessionId) {
-		if (this.#clearing.has(session)) throw invalid("args", "This session's comments are being cleared.");
+		if (this.#clearing.has(session))
+			throw invalid("args", "This session's comments are being cleared.", {
+				message: messages.message("clearing"),
+			});
 	}
 
 	wait(session: SessionId, id: CommentId, ctx: Context) {
@@ -75,14 +87,19 @@ export class Deliveries {
 	) {
 		this.assertNotClearing(session);
 		const keys = ids.map((id) => `${session}:${id}`);
-		if (keys.some((key) => this.#pending.has(key))) throw invalid("args", "A selected draft is already being sent.");
+		if (keys.some((key) => this.#pending.has(key)))
+			throw invalid("args", "A selected draft is already being sent.", {
+				message: messages.message("draftPending"),
+			});
 		const publishOnly = keys.some((key) => this.#unpublished.has(key));
 		const digest = createHash("sha256").update(note).digest("hex");
 		if (
 			publishOnly &&
 			keys.some((key) => !this.#unpublished.has(key) || (note && this.#unpublished.get(key) !== digest))
 		)
-			throw invalid("args", "Already delivered. Retry the delivered drafts separately without new instructions.");
+			throw invalid("args", "Already delivered. Retry the delivered drafts separately without new instructions.", {
+				message: messages.message("retrySeparately"),
+			});
 		const { promise, resolve } = Promise.withResolvers<void>();
 		for (const key of keys) this.#pending.set(key, promise);
 		try {
@@ -100,6 +117,7 @@ export class Deliveries {
 						throw invalid(
 							"args",
 							`Delivered to agent but failed to publish drafts. Retry Send on these drafts to publish only: ${String(error)}`,
+							{ message: messages.message("publishFailed") },
 						);
 					await sleep(50 * (attempt + 1), BACKGROUND_CONTEXT);
 				}
@@ -138,10 +156,16 @@ export async function sendDrafts(
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const principal = ctx.principal;
-	if (principal?.kind !== "person") throw forbidden("vcs: only a person sends comments");
+	if (principal?.kind !== "person")
+		throw forbidden("vcs: only a person sends comments", {
+			message: messages.message("peopleSend"),
+		});
 	const data: ReviewCommentsData = { note, root: drafts[0]?.anchor.root ?? "", comments: drafts.map(sentOf) };
 	const text = inputFor(drafts, note);
-	if (!text) throw invalid("args", "Batch exceeds 12,000 characters. Select fewer drafts.");
+	if (!text)
+		throw invalid("args", "Batch exceeds 12,000 characters. Select fewer drafts.", {
+			message: messages.message("batchTooLong"),
+		});
 	if (text.length > SAID_MAX) {
 		throw invalid("args", `vcs: the comments read as ${text.length} characters; at most ${SAID_MAX}`, {
 			message: messages.message("tooLong"),

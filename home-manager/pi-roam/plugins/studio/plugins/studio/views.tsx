@@ -58,7 +58,7 @@ import {
 } from "./panels.ts";
 import type { useShortcuts } from "./tools.tsx";
 import { MobileNavigation } from "./mobile.tsx";
-import { messages } from "./plugin.ts";
+import { messages } from "./messages.ts";
 import styles from "./layout.module.css";
 
 type Edit = (f: (l: Layout) => Layout) => void;

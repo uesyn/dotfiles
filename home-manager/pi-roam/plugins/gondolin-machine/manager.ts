@@ -1,6 +1,7 @@
 import { findSession } from "@earendil-works/gondolin";
 import { piEnvDaemons } from "@earendil-works/pi-roam/v1/server";
 import type { GondolinMachineId, LocalConfig, VmState } from "./contract.ts";
+import { messages, problem } from "./messages.ts";
 // @ts-expect-error -- the JavaScript substrate has no declarations yet
 import { LocalVm } from "./src/local-vm.js";
 
@@ -34,9 +35,9 @@ export class GondolinManager {
 		this.sessionTimeoutMs = options.sessionTimeoutMs ?? 2000;
 		this.createVm = options.createVm ?? ((config) => {
 			const arch = process.arch;
-			if (arch !== "x64" && arch !== "arm64") throw new Error(`No pi-env daemon for Linux ${arch}`);
+			if (arch !== "x64" && arch !== "arm64") throw problem(messages.message("noDaemon", arch));
 			const binary = piEnvDaemons().for({ platform: "linux", arch });
-			if (!binary) throw new Error(`No pi-env daemon for Linux ${arch}`);
+			if (!binary) throw problem(messages.message("noDaemon", arch));
 			return new LocalVm({ ...config, piEnvPath: binary }) as Vm;
 		});
 	}
@@ -94,15 +95,15 @@ export class GondolinManager {
 
 	async target(machine: GondolinMachineId, config: LocalConfig): Promise<GondolinTarget> {
 		return this.serial(machine, async () => {
-			if (this.closing) throw new Error("Gondolin manager is closed");
+			if (this.closing) throw problem(messages.message("managerClosed"));
 			const signature = JSON.stringify(config);
 			const current = this.entries.get(machine);
 			if (current?.config === signature && this.state(machine) === "running") {
-				if (!await this.checkEntry(machine, current)) throw new Error("VM session unavailable; status is unknown");
+				if (!await this.checkEntry(machine, current)) throw problem(messages.message("sessionUnknown"));
 				return current.target;
 			}
-			if (current) throw new Error("Stop the VM before changing settings or starting again");
-			if (this.state(machine) !== "stopped") throw new Error("VM must be stopped before starting");
+			if (current) throw problem(messages.message("stopFirst"));
+			if (this.state(machine) !== "stopped") throw problem(messages.message("notStopped"));
 			this.setState(machine, "starting");
 			let vm: Vm;
 			try { vm = this.createVm(config); }
@@ -112,7 +113,7 @@ export class GondolinManager {
 				const running = await vm.start();
 				entry.id = running.id;
 				const session = await this.lookupSession(running.id);
-				if (!session?.alive) throw new Error("Gondolin session IPC is not available");
+				if (!session?.alive) throw problem(messages.message("ipcUnavailable"));
 				entry.socketPath = session.socketPath;
 				return { socketPath: session.socketPath, daemonPath: "/tmp/pi-env" };
 			})();
@@ -121,7 +122,7 @@ export class GondolinManager {
 			this.entries.set(machine, entry);
 			try {
 				const result = await target;
-				if (this.closing) throw new Error("Gondolin manager is closed");
+				if (this.closing) throw problem(messages.message("managerClosed"));
 				this.setState(machine, "running");
 				this.monitor(machine, entry);
 				return result;
@@ -140,7 +141,7 @@ export class GondolinManager {
 
 	async stop(machine: GondolinMachineId): Promise<void> {
 		await this.serial(machine, async () => {
-			if (this.closing) throw new Error("Gondolin manager is closed");
+			if (this.closing) throw problem(messages.message("managerClosed"));
 			const entry = this.entries.get(machine);
 			if (!entry) { this.setState(machine, "stopped"); return; }
 			this.cancelMonitor(entry);

@@ -1,6 +1,6 @@
 import { Button } from "@earendil-works/elanor-react";
 import { type SessionId, appendedPath, lastName, parentPath, type FolderPath } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, NotAvailable, plugin, useHeld, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, NotAvailable, plugin, useHeld, useMessages, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { SessionParts, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -12,21 +12,24 @@ import { Batch } from "./batch.tsx";
 import { EditorScope, ThreadCard, CommentForm, useReviewAccess, type Review } from "./comments.tsx";
 import { type Comment, Vcs, QUOTE_LINES_MAX } from "./contract.ts";
 import { SelectionForm, type RegionFocus } from "./media.tsx";
+import { messages } from "./messages.ts";
 import styles from "./vcs.module.css";
 
 const fields = ["comments"] as const;
 export function ThreadIndex({ session, machine, folder, hidden, children }: FileIndexProps) {
+	const { t } = useMessages(messages);
 	const hold = useHeld(Vcs, { session }, fields);
 	const rows = hold.kind === "ready" ? hold.held.data.comments.rows : undefined;
 	const counts = useMemo(() => rows && threadedPaths(rows, machine, folder, hidden), [rows, machine, folder, hidden]);
 	return children(
 		counts,
-		hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? "Threads unavailable" : undefined,
+		hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? t("unavailable") : undefined,
 	);
 }
 
 const jump = plugin("uesyn.threads").pageSlot<string>("jump", { initial: "" });
 export function Inbox({ session }: { session: SessionId }) {
+	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	const can = useReviewAccess(session);
 	const [, target] = usePageSlot(jump, JSON.stringify([side?.area, session]));
@@ -43,7 +46,7 @@ export function Inbox({ session }: { session: SessionId }) {
 	const hold = useHeld(Vcs, { session }, fields);
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "unavailable") return <NotAvailable />;
-	if (hold.kind !== "ready") return <>Loading…</>;
+	if (hold.kind !== "ready") return <>{t("loading")}</>;
 	return (
 		<div className={styles.fileScroll} data-threads-inbox="">
 			<Batch can={can} key={session} embedded={locate} review={hold.held.plain} comments={hold.held.data.comments.rows} />
@@ -53,6 +56,7 @@ export function Inbox({ session }: { session: SessionId }) {
 
 // Only this controller reads Threads data. The host owns all three renderers.
 export function ThreadAnnotations({ session, resource, kind, publish, blocked, pin }: Binding) {
+	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	const can = useReviewAccess(session);
 	const { machine, path } = resource;
@@ -168,7 +172,7 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 									side?.open(Viewer, { kind: "diff", machine, root: a.root, path: a.path, range: a.range })
 								}
 							>
-								Changes
+								{t("changes")}
 							</Button>
 						)}
 						{region && placement.kind === "overlay" && <small>#{i + 1}</small>}
@@ -195,13 +199,14 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 			focus: destination,
 			toolbar: <Batch can={can} separateInbox comments={comments} review={review} />,
 			tool: !can.send ? undefined : {
-				label: "Comment",
+				label: t("comment"),
 				lineLimit: QUOTE_LINES_MAX,
 				extend: true,
 				render: (edit) => <NewAnnotation edit={edit} resource={resource} review={review} />,
 			},
 		});
 	}, [
+		t,
 		can,
 		comments,
 		review,
@@ -231,6 +236,7 @@ function NewAnnotation({
 	resource: Binding["resource"];
 	review: Review;
 }) {
+	const { t } = useMessages(messages);
 	const { machine, path } = resource;
 	if ("extract" in selection) {
 		const { page, box, hash } = selection.target;
@@ -252,9 +258,9 @@ function NewAnnotation({
 	const tooBig = lines.length > QUOTE_LINES_MAX || lines.some((line) => line.length > 4000);
 	return (
 		<CommentForm
-			label="Ask about these lines…"
+			label={t("askLines")}
 			heading={
-				tooBig ? `Select up to ${QUOTE_LINES_MAX} lines, each ≤ 4000 characters` : `L${target.from}–${target.to}`
+				tooBig ? t("selectionLimit", QUOTE_LINES_MAX) : t("selectedLines", target.from, target.to)
 			}
 			review={review}
 			onClose={lease.finish}
@@ -275,7 +281,7 @@ function NewAnnotation({
 									ctx,
 								);
 							if (resource.kind !== "file" || target.kind !== "source")
-								throw new Error("Selection no longer available.");
+								throw new Error(t("selectionGone"));
 							return review.source(
 								{
 									machine,

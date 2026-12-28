@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createLanguage } from '@earendil-works/pi-roam/v1';
+import { messages } from '../messages.ts';
 
 // Pi Roam itself depends on esbuild; resolve it from Pi Roam even if npm nests dependencies.
 const { build } = createRequire(import.meta.resolve('@earendil-works/pi-roam/v1/testing'))('esbuild');
@@ -143,4 +145,17 @@ test('preview follows Request URL and method normalization and fails closed on i
  assert.equal(previewDecision(policy,'https://EXAMPLE.com./','get').action,'allow');
  assert.equal(previewDecision(policy,'not a url','GET').reason,'invalid-request');
  assert.equal(previewDecision(policy,'https://example.com/','CONNECT').reason,'invalid-request');
+});
+
+test('Japanese settings translate nested rules, validation and lifecycle warnings', () => {
+ const t = messages.in(createLanguage('ja', {catalogs:new Map(), own:new Map(), locales:[]}, assert.fail));
+ const draft = draftOf(base);
+ draft.networkPolicy.rules.push({action:'allow', condition:{type:'group', operator:'and', children:[{type:'condition', field:'port', operator:'exact', value:0}]}});
+ assert.match(errorOf(draft,t), /ポートは 1〜65535/);
+ draft.networkPolicy.rules[0].condition.children[0].value = 443;
+ const fields = renderToStaticMarkup(createElement(Fields, {t, draft, setDraft(){}, disabled:false}));
+ for (const text of ['ルール 1 を上へ移動','aria-label="共有フォルダー"','placeholder="既定値"']) assert.ok(fields.includes(text), text);
+ const confirm = renderToStaticMarkup(createElement(LifecycleControls, {t, state:'running', canEdit:true, confirming:true, mounts:[]}));
+ assert.match(confirm, /自動保存されません/);
+ assert.match(confirm, /VM を停止/);
 });

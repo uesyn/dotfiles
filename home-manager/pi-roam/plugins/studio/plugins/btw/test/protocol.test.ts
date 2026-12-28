@@ -131,9 +131,9 @@ test(
 			await h.harness(ctx)
 		).durable.waitForTask(running.task as TaskId, ctx);
 		assert.equal(receipt.state.outcome.status, "aborted");
-		assert.match(
+		assert.equal(
 			(await remote.list()).find((row) => row.thread === running.thread)!.error,
-			/モデル/,
+			"contextChanged",
 		);
 		await assert.rejects(remote.start("do not forward", running.thread));
 		assert.doesNotMatch(JSON.stringify(await remote.list()), /discard/);

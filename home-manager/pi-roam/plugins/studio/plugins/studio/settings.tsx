@@ -26,7 +26,7 @@ import { StudioDefaults, useDefaultsReady, useIcons, useReset, useBranches, glyp
 import { useDestinations } from "./placement.ts";
 import { Disclosure, useShortcuts, useTools } from "./tools.tsx";
 import { explorer, zones, moveTool, type Zone } from "./view-preferences.ts";
-import { messages } from "./plugin.ts";
+import { messages } from "./messages.ts";
 import styles from "./tools.module.css";
 
 function isGlyph(value: string): value is keyof typeof glyphs {
@@ -162,7 +162,7 @@ function Rows({ parts }: { parts: readonly SessionPart[] }) {
                         <small>{t("native")}</small>
                       ) : (
                         <IconButton
-                          aria-label={`${t(edge === "floating" ? "removeDialog" : "removeTab")}: ${text(p.title)}`}
+                          aria-label={t(edge === "floating" ? "removeDialog" : "removeTab", text(p.title))}
                           onClick={() => save({ layout: assign(edge, p.part, false) })}
                         >
                           <CloseIcon />
@@ -189,11 +189,11 @@ function Rows({ parts }: { parts: readonly SessionPart[] }) {
                   onChange={(on) => hide(on ? omit.filter((x) => x !== p.part) : [...omit, p.part])}
                 />
               </RowList>
-              <IconButton aria-label={`${t("moveUp")}: ${name}`} disabled={!i} onClick={() => move(i, -1)}>
+              <IconButton aria-label={t("moveUpNamed", name)} disabled={!i} onClick={() => move(i, -1)}>
                 <ArrowUpwardIcon />
               </IconButton>
               <IconButton
-                aria-label={`${t("moveDown")}: ${name}`}
+                aria-label={t("moveDownNamed", name)}
                 disabled={i === entries.length - 1}
                 onClick={() => move(i, 1)}
               >
@@ -228,7 +228,9 @@ function Rows({ parts }: { parts: readonly SessionPart[] }) {
               options={[
                 {
                   value: "",
-                  label: t("auto") + (icons.defaults?.[p.part] ? ` (${t(icons.defaults[p.part]!)})` : ""),
+                  label: icons.defaults?.[p.part]
+                    ? t("defaultIcon", t(icons.defaults[p.part]!))
+                    : t("auto"),
                 },
                 { value: "native", label: t("nativeIcon") },
                 ...Object.keys(glyphs).map((k) => ({ value: k, label: t(k as keyof typeof glyphs) })),

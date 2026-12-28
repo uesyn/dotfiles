@@ -6,12 +6,12 @@ import {
 	type TaskId,
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
+import type { TaskError } from "./messages.ts";
 import { btw } from "./plugin.ts";
 import type { Thread } from "./contract.ts";
 
 export const QUESTION = btw.id("question");
-export const INTERRUPTED =
-	"前の回答が中断されました。もう一度質問してください。";
+export const INTERRUPTED = "interrupted" satisfies TaskError;
 export const indexKey = (person: PersonId, conversation: ConversationKey) =>
 	JSON.stringify([person, conversation]);
 export const Index = defineDocFamily<{ items: Thread[] }, null>({
@@ -91,7 +91,7 @@ export async function clear(
 	body: Seed | undefined,
 	key: string,
 	id: TaskId,
-	error: string,
+	error: TaskError,
 ) {
 	if (body) {
 		const live = await current(tx, body, key, id);

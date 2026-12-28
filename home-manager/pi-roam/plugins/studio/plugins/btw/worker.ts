@@ -1,8 +1,8 @@
+import { invalidQuestion, messages } from "./messages.ts";
 import {
 	defineFacet,
 	contribute,
 	forbidden,
-	invalid,
 	until,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
@@ -30,7 +30,7 @@ import {
 	reconcile,
 } from "./documents.ts";
 import { questionTask, ready, target, same, LIMIT } from "./questions.ts";
-import { conversationText } from "./messages.ts";
+import { conversationText } from "./context.ts";
 
 export default defineFacet((host) => {
 	// Only stream deltas are ephemeral. Reconnecting clients read committed state.
@@ -62,7 +62,9 @@ export default defineFacet((host) => {
 				partial = scope.writable<{ task: number; text: string }[]>([]);
 			function owner() {
 				if (principal.kind !== "person")
-					throw forbidden("本人のみ利用できます。");
+					throw forbidden(messages("personOnly"), {
+						message: messages.message("personOnly"),
+					});
 				return principal.person;
 			}
 			const key = () => indexKey(owner(), conversation);
@@ -158,7 +160,7 @@ export default defineFacet((host) => {
 					const person = owner(),
 						deadline = Date.now() + LIMIT;
 					if (!question.trim())
-						throw invalid("args", "質問を入力してください。");
+						throw invalidQuestion("required");
 					const ctx = withAbortSignal(
 						AbortSignal.any([
 							AbortSignal.timeout(LIMIT),
@@ -185,7 +187,7 @@ export default defineFacet((host) => {
 						let row = index.items.find((x) => x.thread === id);
 						if (!thread) {
 							if (index.items.length >= 32)
-								throw invalid("args", "質問履歴を削除してからお試しください。");
+								throw invalidQuestion("threadLimit");
 							index.items.push({
 								thread: id,
 								task: 0,
@@ -196,15 +198,12 @@ export default defineFacet((host) => {
 							row = index.items[index.items.length - 1];
 						}
 						if (!row || row.task || row.history.length !== turn)
-							throw invalid("args", "質問の状態が変わりました。");
+							throw invalidQuestion("stateChanged");
 						if (index.items.filter((x) => x.task).length >= 4)
-							throw invalid("args", "同時に実行できる質問は4件です。");
+							throw invalidQuestion("concurrencyLimit");
 						const body = await tx.doc(Body, id, seed);
 						if (!same(seed, body))
-							throw invalid(
-								"args",
-								"モデルまたは作業場所の変更後は新しい質問を開始してください。",
-							);
+							throw invalidQuestion("targetChanged");
 						body.deadline = deadline;
 						await tx.doc(WorkDoc, id, null);
 						const taskId = await tx.createTask(task, id, {
@@ -215,10 +214,7 @@ export default defineFacet((host) => {
 						row.error = "";
 						row.waiting = question;
 						if (!fits(index.items))
-							throw invalid(
-								"args",
-								"質問履歴の容量上限です。不要な質問を削除してください。",
-							);
+							throw invalidQuestion("historyLimit");
 						return { thread: id, task: Number(taskId) };
 					}, ctx);
 				},

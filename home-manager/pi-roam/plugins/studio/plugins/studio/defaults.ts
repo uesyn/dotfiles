@@ -13,7 +13,8 @@ import {
   type Static,
   viewer,
 } from "@earendil-works/pi-roam/v1";
-import { messages, studio } from "./plugin.ts";
+import { studio } from "./plugin.ts";
+import { messages } from "./messages.ts";
 
 const views = arr(str({ min: 1 }));
 const layout = {

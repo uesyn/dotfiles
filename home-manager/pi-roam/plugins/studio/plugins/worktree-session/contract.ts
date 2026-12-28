@@ -2,6 +2,7 @@ import {
 	arr,
 	bool,
 	FolderPath,
+	MessageSchema,
 	method,
 	nullable,
 	obj,
@@ -14,14 +15,7 @@ import {
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 
 import { worktreeSessionPlugin as worktrees } from "./plugin.ts";
-export const messages = worktrees.messages({
-	en: {
-		newSession: "New session with worktree…",
-		start: "Start session",
-		deleteSession: "Delete with worktree…",
-		error: (reason: string) => `Worktrees: ${reason}`,
-	},
-});
+export { messages } from "./messages.ts";
 
 const Target = obj({ root: FolderPath, branch: str(), head: str() });
 export type Target = Static<typeof Target>;
@@ -50,7 +44,7 @@ const Impact = obj({
 });
 export type Impact = Static<typeof Impact>;
 export const Worktrees = worktrees.remote("git", {
-	version: 7,
+	version: 8,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -63,7 +57,7 @@ export const Worktrees = worktrees.remote("git", {
 				main: FolderPath,
 				deleteMergedInto: opt(str({ min: 1 })),
 			}),
-			nullable(str()),
+			nullable(MessageSchema),
 		),
 		source: method(obj({ folder: FolderPath }), nullable(Source)),
 		create: method(obj({ folder: FolderPath, plan: Plan }), obj({ folder: FolderPath, target: Target })),
