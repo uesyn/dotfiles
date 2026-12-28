@@ -44,7 +44,7 @@ import { useShell, Repository } from "./workspace.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { StudioMark, Contours } from "./mark.tsx";
-import { type ArchiveAction, ArchiveActions, messages, Studio } from "./plugin.ts";
+import { messages, Studio } from "./plugin.ts";
 import { destination, Sessions } from "./sessions.tsx";
 import styles from "./layout.module.css";
 import mobileStyles from "./mobile.module.css";
@@ -63,20 +63,7 @@ const tabs = web.pageSlot<WorkspaceId[]>("sessions", {
 });
 const info = ["info"] as const;
 
-export default defineFacet((host, self) => {
-  host.serve(ArchiveActions, {
-    compose(table, { report }) {
-      const actions = new Map<string, ArchiveAction>();
-      for (const { plugin, value } of table) {
-        for (const item of value) {
-          if (actions.has(item.id))
-            report({ message: `Duplicate archive action: ${item.id}`, plugins: [plugin] });
-          else actions.set(item.id, item);
-        }
-      }
-      return [...actions.values()].sort((a, b) => a.order - b.order);
-    },
-  });
+export default defineFacet((_host, self) => {
   self.contribute(Translations, messages.translations);
   thingPage(self, Defaults, {
     title: messages.message("defaultsTitle"),

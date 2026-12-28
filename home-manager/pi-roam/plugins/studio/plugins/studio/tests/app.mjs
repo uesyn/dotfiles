@@ -131,7 +131,7 @@ for (const git of [true, false]) {
           await b.evaluate(
             `Array.from(document.querySelectorAll('[data-studio-action]'),e=>e.dataset.studioAction)`,
           ),
-          ["rename", "move", "share", "settings", "archive", "uesyn.worktree-session.delete-session"],
+          ["rename", "move", "share", "settings", "uesyn.worktree-session.delete-session"],
         );
         await b.click('[data-studio-action="uesyn.worktree-session.delete-session"]');
         await wait("[data-delete-session]");
@@ -554,7 +554,7 @@ test(
   "Readers can use panels but not send or create sessions",
   { skip: BROWSER_SKIP, timeout: 85000 },
   async (t) => {
-    let project, session, archived, pi;
+    let project, session, pi;
     const page = await openPage(
       {
         plugins: [root, TEST_MODEL_PROVIDER],
@@ -584,16 +584,6 @@ test(
             },
             ctx,
           );
-          archived = await db.makeWorkspace(
-            {
-              workspace: project,
-              kind: SessionWorkspace.name,
-              name: "Past work",
-              input: {},
-              by: { kind: "person", person: by.person },
-            },
-            ctx,
-          );
           return person(server, { name: "Reader", in: [project], role: "viewer" }, ctx);
         },
       },
@@ -611,15 +601,6 @@ test(
     assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add]')`), false);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-global-settings]')`), false);
     await b.wait(`!!document.querySelector('[data-studio-project-settings="${project}"]')`);
-    const db = await thingsStore(page.server.host, ctx);
-    await db.setArchived({ parent: project, workspace: archived, archived: true }, ctx);
-    await b.click("[data-studio-archive]");
-    await b.wait(`document.querySelector('[data-studio-archived="${archived}"]')?.checkVisibility()`);
-    await b.wait(
-      `document.querySelector('[data-studio-archived]').closest('ul').parentElement.innerText.includes('Viewer test')`,
-    );
-    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-archived] button')`), false);
-    await b.click("[data-studio-regular]");
     await b.click(`[data-studio-more="${session}"]`);
     await b.wait(`!!document.querySelector('[data-studio-action="settings"]')`);
     assert.deepEqual(
@@ -628,6 +609,7 @@ test(
       ),
       ["settings"],
     );
+    const db = await thingsStore(page.server.host, ctx);
     await db.unsetRole({ workspace: project, party: { kind: "person", person: page.as.person } }, ctx);
     await b.wait(`!document.querySelector('[data-studio-area]')`);
     await b.wait(`!document.querySelector('[data-studio-session="${session}"]')`);

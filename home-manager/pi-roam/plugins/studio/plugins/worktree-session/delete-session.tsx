@@ -26,12 +26,7 @@ type DeleteSessionProps = {
 	onRemoved?: (() => void) | undefined;
 };
 
-export function DeleteSession(props: DeleteSessionProps & { archived?: boolean }) {
-	// Never infer a checkout from an archived session's parent.
-	return props.archived ? <DeleteForm {...props} archived /> : <LiveSession {...props} />;
-}
-
-function LiveSession(props: DeleteSessionProps) {
+export function DeleteSession(props: DeleteSessionProps) {
 	const where = useConversationLocation(sessionOf(props.session), undefined);
 	return (
 		<DeleteForm {...props} chosen={where.kind === "ready" ? where.chosen : null} locating={where.kind === "loading"} />
@@ -45,18 +40,16 @@ function DeleteForm({
 	close,
 	chosen,
 	locating,
-	archived,
 }: DeleteSessionProps & {
 	chosen?: Location | null | undefined;
 	locating?: boolean;
-	archived?: boolean;
 }) {
 	const parent = useWorkspace(project, info);
 	const here = parent.kind === "ready" ? parent.held : undefined;
 	const move = here?.can.move;
 	// Keep the project-scoped Git hold while the session disappears during Delete.
 	const [deleting, setDeleting] = useState<Location>();
-	const location = archived ? null : (deleting ?? chosen);
+	const location = deleting ?? chosen;
 	const machine = location?.machine;
 	const folder = location?.folder;
 	const git = useHeld(
@@ -186,8 +179,6 @@ function DeleteForm({
 							</div>
 						)}
 					</>
-				) : archived ? (
-					<RowNote>Archived session only. Worktrees and branches will be kept.</RowNote>
 				) : loading ? (
 					<RowNote>Checking worktree…</RowNote>
 				) : (

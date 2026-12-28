@@ -1,20 +1,7 @@
-import type { Links } from "@earendil-works/pi-roam/v1/web";
-import type { RailAction } from "@earendil-works/pi-roam/v1/web/coding";
-import { type ArchivedRow, type Context, plugin } from "@earendil-works/pi-roam/v1";
+import { plugin } from "@earendil-works/pi-roam/v1";
 
 export const studio = plugin("uesyn.studio");
 export const Studio = studio.app("app");
-// Archived sessions are not rail rows. Plugins must opt in to this separate contract.
-export type SessionAction<Row> = Pick<RailAction, "id" | "order" | "title" | "icon"> & {
-  readonly appliesTo?: (row: Row) => boolean;
-  readonly run: (row: Row, ctx: Context, links: Pick<Links, "open">) => Promise<void>;
-};
-export type ArchiveAction = SessionAction<ArchivedRow>;
-export const ArchiveActions = studio.registry<readonly ArchiveAction[], readonly ArchiveAction[]>(
-  "archive-actions",
-  { version: 1 },
-);
-
 export const messages = studio.messages({
   en: {
     readDefaults: "Read Studio defaults",
@@ -24,19 +11,6 @@ export const messages = studio.messages({
     renameSession: "Rename…",
     moveSession: "Move…",
     shareSession: "Share…",
-    archiveSession: "Archive",
-    archiveTitle: (name: string) => "Archive “" + name + "”?",
-    archiveText: "This hides the session from the list. Restore it from Archive in the sidebar.",
-    regular: "Active",
-    archived: "Archive",
-    archiveSearch: "Search sessions or projects",
-    archiveEmpty: "No archived sessions.",
-    archiveNoMatch: "No matching sessions.",
-    archiveMore: "Load more",
-    restore: "Restore",
-    restoreName: (name: string) => "Restore “" + name + "”",
-    restored: (name: string) => "Restored “" + name + "”.",
-    deleteSession: "Delete session…",
     newThing: "New…",
     unavailable: "Not available",
     loading: "Loading…",
@@ -109,19 +83,6 @@ export const messages = studio.messages({
     renameSession: "名前を変更…",
     moveSession: "移動…",
     shareSession: "共有…",
-    archiveSession: "アーカイブ",
-    archiveTitle: (name: string) => "「" + name + "」をアーカイブしますか？",
-    archiveText: "通常の一覧から非表示になります。サイドバーの「アーカイブ」から復元できます。",
-    regular: "通常",
-    archived: "アーカイブ",
-    archiveSearch: "セッション名・プロジェクト名で検索",
-    archiveEmpty: "アーカイブは空です。",
-    archiveNoMatch: "一致するセッションがありません。",
-    archiveMore: "さらに読み込む",
-    restore: "復元",
-    restoreName: (name: string) => "「" + name + "」を復元",
-    restored: (name: string) => "「" + name + "」を復元しました。",
-    deleteSession: "セッションを削除…",
     newThing: "新規作成…",
     unavailable: "利用できません",
     loading: "読み込み中…",
