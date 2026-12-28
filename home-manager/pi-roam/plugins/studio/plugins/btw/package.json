@@ -1,6 +1,11 @@
 {
-  "name": "local-pi-btw",
+  "name": "pi-roam-btw",
   "version": "0.1.0",
+  "description": "Private read-only questions alongside the main conversation.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "pi-roam-plugin"
+  ],
   "private": true,
   "type": "module",
   "scripts": {

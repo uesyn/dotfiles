@@ -8,7 +8,6 @@ import {
 	builtInPlugin,
 	thingsStore,
 	owner,
-	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	testHarness,
 	testServer,
@@ -16,8 +15,9 @@ import {
 import {
 	fauxAssistantMessage as reply,
 	fauxToolCall,
+	type TaskId,
 } from "@earendil-works/pi-roam/v1/worker";
-import { Side } from "../contract.ts";
+import { client } from "./client.ts";
 
 test(
 	"side calls, tool denial and followups leave main untouched",
@@ -50,6 +50,18 @@ test(
 			ctx,
 		);
 		t.after(() => h.close(ctx));
+		const remote = client(h, principal);
+		let advertised: string[] = [];
+		h.respond([
+			(request) => {
+				advertised = request.messages.flatMap((m) =>
+					m.role === "system" ? (m.toolsAdded?.map((t) => t.name) ?? []) : [],
+				);
+				return reply("cold");
+			},
+		]);
+		await remote.ask("before Main");
+		assert.deepEqual(advertised, ["read"]);
 		const requests: unknown[] = [];
 		h.respond([
 			reply("main"),
@@ -76,33 +88,14 @@ test(
 		assert.equal((await h.ask("hello", ctx)).status, "done");
 		const main = await (await h.harness(ctx)).durable.root(ctx),
 			before = await main.context(ctx);
-		await h.host.root(
-			async (c) => {
-				const remote = await c.get(Side, {
-					session: h.session,
-					conversation: ROOT_CONVERSATION,
-					thread: "test",
-				});
-				const first = await remote.ask!({ question: "first", turn: 0 }, c);
-				assert.equal(first.answer, "side");
-				assert.equal(first.reads, 1);
-				assert.equal(
-					(await remote.ask!({ question: "second", turn: 1 }, c)).answer,
-					"follow",
-				);
-				const other = await c.get(Side, {
-					session: h.session,
-					conversation: ROOT_CONVERSATION,
-					thread: "another",
-				});
-				assert.equal(
-					(await other.ask!({ question: "new topic", turn: 0 }, c)).answer,
-					"fresh",
-				);
-			},
-			ctx,
-			{ principal },
+		const first = await remote.ask("first");
+		assert.equal(first.answer, "side");
+		assert.equal(first.reads, 1);
+		assert.equal(
+			(await remote.ask("second", first.thread, 1)).answer,
+			"follow",
 		);
+		assert.equal((await remote.ask("new topic")).answer, "fresh");
 		assert.match(JSON.stringify(requests[0]), /hello/);
 		assert.match(
 			JSON.stringify(requests[1]),
@@ -111,11 +104,87 @@ test(
 		assert.match(JSON.stringify(requests[2]), /Private read-only questions/);
 		assert.match(JSON.stringify(requests[3]), /first/);
 		assert.doesNotMatch(
+			JSON.stringify(requests[3]),
+			/Private read-only questions|Only enabled project file reads/,
+		);
+		assert.doesNotMatch(
 			JSON.stringify(requests[4]),
 			/Private read-only questions/,
 		);
 
-		assert.deepEqual((await main.context(ctx)).messages, before.messages);
+		// Finish a read round, interrupt the next request, and resume from its committed result.
+		const afterRead = Promise.withResolvers<void>();
+		let restored = "";
+		h.respond([
+			reply([fauxToolCall("read", { path: "plugin.json" })], {
+				stopReason: "toolUse",
+			}),
+			async (_, options) => {
+				afterRead.resolve();
+				await new Promise<void>((resolve) =>
+					options!.signal!.addEventListener("abort", () => resolve(), {
+						once: true,
+					}),
+				);
+				return reply("late");
+			},
+			(request) => {
+				restored = JSON.stringify(request.messages);
+				return reply("recovered");
+			},
+		]);
+		const checkpoint = await remote.start("checkpoint");
+		await afterRead.promise;
+		await h.restart(ctx);
+		const resumed = (await h.harness(ctx)).durable;
+		const receipt = await resumed.waitForTask(checkpoint.task as TaskId, ctx);
+		assert.equal(receipt.state.outcome.status, "completed");
+		assert.match(restored, /Private read-only questions/);
+		const recovered = (await remote.list()).find(
+			(x) => x.thread === checkpoint.thread,
+		);
+		assert.equal(recovered?.history[0]?.answer, "recovered");
+		assert.equal(recovered?.history[0]?.reads, 1);
+		assert.doesNotMatch(
+			JSON.stringify(recovered),
+			/Private read-only questions/,
+		);
+		assert.deepEqual(
+			(await (await resumed.root(ctx)).context(ctx)).messages,
+			before.messages,
+		);
+		// Disable read after committing a result but before the interrupted round resumes.
+		const entered = Promise.withResolvers<void>();
+		let sends = 0;
+		h.respond([
+			reply([fauxToolCall("read", { path: "plugin.json" })], {
+				stopReason: "toolUse",
+			}),
+			async (_, options) => {
+				entered.resolve();
+				await new Promise<void>((r) =>
+					options!.signal!.addEventListener("abort", () => r(), { once: true }),
+				);
+				return reply("late");
+			},
+			() => {
+				sends++;
+				return reply("unexpected");
+			},
+		]);
+		const blocked = await remote.start("lost read");
+		await entered.promise;
+		await (await resumed.root(ctx)).configure({ tools: [] }, ctx);
+		await h.restart(ctx);
+		const result = await (
+			await h.harness(ctx)
+		).durable.waitForTask(blocked.task as TaskId, ctx);
+		assert.equal(result.state.outcome.status, "aborted");
+		assert.equal(sends, 0);
+		assert.match(
+			(await remote.list()).find((row) => row.thread === blocked.thread)!.error,
+			/読み取り/,
+		);
 		assert.deepEqual(h.errors, []);
 		assert.deepEqual(s.errors, []);
 	},

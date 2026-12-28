@@ -33,3 +33,35 @@ test("drop incomplete tool rounds without touching main", () => {
 	assert.deepEqual(snapshot(main), [a]);
 	assert.equal(main.length, 2);
 });
+import { conversationText, pack, QuestionError } from "../messages.ts";
+test("only visible text persists; checkpoints keep signatures but not diagnostics", () => {
+	const answer = fauxAssistantMessage([
+		{ type: "text", text: "visible" },
+		{ type: "thinking", thinking: "secret", thinkingSignature: "signed" },
+		{ type: "thinking", thinking: "unsigned" },
+	]);
+	answer.responseId = "tracking";
+	const messages = [
+		answer,
+		{
+			role: "toolResult" as const,
+			timestamp: 1,
+			toolCallId: "x",
+			toolName: "read",
+			content: [{ type: "text" as const, text: "file bytes" }],
+			isError: false,
+			details: { secret: "diagnostic" },
+		},
+	];
+	assert.deepEqual(JSON.parse(conversationText(messages)), [
+		{ role: "assistant", text: "visible" },
+	]);
+	const saved = pack(messages);
+	assert.match(saved, /file bytes/);
+	assert.match(saved, /signed/);
+	assert.doesNotMatch(saved, /tracking|diagnostic|unsigned/);
+	assert.throws(
+		() => pack([fauxAssistantMessage("x".repeat(4 * 1024 * 1024))]),
+		QuestionError,
+	);
+});

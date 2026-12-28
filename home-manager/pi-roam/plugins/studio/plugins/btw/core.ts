@@ -47,6 +47,12 @@ export function readArgs(call: ToolCall) {
 		...(typeof limit === "number" ? { limit } : {}),
 	};
 }
+export function enabledRead(agent: Agent) {
+	if (!agent.tools.some((x) => x.name === "read")) return;
+	return agent.extensions
+		.find((e) => e.name === "pi.tools.coding")
+		?.tools?.find((x) => x.name === "read");
+}
 export async function readOnly(
 	call: ToolCall,
 	agent: Agent,
@@ -72,10 +78,8 @@ export async function readOnly(
 	};
 	const args = readArgs(call);
 	if (!args || !env) return denied;
-	const tool = agent.extensions
-		.find((e) => e.name === "pi.tools.coding")
-		?.tools?.find((x) => x.name === "read");
-	if (!tool || !agent.tools.some((x) => x.name === "read")) return denied;
+	const tool = enabledRead(agent);
+	if (!tool) return denied;
 	try {
 		const root = await env.canonicalPath(env.cwd, ctx),
 			absolute = await env.absolutePath(args.path, ctx);

@@ -668,6 +668,7 @@ test(
     assert.equal(await b.evaluate(focused), false);
     await b.click(launch);
     await b.wait(focused);
+    await b.type("[data-btw-input]", "keep this draft");
     await b.click('[data-btw] button[aria-label="新しい質問"]');
     await b.wait(`document.querySelectorAll('[data-btw-input]').length===2 && ${focused}`);
     assert.deepEqual(page.server.pageErrors, []);

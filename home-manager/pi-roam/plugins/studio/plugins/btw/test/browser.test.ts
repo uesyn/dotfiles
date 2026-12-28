@@ -19,7 +19,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 	test(
 		`composer and pane ${viewport.width}`,
-		{ skip: BROWSER_SKIP, timeout: 30000 },
+		{ skip: BROWSER_SKIP, timeout: 90000 },
 		async () => {
 			const copy = await mkdtemp(join(tmpdir(), "btw-web-"));
 			try {
@@ -74,8 +74,13 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					const launch = 'button[title="ちょっと質問"]';
 					if (viewport.phone) {
 						const target = await b.box(launch);
-						assert.ok(target.width >= 48 && target.height >= 48, JSON.stringify(target));
-						assert.ok(target.x >= 0 && target.x + target.width <= viewport.width);
+						assert.ok(
+							target.width >= 48 && target.height >= 48,
+							JSON.stringify(target),
+						);
+						assert.ok(
+							target.x >= 0 && target.x + target.width <= viewport.width,
+						);
 						assert.equal((await b.box(`${launch} svg`)).width, 24);
 					}
 					await b.click(launch);
@@ -103,6 +108,12 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					assert.deepEqual(fonts[1], fonts[0], "answer typography");
 					assert.deepEqual(fonts[3], fonts[2], "question typography");
 					assert.deepEqual(fonts[5], fonts[4], "composer typography");
+					for (const scheme of ["dark", "light"] as const) {
+						await b.colorScheme(scheme);
+						await b.wait(
+							`document.querySelector('[data-btw] [aria-label="質問を削除"]')?.checkVisibility() && document.documentElement.scrollWidth<=innerWidth`,
+						);
+					}
 					if (process.env.BTW_SHOT)
 						await b.screenshot(`${process.env.BTW_SHOT}-${viewport.width}.png`);
 					if (viewport.phone) {
@@ -135,6 +146,50 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 						if (process.env.BTW_SHOT)
 							await b.screenshot(process.env.BTW_SHOT + "-keyboard.png");
 					}
+					await b.click('[data-btw] button[aria-label="新しい質問"]');
+					await b.click('[data-btw] button[aria-label="新しい質問"]');
+					await b.wait(
+						`document.querySelectorAll('[data-btw] option').length===2`,
+					);
+					await b.click('[data-btw] [aria-label="下書きを破棄"]');
+					await b.wait(
+						`document.querySelectorAll('[data-btw] option').length===1`,
+					);
+					await b.click('[data-btw] button[aria-label="新しい質問"]');
+					await b.type(
+						"[data-btw-thread]:not([hidden]) [data-btw-input]",
+						"draft only",
+					);
+					await b.click('[data-btw] [aria-label="下書きを破棄"]');
+					await b.wait(`!!document.querySelector('[data-things-confirm-go]')`);
+					await b.click("[data-things-confirm-go]");
+					await b.wait(
+						`document.querySelectorAll('[data-btw] option').length===1`,
+					);
+					// A fresh page must restore persisted messages, not the previous component's state.
+					await page.open("/at/w/" + workspace);
+					await b.wait(`!!document.querySelector('${launch}')`);
+					await b.click(launch);
+					await b.wait(
+						`document.querySelector('[data-btw]')?.innerText.includes('side reply')`,
+					);
+					await b.click('[data-btw] [aria-label="質問を削除"]');
+					await b.wait(`!!document.querySelector('[data-things-confirm-go]')`);
+					await b.click("[data-things-confirm-cancel]");
+					await b.wait(`!document.querySelector('[data-things-confirm-go]')`);
+					await b.click('[data-btw] [aria-label="質問を削除"]');
+					await b.wait(`!!document.querySelector('[data-things-confirm-go]')`);
+					await b.click("[data-things-confirm-go]");
+					await b.wait(
+						`!document.querySelector('[data-things-confirm-go]') && !!document.querySelector('[data-btw-input]') && !document.querySelector('[data-btw] select')`,
+					);
+					assert.equal(
+						await b.evaluate(
+							`document.querySelector('[data-btw]').innerText.includes('side reply')`,
+						),
+						false,
+					);
+					assert.deepEqual(page.server.pageErrors, []);
 				} finally {
 					await page.close(ctx);
 				}

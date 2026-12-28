@@ -19,6 +19,8 @@ import {
 	useHeld,
 	useAction,
 	ForumIcon,
+	ConfirmSheet,
+	DeleteIcon,
 	AddIcon,
 	ArrowDownwardIcon,
 	LockIcon,
@@ -35,7 +37,7 @@ import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useRef, useState, useEffect, useLayoutEffect } from "react";
 
 import { btw } from "./plugin.ts";
-import { Side } from "./contract.ts";
+import { History, type Thread } from "./contract.ts";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import styles from "./btw.module.css";
@@ -77,13 +79,6 @@ function Launch({ where }: ComposerButtonProps) {
 	) : null;
 }
 type Place = { session: SessionId; conversation: ConversationKey };
-type Thread = { thread: string; label: string };
-function newThread(): Thread {
-	return {
-		thread: crypto.getRandomValues(new Uint32Array(4)).join("-"),
-		label: "新しい質問",
-	};
-}
 function Button(place: Place) {
 	const phone = useNarrowViewport();
 	const main = useMainConversation(place.session);
@@ -125,33 +120,84 @@ function View({ session, conversation }: Place) {
 		/>
 	);
 }
+const empty: Thread = {
+	thread: "",
+	history: [],
+	waiting: "",
+	error: "",
+	task: 0,
+};
 function Threads(place: Place) {
 	const [, requestFocus] = usePageSlot(focusRequest, useSessionSide()?.area);
-	const [threads, set] = useState(() => [newThread()]);
-	const [current, choose] = useState(threads[0]!.thread);
-	function start() {
-		const next = newThread();
-		set((old) => [...old, next]);
-		choose(next.thread);
+	const hold = useHeld(History, place, ["threads", "loaded", "partial"]);
+	const ready = hold.kind === "ready" ? hold.held : undefined,
+		send = ready?.can.send;
+	const { run, overlap, pending } = useAction(ready);
+	const [selected, select] = useState<string>(),
+		[deleting, remove] = useState<string>();
+	const [drafts, setDrafts] = useState<string[]>([]);
+	const [blank, resetBlank] = useState("draft");
+	const [nonempty, mark] = useState<Set<string>>(() => new Set());
+	const rows = ready?.data.threads;
+	if (!send || !ready?.data.loaded || !rows)
+		return (
+			<p>
+				{hold.kind === "loading" || send ? "接続中…" : "質問を利用できません"}
+			</p>
+		);
+	// Keep unsent drafts local. Only the worker can issue a stored thread ID.
+	const options = [...rows, ...drafts.map((thread) => ({ ...empty, thread }))];
+	if (!options.length || (nonempty.has(blank) && !drafts.includes(blank)))
+		options.push({ ...empty, thread: blank });
+	const thread =
+		options.find((t) => t.thread === selected)?.thread ??
+		options.at(-1)!.thread;
+	function choose(id: string) {
+		select(id);
 		requestFocus(true);
+	}
+	const localThread = thread.startsWith("draft");
+	const reusable = options.find(
+		(t) => t.thread.startsWith("draft") && !nonempty.has(t.thread),
+	);
+	function discard(id: string) {
+		if (id === blank) resetBlank("draft-" + crypto.randomUUID());
+		mark((old) => {
+			const next = new Set(old);
+			next.delete(id);
+			return next;
+		});
+		setDrafts((old) => old.filter((item) => item !== id));
+	}
+	function start() {
+		if (reusable) return choose(reusable.thread);
+		const next = "draft-" + crypto.randomUUID();
+		setDrafts([
+			...options
+				.filter((t) => t.thread.startsWith("draft"))
+				.map((t) => t.thread),
+			next,
+		]);
+		choose(next);
 	}
 	return (
 		<div data-btw="" className={styles.box}>
 			<header className={styles.bar}>
-				{threads.length > 1 && (
+				{(rows.length > 0 || drafts.length > 1) && (
 					<label className={styles.history} title="質問履歴">
 						<HistoryIcon />
 						<select
 							aria-label="質問履歴"
-							value={current}
-							onChange={(e) => {
-								choose(e.target.value);
-								requestFocus(true);
-							}}
+							value={thread}
+							onChange={(e) => choose(e.target.value)}
 						>
-							{threads.map((t, i) => (
+							{options.map((t, i) => (
 								<option key={t.thread} value={t.thread}>
-									{i + 1} · {t.label}
+									{i + 1} ·{" "}
+									{(t.history[0]?.question || t.waiting || "新しい質問").slice(
+										0,
+										26,
+									)}
 								</option>
 							))}
 						</select>
@@ -162,24 +208,107 @@ function Threads(place: Place) {
 					hierarchy="tertiary"
 					density="compact"
 					iconStart={<AddIcon />}
-					onClick={() => start()}
+					disabled={pending || (!reusable && drafts.length >= 32)}
+					onClick={start}
 				>
 					<span className={styles.newLabel}>新しい質問</span>
 				</ActionButton>
+				{localThread ? (
+					(options.length > 1 || nonempty.has(thread)) && (
+						<IconButton
+							hierarchy="tertiary"
+							disabled={pending}
+							aria-label="下書きを破棄"
+							title="下書きを破棄"
+							onClick={() => {
+								if (nonempty.has(thread)) remove(thread);
+								else discard(thread);
+							}}
+						>
+							<DeleteIcon />
+						</IconButton>
+					)
+				) : (
+					<IconButton
+						hierarchy="tertiary"
+						aria-label="質問を削除"
+						title="質問を削除"
+						onClick={() => remove(thread)}
+					>
+						<DeleteIcon />
+					</IconButton>
+				)}
 			</header>
-			{threads.map((t) => (
-				<Chat
-					key={t.thread}
-					{...place}
-					{...t}
-					active={t.thread === current}
-					labelChanged={(label) =>
-						set((old) =>
-							old.map((x) => (x.thread === t.thread ? { ...x, label } : x)),
-						)
+			{deleting && (
+				<ConfirmSheet
+					title={
+						deleting.startsWith("draft")
+							? "この下書きを破棄しますか？"
+							: "この質問を削除しますか？"
 					}
+					text={
+						deleting.startsWith("draft")
+							? "入力した内容は元に戻せません。"
+							: "回答中の場合は停止し、この質問とすべての回答を履歴から削除します。元に戻せません。"
+					}
+					act={deleting.startsWith("draft") ? "破棄する" : "削除する"}
+					onClose={() => remove(undefined)}
+					onConfirm={async (ctx) => {
+						if (deleting.startsWith("draft")) discard(deleting);
+						else await send.remove({ thread: deleting }, ctx);
+					}}
 				/>
-			))}
+			)}
+			{options.map((row) => {
+				const id = row.thread,
+					local = id.startsWith("draft");
+				return (
+					<Chat
+						key={id}
+						onDraft={
+							local
+								? (filled) => {
+										mark((old) => {
+											if (old.has(id) === filled) return old;
+											const next = new Set(old);
+											if (filled) next.add(id);
+											else next.delete(id);
+											return next;
+										});
+									}
+								: undefined
+						}
+						active={id === thread}
+						row={row}
+						partial={ready.data.partial.find((x) => x.task === row.task)?.text}
+						pending={pending}
+						stop={() =>
+							void overlap((ctx) =>
+								send.stop({ thread: id, task: row.task }, ctx),
+							)
+						}
+						submit={async (question) => {
+							const result = await run((ctx) =>
+								send.start(
+									{
+										thread: local ? "" : id,
+										turn: row.history.length,
+										question,
+									},
+									ctx,
+								),
+							);
+							if (result.kind !== "done")
+								return result.kind === "failed" ? result.error : "送信中です";
+							if (local) {
+								discard(id);
+								choose(result.value.thread);
+							}
+							return "";
+						}}
+					/>
+				);
+			})}
 		</div>
 	);
 }
@@ -194,26 +323,29 @@ function Question({ text }: { text: string }) {
 		</Message.Root>
 	);
 }
-type Pair = { question: string; answer: string; stats: string };
 function Chat({
-	session,
-	conversation,
-	thread,
+	onDraft,
+	row,
+	partial,
+	pending,
+	submit,
+	stop,
 	active,
-	labelChanged,
-}: Place & Thread & { active: boolean; labelChanged: (s: string) => void }) {
-	const hold = useHeld(Side, { session, conversation, thread }, ["partial"]);
-	const ready = hold.kind === "ready" ? hold.held : undefined,
-		send = ready?.can.send;
-	const { run, overlap, pending } = useAction(ready);
-	const [history, set] = useState<Pair[]>([]),
-		[draft, edit] = useState(""),
-		[waiting, wait] = useState(""),
+}: {
+	onDraft: ((filled: boolean) => void) | undefined;
+	active: boolean;
+	row: Thread;
+	partial: string | undefined;
+	pending: boolean;
+	submit: (question: string) => Promise<string>;
+	stop: () => void;
+}) {
+	const { history, waiting } = row;
+	const [draft, edit] = useState(""),
 		[error, fail] = useState(""),
 		[follow, stick] = useState(true);
 	const log = useRef<HTMLDivElement>(null),
-		field = useRef<HTMLDivElement>(null),
-		partial = ready?.data.partial;
+		field = useRef<HTMLDivElement>(null);
 	const shown = usePaneShown();
 	const [requested, requestFocus] = usePageSlot(
 		focusRequest,
@@ -235,41 +367,21 @@ function Chat({
 		if (active && shown && follow) bottom();
 	}, [history, waiting, partial, active, shown, follow, error]);
 	async function ask(text: string) {
-		if (!send || pending || !text.trim()) return;
+		if (pending || !text.trim()) return;
 		const question = text.trim();
 		if (question.length > 16000) {
 			fail("16,000文字以内で入力してください。");
 			return;
 		}
 		fail("");
-		wait(question);
-		edit("");
 		stick(true);
 		field.current?.focus();
-		const result = await run((ctx) =>
-			send.ask({ question, turn: history.length }, ctx),
-		);
-		wait("");
-		if (result.kind !== "done") {
+		edit("");
+		const problem = await submit(question);
+		if (problem) {
+			fail(problem);
 			edit((x) => (x ? question + "\n" + x : question));
-			fail(result.kind === "failed" ? result.error : "回答中です");
-			return;
 		}
-		if (!history.length) labelChanged(question.slice(0, 26));
-		const { answer, cached, input, reads } = result.value;
-		set((prev) => [
-			...prev,
-			{
-				question,
-				answer,
-				stats: [
-					reads ? `読み取り ${reads} 回` : "",
-					input ? `キャッシュ ${Math.round((cached / input) * 100)}%` : "",
-				]
-					.filter(Boolean)
-					.join(" · "),
-			},
-		]);
 	}
 	return (
 		<section data-btw-thread="" className={styles.thread} hidden={!active}>
@@ -301,7 +413,14 @@ function Chat({
 									errorLabel="コピーできませんでした"
 									value={row.answer}
 								/>
-								{row.stats}
+								{[
+									row.reads ? `読み取り ${row.reads} 回` : "",
+									row.input
+										? `キャッシュ ${Math.round((row.cached / row.input) * 100)}%`
+										: "",
+								]
+									.filter(Boolean)
+									.join(" · ")}
 							</div>
 						</div>
 					))}
@@ -310,8 +429,8 @@ function Chat({
 							<Question text={waiting} />
 							<Markdown
 								components={imageLinks}
-								text={partial || "回答中…"}
-								writing
+								text={row.error || partial || "回答中…"}
+								writing={!!row.task}
 								breaks
 							/>
 						</div>
@@ -333,9 +452,13 @@ function Chat({
 			<Composer.Root
 				value={draft ? [draft] : []}
 				toText={(v) => v.join("")}
-				onValueChange={(v) => edit(v.join(""))}
+				onValueChange={(v) => {
+					const text = v.join("");
+					edit(text);
+					onDraft?.(!!text);
+				}}
 				onSubmit={(v) => {
-					if (!waiting) void ask(v.join(""));
+					if (!row.task) void ask(v.join(""));
 				}}
 				submitShortcut={
 					window.matchMedia("(pointer: coarse)").matches ? "mod-enter" : "enter"
@@ -353,22 +476,18 @@ function Chat({
 						<Composer.Controls>
 							<div className={styles.note}>
 								<LockIcon />
-								{send
-									? "読み取り専用 · メインには追加されません"
-									: hold.kind === "loading"
-										? "接続中…"
-										: "質問を利用できません"}
+								読み取り専用 · 質問履歴は保存されます
 							</div>
-							{waiting ? (
+							{row.task ? (
 								<Composer.Stop
 									aria-label="回答を停止"
 									semantic="information"
-									onClick={() => send && void overlap((ctx) => send.stop(ctx))}
+									onClick={stop}
 								/>
 							) : (
 								<Composer.Submit
 									aria-label="送信"
-									disabled={!send || !draft.trim() || pending}
+									disabled={!draft.trim() || pending}
 								/>
 							)}
 						</Composer.Controls>
