@@ -34,7 +34,7 @@ or erased. Review permissions and select Studio again as the default app if
 needed. Use `uesyn.studio.app` for links and `uesyn.studio.defaults` for policy.
 Project **+** always opens Worktree Session, including its explicit Local
 option. Session deletion uses the Worktree Session confirmation. By default it
-keeps the checkout and branch. Archived sessions cannot remove Git resources.
+keeps the checkout and branch. Studio lists only active sessions.
 
 ## Development
 

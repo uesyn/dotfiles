@@ -13,28 +13,14 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   **New session** reveals the list and focuses the current project's **+** if available.
 - Open **⋯** on a session, right-click it, or focus it and press Shift+F10
   or the Menu key. The menu targets that row without selecting it. Depending
-  on permissions it offers Rename, Move, Share, Settings, Archive and Delete.
+  on permissions it offers Rename, Move, Share, Settings and Delete.
   Studio merges applicable `CodingRailRows` and `CodingRailActions` items by
-  `order`, with built-ins first on ties and Archive and Delete always last.
+  `order`, with built-ins first on ties and Delete always last.
   Plugin actions enforce their own permissions and confirmations.
-  Switch from **Active** to **Archive** above the list to find archived sessions
-  by session or project name. The archive count shows loaded sessions; a +
-  means there are older entries to load. Searching automatically loads
-  older pages until the archive is exhausted or loading fails. Press Esc to clear the search.
-  **Restore** returns a session to its original place without leaving Archive.
-  Archived rows also have a **⋯** menu. Only people with Move permission
-  there see Restore and Delete. **Restore session…** in the command menu also
-  restores and opens the session. Coding rail actions (including Worktree Session
-  deletion) are never evaluated for archived sessions.
-  To opt in, contribute to Studio's `ArchiveActions` web registry
-  (`uesyn.studio.archive-actions`, version 1). Its `ArchiveAction` entries use
-  the same fields as `RailAction`, but `appliesTo` and `run` receive the original
-  `ArchivedRow`, including `parent` and `archivedAt`. See `tests/fixtures/actions/web.ts`.
   **Delete with worktree…** is the only delete action for active sessions.
   It defaults to deleting only the session and history. Removing the checkout
   and deleting a verified merged branch require separate explicit choices.
-  **Delete session…** on archived rows uses Worktree Session's session-only
-  form and never offers Git cleanup. Both actions require Move permission.
+  Deletion requires Move permission.
 - Select a session or an open tab to work in it. Middle-click or use × to close. Closing a tab does not
   archive or delete anything. Closing the last tab leaves an empty editor.
   Launching Studio at Home resumes the last accessible session when possible;
@@ -54,8 +40,8 @@ contributes a session drawer button and a session title, without replacing
 `TitleBarView`. On a host-managed phone bar the session controls move into
 Studio's own row instead.
 
-- **Sessions** opens the project and session drawer, including Archive,
-  project settings and Global settings.
+- **Sessions** opens the project and session drawer, including project settings
+  and Global settings.
 - **Session title** lists open sessions. Use ↑/↓ to reorder, × to close.
 
 The second row belongs to the session. It uses Elanor tabs and icon
@@ -146,7 +132,7 @@ Studio uses Worktree Session's `uesyn.worktree-session.new-session` action and
 `uesyn.worktree-session.delete-session` menu metadata via `CodingRailActions`.
 Worktree Session exposes the same `delete-session-sheet` used in Coding through
 `Components`. Studio keeps it mounted across row removal and returns to the
-previous tab after a successful deletion. Archived rows skip Git probing.
+previous tab after a successful deletion.
 No action falls back to built-in creation or deletion. `sessions.showBranches` remains a layout setting.
 
 ## Studio defaults

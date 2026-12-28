@@ -1,9 +1,7 @@
-import { Button, IconButton, Search, SegmentedControl } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import {
   sessionOf,
   mayMake,
-  PI_WORKSPACE,
-  type ArchivedRow,
   type ChildRow,
   type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -11,7 +9,6 @@ import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   AddIcon,
-  ArchiveIcon,
   ChevronRightIcon,
   ExpandMoreIcon,
   FolderIcon,
@@ -21,8 +18,6 @@ import {
   ErrorLine,
   NotAvailable,
   useAction,
-  useArchived,
-  useRolePlaces,
   useLinks,
   useMessages,
   useMessageText,
@@ -35,7 +30,7 @@ import { CommandMenuButton } from "@earendil-works/pi-roam/v1/web/commands";
 import { SessionDeletes, SessionRow } from "./session-menu.tsx";
 import { BranchLabel } from "./workspace.tsx";
 import styles from "./layout.module.css";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, useContext, useEffect, useState, type RefObject } from "react";
 import { messages, Studio } from "./plugin.ts";
 
 const CreationTarget = createContext<{
@@ -237,196 +232,6 @@ function Level({
   );
 }
 
-const info = ["info"] as const;
-
-function ArchiveGroup({
-  parent,
-  rows,
-  query,
-  restored,
-}: {
-  parent: WorkspaceId;
-  rows: ArchivedRow[];
-  query: string;
-  restored: (name: string) => void;
-}) {
-  const { t } = useMessages(messages);
-  const place = useWorkspace(parent, info);
-  const held = place.kind === "ready" ? place.held : undefined;
-  const move = held?.can.move;
-  const action = useAction(held);
-  const name = parent === PI_WORKSPACE ? t("global") : held?.data.info.name;
-  const matches = name?.toLowerCase().includes(query)
-    ? rows
-    : rows.filter((row) => row.name.toLowerCase().includes(query));
-  if (!matches.length && place.kind === "ready") return null;
-  return (
-    <li className={styles.folder}>
-      {name && (
-        <div className={styles.project}>
-          <span className={styles.name}>
-            <FolderIcon />
-            <span title={name}>{name}</span>
-          </span>
-        </div>
-      )}
-      {place.kind === "loading" && t("loading")}
-      {place.kind === "failed" && <ErrorLine text={place.error} />}
-      {place.kind === "unavailable" && <NotAvailable />}
-      <ul>
-        {matches.map((row) => {
-          const restore =
-            move &&
-            (() =>
-              void action.run(async (ctx) => {
-                await move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx);
-                if (!ctx.abortSignal?.aborted) restored(row.name);
-              }));
-          return (
-            <SessionRow key={row.workspace} parent={parent} archive={{ restore }} row={row}>
-              <span className={styles.label} title={row.name}>
-                {row.name}
-              </span>
-              <TimeAgo at={row.archivedAt} className={styles.time} />
-              {restore && (
-                <Button aria-label={t("restoreName", row.name)} disabled={action.pending} onClick={restore}>
-                  {t("restore")}
-                </Button>
-              )}
-            </SessionRow>
-          );
-        })}
-      </ul>
-      <ErrorLine text={action.error} />
-    </li>
-  );
-}
-
-function ArchivePanel({
-  archived,
-  rows,
-}: {
-  archived: ReturnType<typeof useArchived>;
-  rows: readonly ArchivedRow[];
-}) {
-  const { t } = useMessages(messages);
-  const input = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
-  const [notice, setNotice] = useState("");
-  const groups = useMemo(() => Map.groupBy(rows, (row) => row.parent), [rows]);
-  const search = query.trim().toLowerCase();
-  const { pending, error, run } = useAction();
-  const next = archived.kind === "ready" && archived.moreAfter ? archived.more : undefined;
-  // Only search walks the entire archive. Stop on error until the user retries.
-  useEffect(() => {
-    if (!search || !next || pending || error) return;
-    const timer = setTimeout(() => void run(next), 150);
-    return () => clearTimeout(timer);
-  }, [search, next, pending, error, run, rows]);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), 4000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-  function restored(name: string) {
-    setNotice(t("restored", name));
-    input.current?.focus();
-  }
-  return (
-    <div className={styles.tree}>
-      <Search
-        autoFocus
-        ref={input}
-        type="search"
-        aria-label={t("archiveSearch")}
-        placeholder={t("archiveSearch")}
-        value={query}
-        onValueChange={(value) => {
-          setQuery(value);
-          setNotice("");
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape" || !query || e.nativeEvent.isComposing) return;
-          e.preventDefault();
-          setQuery("");
-        }}
-      />
-      <div role="status" className={styles.archiveNotice}>
-        {notice}
-      </div>
-      {archived.kind === "loading" && t("loading")}
-      {archived.kind === "failed" && <ErrorLine text={archived.error} />}
-      {archived.kind === "unavailable" && <NotAvailable />}
-      {archived.kind === "ready" && (
-        <>
-          <ul className={styles.archiveList}>
-            {Array.from(groups, ([parent, items]) => (
-              <ArchiveGroup key={parent} parent={parent} rows={items} query={search} restored={restored} />
-            ))}
-          </ul>
-          {next ? (
-            pending || (search && !error) ? (
-              <p role="status">{t("loading")}</p>
-            ) : (
-              <Button onClick={() => void run(next)}>{t("archiveMore")}</Button>
-            )
-          ) : (
-            <p className={styles.archiveEmpty}>{t(rows.length ? "archiveNoMatch" : "archiveEmpty")}</p>
-          )}
-          <ErrorLine text={error} />
-        </>
-      )}
-    </div>
-  );
-}
-
-// Keep live count updates and search paging from re-rendering the normal project tree.
-function SessionFilters({
-  root,
-  archive,
-  setArchive,
-}: {
-  root: WorkspaceId;
-  archive: boolean;
-  setArchive: (value: boolean) => void;
-}) {
-  const { t } = useMessages(messages);
-  const places = useRolePlaces(root, {});
-  const archived = useArchived(root, { screen: "uesyn.studio" });
-  const live = places.kind === "ready" ? places.rows : undefined;
-  const loaded = archived.kind === "ready" ? archived.rows : undefined;
-  const count = useMemo(() => live?.filter((row) => row.kind === SessionWorkspace.name).length, [live]);
-  const rows = useMemo(() => loaded?.filter((row) => row.kind === SessionWorkspace.name) ?? [], [loaded]);
-  return (
-    <>
-      <div className={styles.switcher}>
-        <SegmentedControl.Root
-          aria-label={t("sessions")}
-          density="compact"
-          value={[archive ? "archive" : "regular"]}
-          onValueChange={([value]) => {
-            if (value) setArchive(value === "archive");
-          }}
-        >
-          <SegmentedControl.Item value="regular" data-studio-regular="">
-            {t("regular")} <small>{count}</small>
-          </SegmentedControl.Item>
-          <SegmentedControl.Item value="archive" data-studio-archive="">
-            <ArchiveIcon /> {t("archived")}
-            {archived.kind === "ready" && (
-              <small>
-                {rows.length}
-                {archived.moreAfter ? "+" : ""}
-              </small>
-            )}
-          </SegmentedControl.Item>
-        </SegmentedControl.Root>
-      </div>
-      {archive && <ArchivePanel archived={archived} rows={rows} />}
-    </>
-  );
-}
-
 export function Sessions({
   root,
   parentPath,
@@ -439,8 +244,6 @@ export function Sessions({
   active: WorkspaceId[];
 }) {
   const { t } = useMessages(messages);
-  const [archive, setArchive] = useState(false);
-  useEffect(() => setArchive(false), [root, target?.reveal]);
   return (
     <SessionDeletes>
       <nav className={styles.sessions} aria-label={t("sessions")}>
@@ -448,9 +251,8 @@ export function Sessions({
           <strong>{t("sessions")}</strong>
           <CommandMenuButton />
         </div>
-        <SessionFilters root={root} archive={archive} setArchive={setArchive} />
         <CreationTarget.Provider value={target}>
-          <div className={styles.tree} hidden={archive}>
+          <div className={styles.tree}>
             {parentPath.length ? (
               <Level path={parentPath} only={root} active={active} />
             ) : (

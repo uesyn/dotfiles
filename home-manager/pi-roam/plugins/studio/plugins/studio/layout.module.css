@@ -451,7 +451,6 @@
   width: var(--studio-mobile-icon);
   height: var(--studio-mobile-icon);
 }
-.shell[data-phone] .switcher :is([data-studio-regular], [data-studio-archive]),
 .shell[data-phone] .drawerFooter button {
   min-block-size: var(--studio-touch-target);
 }
@@ -763,34 +762,6 @@
     min-height: 44px;
   }
 }
-.switcher {
-  display: flex;
-  justify-content: center;
-  margin: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small) 0;
-}
-.switcher small {
-  margin-inline-start: var(--semantic-dimension-space-padding-x-small);
-  font-variant-numeric: tabular-nums;
-}
-.archiveRow {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 4px 0 4px 12px;
-}
-.archiveRow .label {
-  flex: 1;
-}
-.archiveList:not(:empty) + .archiveEmpty {
-  display: none;
-}
-.archiveEmpty,
-.archiveNotice:not(:empty) {
-  margin: 12px 4px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
 .floating[data-studio-floating] {
   --muted: var(--semantic-color-text-secondary);
   --hover: var(--semantic-color-background-surface);

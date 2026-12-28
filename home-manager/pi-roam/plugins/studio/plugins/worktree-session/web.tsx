@@ -21,7 +21,6 @@ type DeleteProps = {
 	session: WorkspaceId;
 	project: WorkspaceId;
 	name: string;
-	archived?: boolean;
 	onRemoved?: (() => void) | undefined;
 	onClose: () => void;
 };
