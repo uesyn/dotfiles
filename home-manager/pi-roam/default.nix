@@ -67,8 +67,5 @@ in
     xdg.configFile."pi/plugins/uesyn.worktree-session" = lib.mkIf (!suite) {
       source = pkgs.callPackage ./plugins/studio/plugins/worktree-session/package.nix { };
     };
-    xdg.configFile."pi/plugins/uesyn.github".source =
-      pkgs.callPackage ./plugins/github-read/package.nix
-        { };
   };
 }

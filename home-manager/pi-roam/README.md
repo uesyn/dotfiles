@@ -3,7 +3,6 @@
 The `uesyn.` plugins use fresh storage. Back up before replacing old versions.
 See the [Studio Suite upgrade notes](plugins/studio/README.md#installation).
 Register any existing machines again; old environment IDs are not reused.
-Disconnect old GitHub connections before switching. Recreate them as `uesyn.github.connection` in project settings.
 
 `pi-src` tracks `earendil-works/pi`'s `main` branch at the commit in
 `flake.lock`. `unwrapped.nix` runs the upstream local release build for Roam
@@ -133,25 +132,6 @@ For isolated Chromium checks, export `STUDIO_SUITE` as the absolute path to the
 build result or the extracted archive. With the usual browser test setup run
 `plugins/studio/tests/integration.mjs` from the suite root (test name `Studio Suite`) and
 `plugins/viewers/tests/workflow.mjs` (test name `review: studio`).
-
-## GitHub read-only plugin
-
-`plugins/github-read/` provides the `uesyn.github` Pi Roam plugin. Home
-Manager installs it in the shared plugin root when Pi Roam is enabled. See its
-README for connection setup, PAT permissions, access boundaries and limitations.
-The plugin has no bundled runtime dependencies; Pi Roam supplies its SDK.
-
-Stop Pi Roam before switching. If a Pi already has a source or a Pi-specific
-copy of `uesyn.github`, back up its data and remove that source or copy before
-switching; a Pi-specific copy takes precedence over the shared one. Verify
-which copy is loaded and that existing connections still work afterwards. This
-migration and the Nix-built plugin have not yet been verified end-to-end.
-Disabling Pi Roam removes the shared link, not saved connection data or secrets.
-
-Run the source tests with Node 24 or newer: `npm test` in
-`home-manager/pi-roam/plugins/github-read/`. The integration test and plugin
-check additionally require the Pi Roam SDK (`npm install --ignore-scripts` in
-that directory).
 
 ## Review plugins
 
