@@ -71,7 +71,14 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					if (viewport.phone) await b.click("[data-composer-send]");
 					else await b.enter();
 					await b.wait('document.body.innerText.includes("main reply")');
-					await b.click('button[title="ちょっと質問"]');
+					const launch = 'button[title="ちょっと質問"]';
+					if (viewport.phone) {
+						const target = await b.box(launch);
+						assert.ok(target.width >= 48 && target.height >= 48, JSON.stringify(target));
+						assert.ok(target.x >= 0 && target.x + target.width <= viewport.width);
+						assert.equal((await b.box(`${launch} svg`)).width, 24);
+					}
+					await b.click(launch);
 					await b.wait(
 						'!!document.querySelector("[data-btw] [data-btw-thread]:not([hidden]) [data-btw-input]")',
 					);

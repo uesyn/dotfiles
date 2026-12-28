@@ -15,6 +15,7 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	plugin,
 	usePageSlot,
+	useNarrowViewport,
 	useHeld,
 	useAction,
 	ForumIcon,
@@ -84,6 +85,7 @@ function newThread(): Thread {
 	};
 }
 function Button(place: Place) {
+	const phone = useNarrowViewport();
 	const main = useMainConversation(place.session);
 	const side = useSessionSide();
 	const [, requestFocus] = usePageSlot(focusRequest, side?.area);
@@ -91,6 +93,7 @@ function Button(place: Place) {
 		return null;
 	return (
 		<IconButton
+			className={phone ? styles.phoneLaunch : undefined}
 			aria-label="ちょっと質問"
 			title="ちょっと質問"
 			hierarchy="tertiary"

@@ -1,3 +1,11 @@
+.phoneLaunch[data-icon-button] {
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+.phoneLaunch[data-icon-button] > svg {
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+}
 .box[data-btw] {
 	display: flex;
 	flex-direction: column;
