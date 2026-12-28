@@ -151,6 +151,8 @@ test(
     );
     assert.deepEqual(preferences, { sidebar: { width: 313 }, sessions: { showBranches: false } });
     await page.open(url);
+    // Wait for the saved sidebar policy to position the project gear.
+    await check(true);
     await openMethods(b, db, project);
     await b.wait(`document.querySelector('${picker}')?.value === ':inherit'`);
     await setMethod(b, picker, "");

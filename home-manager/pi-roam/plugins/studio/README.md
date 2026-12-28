@@ -60,20 +60,55 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   independent of Coding. Standard message drafts persist across switches; other
   unsaved state inside an unmounted plugin view may be lost.
 
-## Layout and tools
+## Phone navigation
+
+Studio follows Pi Roam's viewport breakpoint in both orientations. Below
+48rem it shows one view, not a grid or floating dialog.
+The standard title bar keeps Pi Roam's account and notifications. Studio
+contributes a session drawer button and a session title, without replacing
+`TitleBarView`. On a host-managed phone bar the session controls move into
+Studio's own row instead.
+
+- **Sessions** opens the project and session drawer, including Archive,
+  project settings, **Customize layout** and Global settings.
+- **Session title** lists open sessions. Use ↑/↓ to reorder, × to close.
+
+The second row belongs to the session:
+
+- **Filer** opens the configured drawer (Files by default). **Off** removes
+  this shortcut. Files shows one folder at a time. Opening a file dismisses
+  the drawer; navigating folders does not.
+- **Chat** returns to the conversation without closing any views.
+- **Pinned views** stay on the scrolling strip in pin order. An unpinned
+  view appears in italics only while selected. Tap its pin or double-tap its
+  title to pin it. This also keeps a file preview from being replaced.
+- **Open tabs** counts all open views except Chat and the drawer. It lists
+  pins first, then other views by recent use. Select, pin, unpin or close
+  views here. Unpinning leaves a regular tab open; it never turns it back
+  into a preview. Closing a view removes its shortcut. Pins are saved per
+  session and do not rearrange desktop tabs.
+- **Open a view** launches Chat, configured activity shortcuts, session things
+  and **New…** where allowed. Hidden shortcuts are under **More views**.
+  The Filer is not duplicated here. These controls use Studio's configured
+  order and icons, not a fixed list of plugins.
+
+Phone and desktop share the same open tabs. The phone remembers a separate
+selection per session, so switching views doesn't unfold or select desktop
+panels. Views assigned to Floating also open inline. Changing width doesn't
+flatten the desktop layout. Plugins control whether hidden views stay mounted.
+
+## Desktop layout and tools
 
 - In a desktop browser the session tabs share the title row when space allows.
   Session tabs switch workspaces; the tabs below them switch views.
   Drag a session tab or focus it and press Alt+Shift+Left/Right to move it.
 - Use the speech bubbles to toggle the session list. Drag its edge or focus
   the separator and use Left/Right to resize. Double-click or press Home to
-  reset the width. Width, visibility and tab order survive reloads. On a phone
-  the toolbar runs across the top; tap outside the list to dismiss it.
+  reset the width. Width, visibility and tab order survive reloads.
 - On desktop, Sessions stays above Files. Each section scrolls separately.
   Drag their divider or focus it and use Up/Down. Double-click or Home
   resets the height. Click the lower title or its shortcut to fold it.
-  The ratio is saved in this browser; folding is per session. The phone
-  drawer and an empty editor show only Sessions.
+  The ratio is saved in this browser; folding is per session. An empty editor shows only Sessions.
 - Open **Customize layout** from the activity bar chevron. **Filer** chooses
   one view under Sessions, or **Off**. Use **Add tab** and × for Center,
   Upper right, Lower right, Bottom and Floating. A single-tab menu view can be assigned
@@ -87,8 +122,8 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   opens a view there, lists available session things, and offers New… where
   allowed. Singletons already open are not duplicated. Files open as previews
   next to Chat or other open files. Double-click a preview tab to keep it.
-- **Floating panel** opens a separate tab group over the workspace, full screen
-  on phones. Assign a view in Customize layout, then launch it from the activity
+- **Floating panel** opens a separate tab group over the workspace.
+  Assign a view in Customize layout, then launch it from the activity
   bar or its plugin. Use **+** inside the panel to add more tabs. Escape, the
   down arrow or a backdrop click hides the panel without closing its tabs.
   Restore it with the toolbar button, **Toggle floating panel** command or a
@@ -102,8 +137,7 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   the right column; opening a view in the other group splits it.
 - The activity bar opens individual tools. A shortcut reveals an existing tab
   where you left it, otherwise it uses the configured location or the plugin's
-  placement. Click an active singleton again to close it. On phones tap **+**
-  for other open views when the chip row is compact.
+  placement. Click an active singleton again to close it.
 - Expand **Activity bar** to reorder shortcuts with ↑/↓, hide them or
   use **View icons** to change icons across Studio. The first visible item comes first. Hiding a shortcut does
   not remove its native menu entry, change file links or close an open view.

@@ -1,5 +1,6 @@
 /* Only style Studio-owned controls. PaneLayout, the command menu and all
    contributed panes keep their own Elanor theme and native interaction. */
+.phoneRail,
 .shell {
   --paper: var(--semantic-color-background-canvas);
   --ink: var(--semantic-color-text-primary);
@@ -9,6 +10,8 @@
   --hover: color-mix(in srgb, var(--ink) 6%, transparent);
   --wash: color-mix(in srgb, var(--accent) 13%, transparent);
   --panel: color-mix(in srgb, var(--paper) 96%, var(--ink));
+}
+.shell {
   position: relative;
   box-sizing: border-box;
   isolation: isolate;
@@ -417,60 +420,311 @@
   background: var(--wash);
   color: var(--accent);
 }
+.sessionList {
+  display: contents;
+}
+.sessionList[hidden],
+.sidebar[hidden],
+.mobileFiler[hidden] {
+  display: none;
+}
+.phoneToggle,
+.phoneTitle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  min-width: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  border: 0;
+  padding: 0;
+  gap: 4px;
+}
+.phoneToggle {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+.phoneToggle[aria-pressed="true"] {
+  background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+.phoneToggle svg {
+  width: 21px;
+  height: 21px;
+}
+.phoneTitle svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
 .shell[data-phone] {
+  --mobile-header: 44px;
   flex-direction: column;
 }
-.shell[data-phone] .rail {
+.rail.phoneRail {
+  font: var(--semantic-typography-ui-primary);
+  white-space: normal;
   flex-direction: row;
-  gap: 3px;
-  width: 100%;
-  padding: 0 6px;
-  height: 42px;
+  gap: 0;
+  padding: 0;
+  width: auto;
+  height: var(--mobile-header);
+  box-sizing: border-box;
   border: 0;
-  border-bottom: 1px solid var(--edge);
+  box-shadow: inset 0 -1px var(--edge);
 }
-.shell[data-phone] .brand,
-.shell[data-phone] .rail button::before,
-.shell[data-phone] .tools::before,
+.rail.phoneRail button::before,
+.shell[data-phone] .band,
 .shell[data-phone] .status {
   display: none;
 }
-.shell[data-phone] .actions,
-.shell[data-phone] .tools {
-  flex-direction: row;
-  min-width: 0;
-  gap: 2px;
+.rail.phoneRail .actions,
+.drawerButton {
+  display: contents;
 }
-.shell[data-phone] .rail button {
-  width: 40px;
-  height: 40px;
+.rail.phoneRail button,
+.drawerFooter button {
+  min-height: 44px;
+  min-width: 44px;
+  font: inherit;
+  width: auto;
+  height: auto;
+  cursor: pointer;
+}
+.rail.phoneRail :disabled {
+  opacity: 0.4;
+}
+.strip {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.shortcut {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  border-inline-start: 1px solid var(--edge);
+}
+.rail.phoneRail .shortcut button:first-child,
+.rail.phoneRail .phoneChat {
+  padding-inline: 9px;
+  gap: 4px;
+  font-size: 13px;
+  border-radius: 0;
+  touch-action: manipulation;
+}
+.rail.phoneRail .shortcut button:first-child {
+  flex: 1 1 auto;
+  max-width: 148px;
+}
+.rail.phoneRail .shortcut svg {
+  width: 16px;
+  height: 16px;
+}
+.shortcut[data-temporary] .label {
+  font-style: italic;
+}
+.rail.phoneRail .phoneChat[aria-current],
+.shortcut[data-current] {
+  background: var(--paper);
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.mobileRow small,
+.sheet h3 {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sheet h3 {
+  margin: 12px 8px 4px;
+}
+.rail.phoneRail .mobileRow [aria-pressed="true"] svg {
+  fill: var(--accent);
+  color: var(--accent);
+}
+.count {
+  position: absolute;
+  transform: translate(2px, 2px);
+  font-size: 10px;
+  font-weight: 600;
 }
 .shell[data-phone] .sidebar {
   position: absolute;
-  top: 42px;
+  top: var(--mobile-header);
   bottom: 0;
   left: 0;
-  width: min(88%, 340px);
+  width: min(91%, 360px);
   z-index: 4;
   box-shadow: 4px 0 22px #0002;
-  overflow: auto;
   border: 0;
   border-right: 1px solid var(--edge);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
-.sidebar[hidden],
-.shell[data-phone] .sidebar[hidden] {
-  display: none;
+.shell[data-phone][data-row="below"] :is(.sidebar, .backdrop) {
+  top: calc(var(--mobile-header) + var(--title-row-block-size, 0px));
 }
 .shell[data-phone] .sessions {
-  height: 100%;
+  height: auto;
 }
-.shell[data-phone] .project .add {
-  width: 40px;
-  height: 40px;
+.shell[data-phone] .project .add,
+.shell[data-phone] .tree .more {
+  width: 44px;
+  height: 44px;
+}
+.shell[data-phone] .project .name,
+.shell[data-phone] .tree .session {
+  min-height: 44px;
+  font-size: 14px;
 }
 .shell[data-phone] .tree .session {
-  min-height: 40px;
-  padding-inline-end: 44px;
+  padding-inline-end: 48px;
+}
+.drawerFooter button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+.drawerFooter {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-top: 1px solid var(--edge);
+  font-size: 13px;
+}
+.drawerFooter > div:empty {
+  display: none;
+}
+.drawerFooter > div,
+.drawerFooter > button {
+  flex: 1;
+}
+.drawerFooter > div > button {
+  width: 100%;
+}
+.drawerFooter .preferences button {
+  color: var(--accent);
+}
+.drawerFooter .preferences label svg {
+  width: 18px;
+  flex: none;
+}
+.drawerFooter button:hover {
+  background: var(--hover);
+}
+.drawerFooter button svg {
+  width: 18px;
+  height: 18px;
+}
+.mobileView,
+.mobileFiler {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  position: relative;
+  overscroll-behavior: contain;
+}
+.mobileRow,
+.sheet header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  box-sizing: border-box;
+  inline-size: min(100%, 480px);
+  max-block-size: 80dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--edge);
+  border-radius: 18px 18px 0 0;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0 12px max(16px, env(safe-area-inset-bottom));
+  font-size: 14px;
+  box-shadow: 0 -8px 40px #0002;
+}
+.sheet::backdrop {
+  background: #0005;
+}
+.sheet header {
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  padding-block: 5px;
+  z-index: 1;
+}
+.sheet header strong {
+  margin-inline-start: 6px;
+}
+.sheet summary {
+  cursor: pointer;
+  padding: 12px 4px;
+}
+.rail.phoneRail .sheet .tabs {
+  display: block;
+  height: auto;
+  background: none;
+  box-shadow: none;
+}
+.rail.phoneRail .sheet .tab,
+.mobileRow {
+  max-width: none;
+  height: auto;
+  gap: 0;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.sheet :is(.tab, .mobileRow)[data-active] {
+  background: var(--wash);
+  color: var(--accent);
+}
+.rail.phoneRail .sheet :is(.tab, .mobileRow) button:first-child {
+  justify-content: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding-inline-start: 8px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.rail.phoneRail .tiles button {
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 4px;
+  background: var(--panel);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.rail.phoneRail .tiles button:hover {
+  background: var(--wash);
+}
+.rail.phoneRail .sheet .mobileItem {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px;
+  overflow-wrap: anywhere;
 }
 .shell[data-phone] .intro .mark {
   width: 34px;
@@ -687,36 +941,10 @@
 }
 .backdrop {
   position: absolute;
-  inset: 42px 0 0;
+  inset: var(--mobile-header) 0 0;
   z-index: 3;
   background: #0004;
   border: none;
-}
-.shell[data-phone] .panels {
-  display: none;
-}
-.shell[data-phone] .band {
-  --row: 36px;
-}
-
-.shell[data-phone] .tools {
-  overflow-x: auto;
-  overflow-y: hidden;
-  min-height: 40px;
-}
-.shell[data-phone] .tab {
-  max-width: 52vw;
-  gap: 2px;
-  padding-inline: 6px;
-}
-.shell[data-phone] .tabs .tab button:last-child {
-  height: 32px;
-  width: 30px;
-}
-
-.shell[data-phone] .rail .preferences button {
-  width: 30px;
-  height: 38px;
 }
 .lowerSlot {
   display: contents;
@@ -949,10 +1177,6 @@
 .destructive,
 .destructive svg {
   color: var(--semantic-color-text-negative);
-}
-.shell[data-phone] .tree .more {
-  width: 38px;
-  height: 38px;
 }
 @media (pointer: coarse) {
   .sessionMenu [data-studio-action] {

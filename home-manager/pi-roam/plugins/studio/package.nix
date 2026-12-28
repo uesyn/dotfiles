@@ -13,6 +13,7 @@ lib.fileset.toSource {
     ./session-menu.tsx
     ./session-providers.tsx
     ./web.tsx
+    ./mobile.tsx
     ./tools.tsx
     ./lower.tsx
     ./panels.ts

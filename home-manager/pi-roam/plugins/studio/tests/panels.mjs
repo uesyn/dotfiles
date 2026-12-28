@@ -10,6 +10,9 @@ import {
   initial,
   open,
   parseLayout,
+  pin,
+  selectMobile,
+  toggleMobilePin,
   regions,
   route,
   show,
@@ -194,4 +197,63 @@ test("Floating previews replace in place, restore the selected tab and respect k
   assert.equal(passive.floating.focus, hidden.floating.focus);
   assert.equal(passive.floating.tree.pending, hidden.floating.tree.pending);
   assert.deepEqual(parseLayout(passive), passive);
+});
+
+test("Phone selection preserves desktop folds, focus and floating visibility", () => {
+  const base = toggle(open(initial, terminal, "bottom"), "bottom");
+  const term = ids(base, terminal);
+  const selected = open(base, terminal, "bottom", {}, undefined, true);
+  assert.deepEqual(selected, { ...base, mobile: [term] });
+  const first = open(selected, file, "floating", { pending: true }, ["a"], true);
+  assert.equal(first.floating.visible, false);
+  const a = ids(first, file);
+  const kept = pin(first, a);
+  const second = open(kept, file, "floating", { pending: true }, ["b"], true);
+  const b = find(second, file, ["b"]).pane;
+  const third = open(second, file, "floating", { pending: true }, ["c"], true);
+  const c = find(third, file, ["c"]).pane;
+  assert.deepEqual(third.mobile, [c, a, term]);
+  assert.equal(third.floating.focus, a);
+  assert.deepEqual(third.tree, base.tree);
+  assert.deepEqual(third.folded, base.folded);
+  assert.equal(third.focus, chat);
+  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(third))), third);
+  const read = selectMobile(third, a);
+  assert.deepEqual(read.mobile, [a, c, term]);
+  const closed = close(read, [a, b]);
+  assert.deepEqual(closed.mobile, [c, term]);
+  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(closed))), closed);
+});
+
+test("Replacing the desktop's selected preview on a phone never leaves a stale focus", () => {
+  for (const at of ["center", "floating"]) {
+    const first = open(initial, file, at, { pending: true }, ["a"]);
+    const second = open(first, file, at, { pending: true }, ["b"], true);
+    const b = ids(second, file);
+    assert.equal((second.floating ?? second).focus, b);
+    assert.deepEqual(second.mobile, [b]);
+    assert.ok(parseLayout(JSON.parse(JSON.stringify(second))));
+  }
+});
+
+test("Phone shortcuts are ordered independently of recency and keep previews after unpinning", () => {
+  for (const at of ["center", "floating"]) {
+    const base = open(initial, terminal, "bottom");
+    const a = open(base, file, at, { pending: true }, ["a"], true);
+    const id = ids(a, file),
+      term = ids(a, terminal);
+    const fixed = toggleMobilePin(toggleMobilePin(a, id), term);
+    const read = selectMobile(fixed, term);
+    assert.deepEqual(read.mobilePins, [id, term]);
+    assert.deepEqual(read.mobile, [term, id]);
+    assert.equal(read.focus, base.focus);
+    assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(read))), read);
+    const released = toggleMobilePin(read, id);
+    const next = open(released, file, at, { pending: true }, ["b"], true);
+    assert.ok(find(next, file, ["a"]));
+    assert.deepEqual(next.mobilePins, [term]);
+    assert.deepEqual(close(next, [term]).mobilePins, []);
+    assert.deepEqual(parseLayout({ ...a, mobilePins: [chat, term, term, id, "gone"] }).mobilePins, [term]);
+    assert.equal(toggleMobilePin(a, chat), a);
+  }
 });

@@ -15,6 +15,8 @@ import {
   thingPage,
   FolderOpenIcon,
   ForumIcon,
+  MenuIcon,
+  ExpandMoreIcon,
   ChatBubbleIcon,
   CloseIcon,
   SettingsIcon,
@@ -29,7 +31,8 @@ import {
   usePageSlot,
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { TitleBarTitle } from "@earendil-works/pi-roam/v1/web/chrome";
+import { TitleBarItem, TitleBarTitle, useSharedPhoneBar } from "@earendil-works/pi-roam/v1/web/chrome";
+import { Sheet } from "./mobile.tsx";
 import { Frame } from "./frame.tsx";
 import { PanelIcon } from "./tools.tsx";
 import { useShell, Repository } from "./workspace.tsx";
@@ -146,6 +149,9 @@ function Shell({
   const { t } = useMessages(messages);
   const links = useLinks();
   const phone = useNarrowViewport();
+  // The host's shared phone bar owns its own navigation. Leave it alone.
+  const hostBar = useSharedPhoneBar();
+  const offer = phone && !hostBar;
   const row = path.at(-1);
   const session = row?.kind === SessionWorkspace.name ? row.workspace : undefined;
   const base = Math.max(
@@ -154,15 +160,37 @@ function Shell({
   );
   const { shell, grip, size, inset, shared } = useShell();
 
+  // Some keyboards shrink only the visual viewport. Keep the whole mobile
+  // column (including the drawer) above it, without fighting pinch zoom.
+  useLayoutEffect(() => {
+    const box = shell.current;
+    const visual = window.visualViewport;
+    if (!phone || !box || !visual) return;
+    const resize = () => {
+      const available = visual.offsetTop + visual.height - box.getBoundingClientRect().top;
+      box.style.maxHeight = visual.scale === 1 ? `${Math.max(0, available)}px` : "";
+    };
+    resize();
+    visual.addEventListener("resize", resize);
+    visual.addEventListener("scroll", resize);
+    return () => {
+      box.style.maxHeight = "";
+      visual.removeEventListener("resize", resize);
+      visual.removeEventListener("scroll", resize);
+    };
+  }, [phone, shell]);
   const [panels, setPanels] = useState<HTMLDivElement | null>(null);
   const [lower, setLower] = useState<HTMLDivElement | null>(null);
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const [personal, fold] = usePageSlot(slots.collapsed);
   const { sidebar } = useDefaults();
   const folded = personal ?? sidebar?.collapsed ?? false;
-  const [mobileList, showMobileList] = useState(!session);
-  const visible = phone ? mobileList : !folded;
-  useEffect(() => showMobileList(!session), [session]);
+  const [customize, setCustomize] = useState<HTMLDivElement | null>(null);
+  const [drawerButton, setDrawerButton] = useState<HTMLDivElement | null>(null);
+  const [drawer, setDrawer] = useState<"sessions" | "filer" | null>(session ? null : "sessions");
+  const showMobileList = (show: boolean) => setDrawer(show ? "sessions" : null);
+  const visible = phone ? drawer !== null : !folded;
+  useEffect(() => setDrawer(session ? null : "sessions"), [session, phone]);
   const add = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [reveal, requestReveal] = useState(0);
@@ -217,98 +245,164 @@ function Shell({
     if (session === id)
       links.open({ kind: "workspace", workspace: next ?? path.at(-2)?.workspace ?? root }, destination);
   }
+  const settings = pi && (
+    <button
+      type="button"
+      data-studio-global-settings=""
+      title={t("globalSettings")}
+      aria-label={t("globalSettings")}
+      onClick={() => links.open({ kind: "workspace", workspace: pi }, { kind: "settings" })}
+    >
+      <SettingsIcon />
+      {phone && t("globalSettings")}
+    </button>
+  );
+  const sessionTabs = (dismiss?: () => void) => (
+    <div className={styles.tabs} aria-label={t("tabs")}>
+      {!opened.length && (
+        <div className={styles.welcome}>
+          <FolderOpenIcon />
+          <span className={styles.label}>{row?.name || t("global")}</span>
+        </div>
+      )}
+      {opened.map((id, index) => (
+        <Tab
+          key={id}
+          id={id}
+          root={root}
+          move={move}
+          dismiss={dismiss}
+          previous={opened[index - 1]}
+          next={opened[index + 1]}
+          usable={usable.current}
+          active={session === id}
+          close={() => {
+            if (id === session) dismiss?.();
+            close(id);
+          }}
+        />
+      ))}
+    </div>
+  );
+  const toggleButton = (
+    <button
+      type="button"
+      data-studio-toggle=""
+      className={phone ? styles.phoneToggle : undefined}
+      aria-pressed={phone ? drawer === "sessions" : visible}
+      aria-label={t("toggle")}
+      title={t("toggle")}
+      onClick={() => (phone ? showMobileList(drawer !== "sessions") : fold(!folded))}
+    >
+      {phone ? <MenuIcon /> : <ForumIcon />}
+    </button>
+  );
+  const rail = (
+    <aside
+      className={phone ? `${styles.rail} ${styles.phoneRail}` : styles.rail}
+      data-studio-view-bar={phone || undefined}
+    >
+      {!phone && (
+        <div className={styles.brand} title={t("title")}>
+          <StudioMark />
+        </div>
+      )}
+      {offer ? <TitleBarItem id="local.studio.sessions">{toggleButton}</TitleBarItem> : toggleButton}
+      {phone && (
+        <>
+          <Sheet
+            name="sessions"
+            title={t("tabs")}
+            placeTrigger={
+              offer
+                ? (button) => (
+                    <TitleBarTitle title={button} subtitle={session ? path.at(-2)?.name : undefined} />
+                  )
+                : undefined
+            }
+            trigger={
+              offer ? (
+                <>
+                  <span className={styles.label}>{row?.name || t("title")}</span>
+                  <ExpandMoreIcon />
+                </>
+              ) : (
+                <ForumIcon />
+              )
+            }
+          >
+            {sessionTabs}
+          </Sheet>
+          <div className={styles.drawerButton} ref={setDrawerButton} />
+        </>
+      )}
+      <div className={styles.actions} inert={phone && visible} ref={setArea} />
+      {!phone && settings}
+    </aside>
+  );
   return (
     <div
       ref={shell}
-
       className={styles.shell}
       style={{ "--sidebar": size + "px", "--reserved": Math.max(0, inset) + "px" } as React.CSSProperties}
       data-row={shared ? (inset < 0 ? "below" : "shared") : undefined}
       data-studio=""
       data-phone={phone || undefined}
     >
-      {!shared && <TitleBarTitle title={t("title")} subtitle={path.at(session ? -2 : -1)?.name} />}
-      <aside className={styles.rail}>
-        <div className={styles.brand} title={t("title")}>
-          <StudioMark />
-        </div>
-        <button
-          type="button"
-          data-studio-toggle=""
-          aria-pressed={visible}
-          aria-label={t("toggle")}
-          title={t("toggle")}
-          onClick={() => (phone ? showMobileList(!mobileList) : fold(!folded))}
-        >
-          <ForumIcon />
-        </button>
-        <div className={styles.actions} ref={setArea} />
-        {pi && (
-          <button
-            type="button"
-            data-studio-global-settings=""
-            title={t("globalSettings")}
-            aria-label={t("globalSettings")}
-            onClick={() => links.open({ kind: "workspace", workspace: pi }, { kind: "settings" })}
-          >
-            <SettingsIcon />
-          </button>
-        )}
-      </aside>
+      {!shared && !phone && <TitleBarTitle title={t("title")} subtitle={path.at(session ? -2 : -1)?.name} />}
+      {rail}
       {phone && visible && (
         <button className={styles.backdrop} aria-label={t("toggle")} onClick={() => showMobileList(false)} />
       )}
       <div
         ref={list}
         onKeyDown={(e) => {
-          if (phone && e.key === "Escape" && !e.defaultPrevented) showMobileList(false);
+          if (
+            phone &&
+            e.key === "Escape" &&
+            !e.defaultPrevented &&
+            !e.currentTarget.querySelector(":popover-open")
+          )
+            showMobileList(false);
         }}
         tabIndex={-1}
         className={styles.sidebar}
         data-studio-sidebar=""
         hidden={!visible}
       >
-        <Sessions
-          root={root}
-          parentPath={path.slice(0, base).map((step) => step.workspace)}
-          target={{
-            onSelect: () => showMobileList(false),
-            onRemoved: (id) => {
-              if (session === id) close(id);
-            },
-            button: add,
-            place: path.at(session ? -2 : -1)?.workspace ?? root,
-            reveal,
-          }}
-          present={path[base]?.present ?? true}
-          active={path.map((step) => step.workspace)}
+        <div className={styles.sessionList} hidden={phone && drawer === "filer"}>
+          <Sessions
+            root={root}
+            parentPath={path.slice(0, base).map((step) => step.workspace)}
+            target={{
+              onSelect: () => showMobileList(false),
+              onRemoved: (id) => {
+                if (session === id) close(id);
+              },
+              button: add,
+              place: path.at(session ? -2 : -1)?.workspace ?? root,
+              reveal,
+            }}
+            present={path[base]?.present ?? true}
+            active={path.map((step) => step.workspace)}
+          />
+          {phone && (
+            <div className={styles.drawerFooter}>
+              <div ref={setCustomize} />
+              {settings}
+            </div>
+          )}
+        </div>
+        <div
+          className={phone ? styles.mobileFiler : styles.lowerSlot}
+          hidden={phone && drawer !== "filer"}
+          ref={setLower}
         />
-        {!phone && <div className={styles.lowerSlot} ref={setLower} />}
         {!phone && grip}
       </div>
       <div className={styles.editor} inert={phone && visible}>
         <div className={styles.band}>
-          <div className={styles.tabs} aria-label={t("tabs")}>
-            {!opened.length && (
-              <div className={styles.welcome}>
-                <FolderOpenIcon />
-                <span className={styles.label}>{row?.name || t("global")}</span>
-              </div>
-            )}
-            {opened.map((id, index) => (
-              <Tab
-                key={id}
-                id={id}
-                root={root}
-                move={move}
-                previous={opened[index - 1]}
-                next={opened[index + 1]}
-                usable={usable.current}
-                active={session === id}
-                close={() => close(id)}
-              />
-            ))}
-          </div>
+          {!phone && sessionTabs()}
           <div className={styles.panels}>
             <button
               type="button"
@@ -329,7 +423,17 @@ function Shell({
               session={sessionOf(session)}
               rail={area}
               panels={panels}
-              lower={phone ? null : lower}
+              lower={lower}
+              drawer={
+                phone
+                  ? {
+                      button: drawerButton,
+                      customize,
+                      shown: drawer === "filer",
+                      show: (show) => setDrawer(show ? "filer" : null),
+                    }
+                  : undefined
+              }
               sidebarVisible={visible}
               revealSidebar={() => fold(false)}
             />
@@ -380,6 +484,7 @@ function isSessionIn(path: AppProps["path"], root: WorkspaceId) {
 }
 
 function Tab({
+  dismiss,
   move,
   previous,
   next,
@@ -390,6 +495,7 @@ function Tab({
   usable,
 }: {
   root: WorkspaceId;
+  dismiss?: () => void;
   usable: Set<WorkspaceId>;
   move: (from: WorkspaceId, to: WorkspaceId) => void;
   previous: WorkspaceId | undefined;
@@ -423,7 +529,7 @@ function Tab({
   useLayoutEffect(() => {
     const item = tab.current;
     const strip = item?.parentElement;
-    if (!active || !row?.workspace || !item || !strip) return;
+    if (dismiss || !active || !row?.workspace || !item || !strip) return;
     // The right-side controls mount after navigation and shrink the strip.
     // Keep the whole selected tab (including ×) in the remaining space.
     const reveal = () => item.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -432,12 +538,12 @@ function Tab({
     observer.observe(item);
     reveal();
     return () => observer.disconnect();
-  }, [active, row?.workspace, previous, next]);
+  }, [active, row?.workspace, previous, next, dismiss]);
   if (located.kind === "loading") return null;
   return (
     <span
       ref={tab}
-      draggable
+      draggable={!dismiss}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("application/x-studio-tab", id);
@@ -478,7 +584,10 @@ function Tab({
           type="button"
           data-studio-tab={id}
           aria-current={active || undefined}
-          onClick={() => links.open({ kind: "workspace", workspace: id }, destination)}
+          onClick={() => {
+            dismiss?.();
+            links.open({ kind: "workspace", workspace: id }, destination);
+          }}
         >
           <ChatBubbleIcon />
           <span className={styles.label} title={row.name}>
@@ -487,6 +596,26 @@ function Tab({
         </button>
       ) : (
         <NotAvailable />
+      )}
+      {dismiss && (
+        <>
+          <button
+            type="button"
+            aria-label={t("moveUp")}
+            disabled={!previous}
+            onClick={() => previous && move(id, previous)}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            aria-label={t("moveDown")}
+            disabled={!next}
+            onClick={() => next && move(id, next)}
+          >
+            ↓
+          </button>
+        </>
       )}
       <button type="button" data-studio-close={id} aria-label={t("close")} onClick={close}>
         <CloseIcon />

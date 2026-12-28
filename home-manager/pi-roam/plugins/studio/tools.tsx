@@ -50,6 +50,20 @@ export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" | "above
     </svg>
   );
 }
+export function useShortcuts(menu: Side[]) {
+  const { activityBar } = useDefaults();
+  const entries = [...menu];
+  const [hidden, hide] = usePageSlot(slots.hidden);
+  const omit = hidden ?? activityBar?.hidden ?? [];
+  const [order, sort] = usePageSlot(slots.order);
+  const sequence = order ?? activityBar?.order ?? [];
+  const rank = (part: string) =>
+    sequence.includes(part) ? sequence.indexOf(part) : sequence.length + (part === files ? 0 : 1);
+  entries.sort((a, b) => rank(a.part) - rank(b.part));
+  const visible = entries.filter((e) => !omit.includes(e.part));
+  return { entries, visible, omit, hide, sequence, sort };
+}
+
 export function Actions({
   rail,
   panels,
@@ -71,23 +85,15 @@ export function Actions({
   openTool: (p: Side) => void;
   phone: boolean;
 }) {
-  const entries = [...menu];
   const text = useMessageText();
   const { t } = useMessages(messages);
-  const { sessions, activityBar } = useDefaults();
+  const { sessions } = useDefaults();
   const [branchChoice, setBranches] = usePageSlot(slots.showBranches);
   const branches = branchChoice ?? sessions?.showBranches ?? true;
-  const [hidden, hide] = usePageSlot(slots.hidden);
-  const omit = hidden ?? activityBar?.hidden ?? [];
-  const [order, sort] = usePageSlot(slots.order);
-  const sequence = order ?? activityBar?.order ?? [];
+  const { entries, visible, omit, hide, sequence, sort } = useShortcuts(menu);
   const icons = useIcons();
   const reset = useReset();
   const id = useId();
-  const rank = (part: string) =>
-    sequence.includes(part) ? sequence.indexOf(part) : sequence.length + (part === files ? 0 : 1);
-  entries.sort((a, b) => rank(a.part) - rank(b.part));
-  const visible = entries.filter((e) => !omit.includes(e.part));
   const singles = entries.filter((p) => p.tabs === "one");
   const { left, chooseLeft, closed, setClosed, options, plans, assign } = placement;
   const areas = regions(layout.tree);
@@ -144,9 +150,8 @@ export function Actions({
         ? sidebarVisible && !closed
         : !!current &&
           group?.active === current.pane &&
-          (phone
-            ? layout.focus === current.pane
-            : !folded(layout, current.pane) && (!zoom || zoom === group));
+          !folded(layout, current.pane) &&
+          (!zoom || zoom === group);
     const Icon = p.icon;
     return (
       <button
@@ -174,9 +179,9 @@ export function Actions({
     <>
       {createPortal(
         <>
-          <div className={styles.tools}>{visible.map((p) => tool(p))}</div>
+          {!phone && <div className={styles.tools}>{visible.map((p) => tool(p))}</div>}
           <button type="button" aria-label={t("tools")} title={t("tools")} popoverTarget={id}>
-            <ExpandMoreIcon />
+            {phone ? t("tools") : <ExpandMoreIcon />}
           </button>
           <div popover="auto" id={id} className={styles.preferences} aria-label={t("tools")}>
             <header>
@@ -205,7 +210,7 @@ export function Actions({
               </select>
             </label>
             {!phone && singles.some((p) => p.part === left) && !embedded && <p>{t("nativeTab")}</p>}
-            {zones.map((edge) => {
+            {(phone ? [] : zones).map((edge) => {
               const { targets, automatic } = plans[edge];
               const available = options.filter((p) => !targets.includes(p));
               return (
@@ -271,7 +276,7 @@ export function Actions({
                 </section>
               );
             })}
-            <p>{t("multi")}</p>
+            {!phone && <p>{t("multi")}</p>}
             <details>
               <summary>{t("shortcuts")}</summary>
               {entries.map((p, i) => {
@@ -353,7 +358,8 @@ export function Actions({
         </>,
         rail,
       )}
-      {panels &&
+      {!phone &&
+        panels &&
         createPortal(
           <>
             {panel("floating")}

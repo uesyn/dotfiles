@@ -54,6 +54,7 @@ import {
   type Layout,
   type View,
 } from "./panels.ts";
+import { MobileNavigation } from "./mobile.tsx";
 import { messages } from "./plugin.ts";
 import styles from "./layout.module.css";
 
@@ -62,7 +63,7 @@ type Props = SessionPartProps & {
   entries: Side[];
   layout: Layout;
   edit: Edit;
-  phone: boolean;
+  mobile?: { rail: HTMLDivElement | null; embedded?: Side; launch: (item: Side | ThingId) => void };
   add: (item: Side | ThingId, group: GroupTarget) => void;
   children: ReactNode;
 };
@@ -73,7 +74,7 @@ function FloatingCommands({ hide }: { hide: () => void }) {
   useCommand(toggleFloating, hide);
   return null;
 }
-export function Views({ session, conversation, entries, layout, edit, phone, add, children }: Props) {
+export function Views({ session, conversation, entries, layout, edit, mobile, add, children }: Props) {
   const { t } = useMessages(messages);
   const text = useMessageText();
   const [names, setNames] = useState(new Map<PaneId, string>());
@@ -112,13 +113,16 @@ export function Views({ session, conversation, entries, layout, edit, phone, add
       : [];
   const menu = entries.filter((p) => p.opens === "menu" && (p.tabs === "each" || !find(layout, p)));
   const reporters: ReactNode[] = [];
-  const retainable = new Set<PaneId>();
+  // Move the live composer between desktop and phone docks, rather than
+  // remounting it whenever another mobile view is selected.
+  const retainable = new Set<PaneId>([chat]);
   const panes: Pane[] = [
     { pane: chat, title: t("chat"), closable: false, keepMounted: true, content: children },
   ];
   for (const view of layout.views) {
     const { pane, part, piece, thing } = view;
     const entry = entries.find((p) => p.part === part);
+    if (entry && entry === mobile?.embedded) continue;
     // A Thing reports keepMounted only after its view resolves.
     if (thing || entry?.keepMounted) retainable.add(pane);
     if (entry?.tabName || thing)
@@ -177,14 +181,11 @@ export function Views({ session, conversation, entries, layout, edit, phone, add
     };
   }, []);
   const hide = () => edit(hideFloating);
-  useCommand(toggleFloating, floating ? () => edit((old) => toggle(old, "floating")) : undefined);
+  useCommand(toggleFloating, !mobile && floating ? () => edit((old) => toggle(old, "floating")) : undefined);
   function grid(overlay: boolean) {
     const { tree, focus: focused } = overlay && floating ? floating : layout;
     const members = panes.filter((p) => groupOf(tree, p.pane));
-    const compact = phone && members.length > 3;
-    const available = members.filter((p) =>
-      phone ? !compact || p.pane === focused || p.pane === chat : overlay || !hidden(layout, p.pane),
-    );
+    const available = members.filter((p) => overlay || !hidden(layout, p.pane));
     return (
       <PaneLayout
         tree={tree}
@@ -215,14 +216,6 @@ export function Views({ session, conversation, entries, layout, edit, phone, add
                 <Menu.Portal>
                   <Menu.Positioner align="start" sideOffset={4}>
                     <Menu.Popup>
-                      {compact &&
-                        members
-                          .filter((p) => !available.includes(p))
-                          .map((p) => (
-                            <Menu.Item key={p.pane} onClick={() => edit((old) => show(old, p.pane))}>
-                              {p.title}
-                            </Menu.Item>
-                          ))}
                       {menu.map((p) => (
                         <Menu.Item
                           key={p.part}
@@ -267,8 +260,9 @@ export function Views({ session, conversation, entries, layout, edit, phone, add
       />
     );
   }
+  const active = panes.find((p) => p.pane === layout.mobile?.[0]) ?? panes[0]!;
   return (
-    <div className={styles.area} data-studio-area={layout.focus}>
+    <div className={styles.area} data-studio-area={mobile ? active.pane : layout.focus}>
       {reporters}
       {panes
         .filter((p) => retainable.has(p.pane))
@@ -277,8 +271,61 @@ export function Views({ session, conversation, entries, layout, edit, phone, add
             {p.content}
           </Retained>
         ))}
-      {grid(false)}
-      {floating && (
+      {mobile ? (
+        <>
+          <MobileNavigation
+            rail={mobile.rail}
+            panes={panes}
+            active={active}
+            entries={entries.filter((e) => e.opens === "menu" && e !== mobile.embedded)}
+            layout={layout}
+            edit={edit}
+            launch={mobile.launch}
+            extra={(dismiss) => (
+              <>
+                {rows.map((r) => (
+                  <button
+                    className={styles.mobileItem}
+                    type="button"
+                    key={r.thing}
+                    data-studio-thing={r.thing}
+                    onClick={() => {
+                      dismiss();
+                      mobile.launch(r.thing);
+                    }}
+                  >
+                    {r.name}
+                  </button>
+                ))}
+                {things.kind === "failed" && <ErrorLine text={things.error} />}
+                {makes.kind === "ready" && makes.held.data.makes.length > 0 && (
+                  <button
+                    className={styles.mobileItem}
+                    type="button"
+                    onClick={() => {
+                      dismiss();
+                      setAdding(groupOf(layout.tree, chat)!.paneGroup);
+                    }}
+                  >
+                    <AddIcon />
+                    {t("newThing")}
+                  </button>
+                )}
+              </>
+            )}
+          />
+          <div key={active.pane} className={styles.mobileView} data-studio-mobile-view={active.pane}>
+            <PaneShown value={true}>
+              <CommandScope>
+                {retainable.has(active.pane) ? <Dock id={active.pane} attach={attach} /> : active.content}
+              </CommandScope>
+            </PaneShown>
+          </div>
+        </>
+      ) : (
+        grid(false)
+      )}
+      {!mobile && floating && (
         <Modal.Root
           open={floating.visible}
           onOpenChange={(open) => {

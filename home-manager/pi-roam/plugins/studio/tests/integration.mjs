@@ -212,8 +212,12 @@ test(
     await visible(files);
     await b.wait(`document.querySelector('${scroller}')?.scrollTop===220`);
     await b.size(PHONE);
-    await visible('[data-pane-chip="transcript"]');
-    await b.click('[data-pane-chip="transcript"]');
+    await visible('[data-studio-sheet="views"]');
+    await absent("[data-studio-filer]");
+    await b.click('[data-studio-sheet="views"]');
+    await b.click('[data-studio-tool="pi.files.pane"]');
+    await visible('[data-studio-mobile-view="side:pi.files.pane"]');
+    await b.click("[data-studio-back]");
     await visible("[data-message]");
     await draft();
     await b.size(DESKTOP);
@@ -657,7 +661,7 @@ test(
 
 for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
   test(
-    `Floating panel retains Btw between composer launches (${viewport.width})`,
+    `Floating assignment retains Btw between composer launches (${viewport.width})`,
     { skip: BROWSER_SKIP, timeout: 90000 },
     async (t) => {
       const btw = stagePlugin(resolve(import.meta.dirname, "../../btw"));
@@ -682,7 +686,10 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
       else await b.enter();
       await b.wait('document.body.innerText.includes("main reply")');
       const launch = 'button[title="ちょっと質問"]';
-      const input = "[data-studio-floating] [data-btw-input]";
+      const narrow = viewport.width < 768;
+      const input = narrow
+        ? "[data-studio-mobile-view] [data-btw-input]"
+        : "[data-studio-floating] [data-btw-input]";
       await b.click(launch);
       await b.wait(`document.querySelector('${input}')?.checkVisibility()`);
       await b.wait(`document.querySelector('${input}')===document.activeElement`);
@@ -705,6 +712,15 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
       } else await b.enter();
       await b.wait('document.body.innerText.includes("side reply")');
       await b.type(input, "draft");
+      if (narrow) {
+        await b.wait(`document.querySelector('[data-studio-back]')?.checkVisibility()`);
+        assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-floating]')`), false);
+        await b.click("[data-studio-back]");
+        await b.click(launch);
+        await b.wait(`document.querySelector('${input}')?.innerText.includes('draft')`);
+        assert.deepEqual(page.server.pageErrors, []);
+        return;
+      }
       await b.escape();
       await b.wait(`!document.querySelector('[data-studio-floating]')`);
       await b.click(launch);
@@ -837,6 +853,184 @@ test(
     await b.click(info);
     await shortcut(close);
     await b.wait(`!document.querySelector('${info}')`);
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Mobile drawer, preview pinning, recent tabs and launcher",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const { page, b, url } = await workspace(t, ["ok"], undefined, [], PHONE);
+    for (const name of ["alpha.txt", "beta.txt", "gamma.txt"])
+      writeFileSync(resolve(page.server.home, name), name);
+    const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+    const filer = '[data-studio-filer="pi.files.pane"]';
+    const tabs = '[data-studio-sheet="tabs"]';
+    const openFile = async (name) => {
+      await b.click(filer);
+      const file = `[data-files-entry="${name}"]`;
+      await visible(file);
+      await b.click(file);
+      await visible("[data-files-pane-file]");
+      await b.wait(`!!document.querySelector('[data-studio-sidebar][hidden]')`);
+      await b.wait(
+        `document.querySelector('[data-files-pane-file]')?.dataset.filesPaneFile.endsWith('${name}')`,
+      );
+    };
+    await page.open(url);
+    await visible(filer);
+    await visible("[data-message]");
+    await b.type("[data-message]", "mobile draft");
+    await openFile("alpha.txt");
+    await b.click("[data-temporary] [data-studio-pin]");
+    await openFile("beta.txt");
+    await openFile("gamma.txt");
+    await b.size({ ...PHONE, width: 844, height: 390 });
+    // Studio follows the same breakpoint as Chrome, including on touch devices.
+    await visible("[data-studio]:not([data-phone])");
+    await b.size(PHONE);
+    await visible('[data-studio-view-bar] [data-studio-sheet="tabs"]');
+    await b.click(tabs);
+    await visible("[data-studio-open-view]");
+    const names = await b.evaluate(
+      `Array.from(document.querySelectorAll('[data-studio-open-view]'),el=>el.innerText)`,
+    );
+    assert.equal(names.length, 2);
+    assert.match(names[0], /alpha/);
+    assert.match(names[1], /gamma/);
+    await b.escape();
+    const preview = "[data-studio-preview]";
+    await b.click(preview);
+    await b.click(preview);
+    await b.wait(`!document.querySelector('${preview}')`);
+    await b.click("[data-studio-back]");
+    await visible("[data-message]");
+    await b.wait(`document.querySelector('[data-message]')?.textContent.includes('mobile draft')`);
+    await b.click('[data-studio-sheet="views"]');
+    await visible('[data-studio-tool="pi.terminals.pane"]');
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.files.pane"]')`), false);
+    await b.click('[data-studio-tool="pi.terminals.pane"]');
+    await visible("[data-terminals-new]");
+    await b.click(tabs);
+    await visible('[data-studio-open-view="side:pi.terminals.pane"]');
+    const term = "side:pi.terminals.pane";
+    const shortcut = `[data-studio-shortcut="${term}"]`;
+    const pin = `[popover]:popover-open [data-studio-pin="${term}"]`;
+    await b.click(pin);
+    await visible(`${pin}[aria-pressed="true"]`);
+    await b.escape();
+    await b.click("[data-studio-back]");
+    await visible(shortcut);
+    await b.reload();
+    await visible(shortcut);
+    await b.click(shortcut);
+    await visible("[data-terminals-new]");
+    await b.click(tabs);
+    await b.click(pin);
+    await visible(`${pin}[aria-pressed="false"]`);
+    await b.escape();
+    await visible(`[data-temporary] ${shortcut}`);
+    await b.click("[data-studio-back]");
+    await b.wait(`!document.querySelector('${shortcut}')`);
+    await b.click(tabs);
+    await visible(`[data-studio-open-view="${term}"]`);
+    await b.click(`[data-studio-close-view="${term}"]`);
+    await b.wait(`!document.querySelector('[data-studio-open-view="${term}"]')`);
+    await b.escape();
+    await b.size({ ...DESKTOP, width: 844, height: 390 });
+    await visible("[data-studio]:not([data-phone])");
+    await b.size({ ...PHONE, width: 1024, height: 768 });
+    await visible("[data-studio]:not([data-phone])");
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Phone uses the configured Filer and activity bar, not a hardcoded Files drawer",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const { page, b, url } = await workspace(t, ["ok"], "Changes pi.json", [], { ...PHONE, width: 320 });
+    writeFileSync(
+      resolve(page.server.dataDir, "pi.json"),
+      JSON.stringify({
+        kinds: {
+          "local.studio.defaults": {
+            value: {
+              layout: { filer: "pi.terminals.pane" },
+              activityBar: { order: ["pi.debug.session-info"], hidden: ["pi.vcs.changes"] },
+            },
+          },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    await page.open(url);
+    const drawer = '[data-studio-filer="pi.terminals.pane"]';
+    await b.click(drawer);
+    await b.wait(
+      `document.querySelector('[data-studio-drawer-view] [data-terminals-new]')?.checkVisibility()`,
+    );
+    await b.click("[data-studio-toggle]");
+    await b.wait(`document.querySelector('[data-studio-global-settings]')?.checkVisibility()`);
+    await b.click("[data-studio-toggle]");
+    await b.click('[data-studio-sheet="views"]');
+    await b.wait(`document.querySelector('[data-studio-tool="pi.files.pane"]')?.checkVisibility()`);
+    assert.equal(
+      await b.evaluate(`document.querySelector('[data-studio-tool]').dataset.studioTool`),
+      "pi.debug.session-info",
+    );
+    assert.equal(
+      await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.terminals.pane"]')`),
+      false,
+    );
+    assert.equal(
+      await b.evaluate(`document.querySelector('[data-studio-tool="pi.vcs.changes"]').checkVisibility()`),
+      false,
+    );
+    await b.click("[popover]:popover-open summary");
+    await b.wait(`document.querySelector('[data-studio-tool="pi.vcs.changes"]')?.checkVisibility()`);
+    await b.escape();
+    const bar = await b.box("[data-title-bar]");
+    const strip = await b.box("[data-studio-view-bar]");
+    assert.equal(strip.height, 44);
+    assert.ok(strip.y >= bar.y + bar.height);
+    await b.evaluate(`document.querySelector('[data-title-bar-slot="end"]').style.minWidth='144px'`);
+    for (const target of ["[data-studio-toggle]", '[data-studio-sheet="sessions"]']) {
+      const rect = await b.box(target);
+      assert.ok(
+        rect.width >= 44 && rect.height > 0 && rect.y >= bar.y && rect.y + rect.height <= bar.y + bar.height,
+        JSON.stringify(rect),
+      );
+    }
+    for (const target of [
+      drawer,
+      "[data-studio-back]",
+      '[data-studio-sheet="tabs"]',
+      '[data-studio-sheet="views"]',
+    ]) {
+      const rect = await b.box(target);
+      assert.ok(
+        rect.x >= 0 &&
+          rect.x + rect.width <= 320 &&
+          rect.width >= 44 &&
+          rect.y === strip.y &&
+          rect.height === 44,
+        JSON.stringify(rect),
+      );
+    }
+    await b.evaluate(`document.querySelector('[data-title-bar-slot="end"]').style.minWidth=''`);
+    // Personal overrides can be changed on a phone without touching
+    // the desktop-only split and floating destinations.
+    await b.click("[data-studio-toggle]");
+    await b.click('button[aria-label="Customize layout"]');
+    await b.evaluate(`(()=>{
+      const picker=document.querySelector('select[aria-label="Filer"]');
+      picker.value='';picker.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    await b.wait(`!document.querySelector('[data-studio-filer]')`);
+    await b.click("[data-studio-reset]");
+    await b.wait(`!!document.querySelector('${drawer}')`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );

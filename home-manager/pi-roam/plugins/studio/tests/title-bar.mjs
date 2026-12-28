@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { BROWSER_SKIP, DESKTOP, PHONE, openPage, owner } from "@earendil-works/pi-roam/v1/testing";
+import { studioRoot } from "./fixtures/studio.mjs";
+
+test(
+  "Studio keeps session controls in the standard bar and views in a separate row",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const page = await openPage({ plugins: [studioRoot], viewport: PHONE, as: owner }, ctx);
+    t.after(() => page.close(ctx));
+    const b = page.browser;
+    const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+    const absent = (selector) => b.wait(`!document.querySelector('${selector}')`);
+    await page.open("/?app=local.studio.app");
+    await visible("[data-title-bar] [data-studio-toggle]");
+    await visible("[data-title-bar] [data-account]");
+    assert.equal(await b.evaluate(`document.querySelectorAll('[data-studio-toggle]').length`), 1);
+    assert.equal(await b.evaluate(`!!document.querySelector('h1 [data-studio-toggle]')`), false);
+    await visible('[data-title-bar] [data-studio-sheet="sessions"]');
+    await absent('[data-title-bar] [data-studio-sheet="views"]');
+    await b.click("[data-studio-toggle]");
+    await b.wait(`!!document.querySelector('[data-studio-sidebar][hidden]')`);
+    await b.click("[data-studio-toggle]");
+    await visible("[data-studio-sidebar]");
+    await b.size(DESKTOP);
+    await visible("[data-studio]:not([data-phone]) [data-studio-toggle]");
+    await absent("[data-studio-view-bar]");
+    await b.size(PHONE);
+    await page.open("/?app=pi.coding.app");
+    await visible("[data-coding-rail-open]");
+    await absent("[data-studio-view-bar]");
+    await visible("[data-title-bar] [data-account]");
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);

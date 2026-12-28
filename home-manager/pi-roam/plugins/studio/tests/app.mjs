@@ -565,6 +565,7 @@ for (const withWorktrees of [false, true]) {
       await wait("[data-studio-sidebar]:not([hidden])");
       await b.click("[data-studio-toggle]");
       await wait("[data-studio-sidebar][hidden]");
+      await b.click('[data-studio-sheet="sessions"]');
       await b.click(`[data-studio-close="${id}"]`);
       await wait("[data-studio-empty]");
       assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tab]')`), false);

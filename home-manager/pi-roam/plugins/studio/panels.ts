@@ -39,6 +39,10 @@ export type Layout = {
   folded: Edge[];
   lower: PaneGroupId | null;
   center: string[];
+  // Phone selection and recency are independent of active desktop groups.
+  mobile?: PaneId[];
+  // Shortcuts in pin order, independent of preview status and recency.
+  mobilePins?: PaneId[];
 };
 export const initial: Layout = {
   floating: null,
@@ -93,7 +97,21 @@ export function parseLayout(value: unknown): Layout | undefined {
       return;
   }
   if (ids.size) return;
+  const { mobile, mobilePins } = value as Layout;
   return tidy({
+    ...(strings(mobilePins)
+      ? {
+          mobilePins: [...new Set(mobilePins)].filter(
+            (id) =>
+              views.some((v) => v.pane === id) &&
+              groupOf(tree, id)?.pending !== id &&
+              groupOf(floating?.tree ?? tree, id)?.pending !== id,
+          ),
+        }
+      : {}),
+    ...(strings(mobile)
+      ? { mobile: [...new Set(mobile)].filter((id) => id === chat || views.some((v) => v.pane === id)) }
+      : {}),
     tree,
     floating,
     views,
@@ -160,6 +178,25 @@ export function hideFloating(layout: Layout): Layout {
   const f = layout.floating;
   return f?.visible ? { ...layout, floating: { ...f, visible: false } } : layout;
 }
+export function selectMobile(layout: Layout, id: PaneId): Layout {
+  return { ...layout, mobile: [id, ...(layout.mobile ?? []).filter((n) => n !== id)] };
+}
+
+export function pin(layout: Layout, id: PaneId): Layout {
+  const f = layout.floating;
+  if (f && groupOf(f.tree, id)) return { ...layout, floating: { ...f, tree: keepPane(f.tree, id) } };
+  return { ...layout, tree: keepPane(layout.tree, id) };
+}
+
+// Keeping a preview is permanent. Removing a shortcut must never put the
+// tab back at risk of replacement, or close it in the desktop layout.
+export function toggleMobilePin(layout: Layout, id: PaneId): Layout {
+  if (!layout.views.some((v) => v.pane === id)) return layout;
+  const pins = layout.mobilePins ?? [];
+  if (pins.includes(id)) return { ...layout, mobilePins: pins.filter((p) => p !== id) };
+  return { ...pin(layout, id), mobilePins: [...pins, id] };
+}
+
 export function show(layout: Layout, id: PaneId): Layout {
   const f = layout.floating;
   if (f && groupOf(f.tree, id)) {
@@ -204,6 +241,8 @@ export function close(layout: Layout, ids: readonly PaneId[]): Layout {
     floating,
     tree: next.tree,
     views: layout.views.filter((v) => !gone.includes(v.pane)),
+    ...(layout.mobilePins ? { mobilePins: layout.mobilePins.filter((id) => !gone.includes(id)) } : {}),
+    ...(layout.mobile ? { mobile: layout.mobile.filter((id) => !gone.includes(id)) } : {}),
     focus: next.focus ?? chat,
   });
 }
@@ -303,16 +342,15 @@ export function open(
   at: Destination,
   options: SideOpenOptions = {},
   piece?: readonly string[],
+  phone = false,
 ): Layout {
   const part = typeof item === "string" ? undefined : item;
   const old = part ? find(layout, part, piece ?? []) : layout.views.find((v) => v.thing === item);
   if (old) {
     let next = piece ? route(layout, old.pane, piece) : layout;
     if (options.focus === false) return next;
-    if (!options.pending && next.floating && groupOf(next.floating.tree, old.pane)) {
-      next = { ...next, floating: { ...next.floating, tree: keepPane(next.floating.tree, old.pane) } };
-    } else if (!options.pending) next = { ...next, tree: keepPane(next.tree, old.pane) };
-    return show(next, old.pane);
+    if (!options.pending) next = pin(next, old.pane);
+    return phone ? selectMobile(next, old.pane) : show(next, old.pane);
   }
   const base = part ? "side:" + part.part : "thing:" + item;
   let id = base as PaneId;
@@ -333,7 +371,12 @@ export function open(
     ...(typeof item === "string" ? { thing: item, part: null } : { part: item.part, thing: null }),
   };
   const views = [...layout.views.filter((v) => v.pane !== placed.replaced), view];
-  const tree = background && placed.previous ? activatePane(placed.tree, placed.previous) : placed.tree;
+  // Inserting into a desktop group need not select it on desktop. The one
+  // exception is replacing that group's selected preview: its old id is gone.
+  const tree =
+    (background || phone) && placed.previous && placed.previous !== placed.replaced
+      ? activatePane(placed.tree, placed.previous)
+      : placed.tree;
   const next: Layout = !overlay
     ? { ...layout, tree, lower: placed.lower, views }
     : {
@@ -341,7 +384,13 @@ export function open(
         views,
         floating: { tree, focus: layout.floating?.focus ?? id, visible: layout.floating?.visible ?? false },
       };
-  return background ? next : show(next, id);
+  if (placed.replaced) {
+    if (layout.focus === placed.replaced) next.focus = id;
+    if (next.floating?.focus === placed.replaced) next.floating.focus = id;
+    if (next.mobilePins) next.mobilePins = next.mobilePins.filter((n) => n !== placed.replaced);
+    if (next.mobile) next.mobile = next.mobile.filter((n) => n !== placed.replaced);
+  }
+  return background ? next : phone ? selectMobile(next, id) : show(next, id);
 }
 export function toggle(layout: Layout, edge: Edge | "floating"): Layout {
   if (edge === "floating")

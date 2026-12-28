@@ -4,6 +4,7 @@ import { ShownThings } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import {
   createPortal,
+  CommandScope,
   useAction,
   Menu,
   BoltIcon,
@@ -15,7 +16,6 @@ import {
   useMessageText,
   useHeld,
   useMessages,
-  useNarrowViewport,
   usePageSlot,
   useRegistry,
   useWorkspace,
@@ -35,7 +35,7 @@ import {
   SubagentPane,
 } from "@earendil-works/pi-roam/v1/web/subagents";
 import { TargetCommands } from "@earendil-works/pi-roam/v1/web/things";
-import { groupOf } from "@earendil-works/pi-roam/v1/web/layout";
+import { groupOf, PaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import {
   SessionParts,
   SessionSideProvider,
@@ -67,17 +67,29 @@ import {
 } from "react";
 import { useIcons, useDefaultsReady } from "./preferences.tsx";
 import { Actions, type Targets } from "./tools.tsx";
-import { type GroupTarget, chat, layoutSlot, open, show, find, hideFloating } from "./panels.ts";
+import {
+  type GroupTarget,
+  chat,
+  layoutSlot,
+  open,
+  show,
+  find,
+  hideFloating,
+  selectMobile,
+  route,
+} from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
 import { zones } from "./view-preferences.ts";
 import { usePlacement } from "./placement.ts";
+import type { Drawer } from "./mobile.tsx";
 import { Views } from "./views.tsx";
 import { messages } from "./plugin.ts";
 import styles from "./layout.module.css";
 
 // The host follows the live workspace and main agent rather than caching a
 // session object. Never write defaults before the person's slot has loaded.
-export function Frame({ session, ...targets }: Targets & { session: SessionId }) {
+type FrameTargets = Targets & { drawer?: Drawer };
+export function Frame({ session, ...targets }: FrameTargets & { session: SessionId }) {
   const { t } = useMessages(messages);
   const held = useWorkspace(session, []);
   const parts = useRegistry(SessionParts);
@@ -111,10 +123,11 @@ function Area({
   conversation,
   parts,
   ...targets
-}: SessionPartProps & Targets & { parts: readonly SessionPart[] }) {
+}: SessionPartProps & FrameTargets & { parts: readonly SessionPart[] }) {
   useHeld(SessionPresence, { session }, []);
   const [layout, edit] = usePageSlot(layoutSlot, session);
-  const phone = useNarrowViewport();
+  const { drawer } = targets;
+  const phone = !!drawer;
   const text = useMessageText();
   const { decorate } = useIcons();
   const entries = parts.filter((p): p is Side => p.slot === "side").map(decorate);
@@ -122,7 +135,16 @@ function Area({
   const singles = menu.filter((p) => p.tabs === "one");
   const placement = usePlacement(singles, session);
   const { plans, left, closed, setClosed } = placement;
-  const embedded = targets.lower ? singles.find((p) => p.part === left && !find(layout, p)) : undefined;
+  // Phone owns the configured singleton even when it is already a desktop
+  // tab. Use that tab's route without moving it out of its desktop group.
+  const embedded = targets.lower
+    ? singles.find((p) => p.part === left && (phone || !find(layout, p)))
+    : undefined;
+  const existing = embedded && find(layout, embedded);
+  const [visited, visit] = useState<string>();
+  useEffect(() => {
+    if (drawer?.shown && embedded) visit(embedded.part);
+  }, [drawer?.shown, embedded?.part]);
   const [filer, setFiler] = useState<{ part: string; piece: readonly string[] }>();
   // Remember which defaults this session has already seen: closing or
   // dragging a configured tab is not an invitation to create it again.
@@ -139,8 +161,9 @@ function Area({
     });
   }, [ready, center, layout.center, edit]);
   function launch(item: Side | ThingId, value?: unknown, options?: SideOpenOptions, group?: GroupTarget) {
+    if (drawer && targets.sidebarVisible && item !== embedded && options?.focus !== false) drawer.show(false);
     if (typeof item === "string") {
-      edit((old) => open(old, item, group ?? "right", options));
+      edit((old) => open(old, item, group ?? "right", options, undefined, phone));
       return;
     }
     // An explicit group + takes precedence over the sidebar default. The
@@ -152,7 +175,14 @@ function Area({
           ? filer.piece
           : undefined;
     if (embedded === item && !group) {
-      if (piece) setFiler({ part: item.part, piece });
+      if (piece) {
+        if (existing) edit((old) => route(old, existing.pane, piece));
+        else setFiler({ part: item.part, piece });
+      }
+      if (drawer) {
+        if (options?.focus !== false) drawer.show(true);
+        return;
+      }
       if (options?.focus !== false) {
         edit(hideFloating);
         targets.revealSidebar();
@@ -173,6 +203,7 @@ function Area({
           (item.placement === "below" ? "bottom" : item.placement === "grouped" ? "center" : "right"),
         options,
         piece,
+        phone,
       );
     });
   }
@@ -199,10 +230,10 @@ function Area({
   );
   const talk = useCallback<OpenConversation>(
     (key) => {
-      if (key === conversation) edit((old) => show(old, chat));
+      if (key === conversation) edit((old) => (phone ? selectMobile(old, chat) : show(old, chat)));
       else side.open(SubagentPane, key);
     },
-    [conversation, edit, side],
+    [conversation, edit, side, phone],
   );
   const events = useHeld(ShownThings, { session }, []);
   const read = events.kind === "ready" ? events.held.can.read : undefined;
@@ -214,17 +245,58 @@ function Area({
     <SessionSideProvider value={side}>
       <OpenConversationProvider value={talk}>
         <SubagentAddress value={null}>
+          {drawer &&
+            embedded &&
+            drawer.button &&
+            createPortal(
+              <button
+                type="button"
+                data-studio-filer={embedded.part}
+                aria-label={text(embedded.title)}
+                aria-pressed={drawer.shown}
+                onClick={() => drawer.show(!drawer.shown)}
+              >
+                <embedded.icon />
+              </button>,
+              drawer.button,
+            )}
+          {drawer &&
+            embedded &&
+            targets.lower &&
+            (drawer.shown || (visited === embedded.part && embedded.keepMounted)) &&
+            createPortal(
+              <PaneShown value={drawer.shown}>
+                <CommandScope>
+                  <div className={styles.hosted} data-studio-drawer-view={embedded.part}>
+                    <embedded.component
+                      key={embedded.part}
+                      session={session}
+                      conversation={conversation}
+                      piece={existing?.piece ?? (filer?.part === embedded.part ? filer.piece : [])}
+                      onPiece={(piece) =>
+                        existing
+                          ? edit((old) => route(old, existing.pane, piece))
+                          : setFiler({ part: embedded.part, piece })
+                      }
+                    />
+                  </div>
+                </CommandScope>
+              </PaneShown>,
+              targets.lower,
+            )}
           <Actions
             {...targets}
+            rail={drawer ? drawer.customize : targets.rail}
+            phone={phone}
             layout={layout}
             edit={edit}
             entries={menu}
             placement={placement}
             embedded={embedded}
-            phone={phone}
             openTool={(p) => launch(p)}
           />
-          {embedded &&
+          {!phone &&
+            embedded &&
             targets.lower &&
             createPortal(
               <LowerPane
@@ -247,7 +319,7 @@ function Area({
             entries={entries}
             layout={layout}
             edit={edit}
-            phone={phone}
+            mobile={drawer && { rail: targets.rail, embedded, launch }}
             add={(item, group) => launch(item, undefined, undefined, group)}
           >
             <Talk session={session} conversation={conversation} parts={parts} />
