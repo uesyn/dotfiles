@@ -1,3 +1,4 @@
+import { Button, IconButton, Search, SegmentedControl } from "@earendil-works/elanor-react";
 import {
   sessionOf,
   mayMake,
@@ -91,8 +92,7 @@ function Create({ place, row }: { place: WorkspaceId; row?: RailRow | undefined 
   }
   return (
     <>
-      <button
-        type="button"
+      <IconButton
         ref={target?.place === place ? target.button : undefined}
         data-studio-add={place}
         aria-label={label}
@@ -102,7 +102,7 @@ function Create({ place, row }: { place: WorkspaceId; row?: RailRow | undefined 
         onClick={start}
       >
         <AddIcon />
-      </button>
+      </IconButton>
       <ErrorLine text={action.error} />
     </>
   );
@@ -147,16 +147,17 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
           <Create place={child.workspace} row={row} />
         )}
         {project && (
-          <button
-            type="button"
+          <IconButton
             className={styles.add}
             data-studio-project-settings={child.workspace}
             title={t("projectSettings", child.name)}
             aria-label={t("projectSettings", child.name)}
-            onClick={() => links.open({ kind: "workspace", workspace: child.workspace }, { kind: "settings" })}
+            onClick={() =>
+              links.open({ kind: "workspace", workspace: child.workspace }, { kind: "settings" })
+            }
           >
             <SettingsIcon />
-          </button>
+          </IconButton>
         )}
       </div>
       {expanded && <Level path={path} active={active} />}
@@ -165,7 +166,12 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
   return project ? <ProjectMethods place={child.workspace}>{folder}</ProjectMethods> : folder;
 }
 
-function Level({ path, active, only, globalPresent }: LevelProps & {
+function Level({
+  path,
+  active,
+  only,
+  globalPresent,
+}: LevelProps & {
   only?: WorkspaceId;
   globalPresent?: boolean;
 }) {
@@ -307,14 +313,9 @@ function ArchiveGroup({
               </span>
               <TimeAgo at={row.archivedAt} className={styles.time} />
               {restore && (
-                <button
-                  type="button"
-                  aria-label={t("restoreName", row.name)}
-                  disabled={action.pending}
-                  onClick={restore}
-                >
+                <Button aria-label={t("restoreName", row.name)} disabled={action.pending} onClick={restore}>
                   {t("restore")}
-                </button>
+                </Button>
               )}
             </SessionRow>
           );
@@ -357,16 +358,15 @@ function ArchivePanel({
   }
   return (
     <div className={styles.tree}>
-      <input
+      <Search
         autoFocus
         ref={input}
         type="search"
-        className={styles.archiveSearch}
         aria-label={t("archiveSearch")}
         placeholder={t("archiveSearch")}
         value={query}
-        onChange={(e) => {
-          setQuery(e.currentTarget.value);
+        onValueChange={(value) => {
+          setQuery(value);
           setNotice("");
         }}
         onKeyDown={(e) => {
@@ -392,9 +392,7 @@ function ArchivePanel({
             pending || (search && !error) ? (
               <p role="status">{t("loading")}</p>
             ) : (
-              <button type="button" onClick={() => void run(next)}>
-                {t("archiveMore")}
-              </button>
+              <Button onClick={() => void run(next)}>{t("archiveMore")}</Button>
             )
           ) : (
             <p className={styles.archiveEmpty}>{t(rows.length ? "archiveNoMatch" : "archiveEmpty")}</p>
@@ -426,23 +424,27 @@ function SessionFilters({
   return (
     <>
       <div className={styles.switcher}>
-        <button
-          type="button"
-          data-studio-regular=""
-          aria-pressed={!archive}
-          onClick={() => setArchive(false)}
+        <SegmentedControl.Root
+          aria-label={t("sessions")}
+          density="compact"
+          value={[archive ? "archive" : "regular"]}
+          onValueChange={([value]) => {
+            if (value) setArchive(value === "archive");
+          }}
         >
-          {t("regular")} <small>{count}</small>
-        </button>
-        <button type="button" data-studio-archive="" aria-pressed={archive} onClick={() => setArchive(true)}>
-          <ArchiveIcon /> {t("archived")}
-          {archived.kind === "ready" && (
-            <small>
-              {rows.length}
-              {archived.moreAfter ? "+" : ""}
-            </small>
-          )}
-        </button>
+          <SegmentedControl.Item value="regular" data-studio-regular="">
+            {t("regular")} <small>{count}</small>
+          </SegmentedControl.Item>
+          <SegmentedControl.Item value="archive" data-studio-archive="">
+            <ArchiveIcon /> {t("archived")}
+            {archived.kind === "ready" && (
+              <small>
+                {rows.length}
+                {archived.moreAfter ? "+" : ""}
+              </small>
+            )}
+          </SegmentedControl.Item>
+        </SegmentedControl.Root>
       </div>
       {archive && <ArchivePanel archived={archived} rows={rows} />}
     </>

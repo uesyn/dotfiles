@@ -1,3 +1,4 @@
+import { Button } from "@earendil-works/elanor-react";
 import { type SessionId } from "@earendil-works/pi-roam/v1";
 import {
   plugin,
@@ -128,14 +129,15 @@ export function Repository({ session }: { session: SessionId }) {
   }, [machine, folder, api, refresh, report, overlap, detached]);
 
   return folder ? (
-    <button
-      type="button"
+    <Button
+      hierarchy="tertiary"
+      density="compact"
       title={`${folder} · ${t("refresh")}`}
       aria-label={t("refresh")}
       onClick={() => reload((n) => n + 1)}
     >
       <CallSplitIcon />
       <bdi>{branch || folder.split(/[\\/]/).at(-1) || folder}</bdi>
-    </button>
+    </Button>
   ) : null;
 }

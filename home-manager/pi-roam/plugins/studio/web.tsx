@@ -1,3 +1,4 @@
+import { IconButton, Button, Tabs } from "@earendil-works/elanor-react";
 import {
   arr,
   defineFacet,
@@ -15,6 +16,10 @@ import {
   thingPage,
   FolderOpenIcon,
   ForumIcon,
+  ChoiceRow,
+  RowList,
+  ArrowDownwardIcon,
+  ArrowUpwardIcon,
   MenuIcon,
   ExpandMoreIcon,
   ChatBubbleIcon,
@@ -50,6 +55,7 @@ import {
 } from "./session-providers.tsx";
 import { destination, Sessions } from "./sessions.tsx";
 import styles from "./layout.module.css";
+import mobileStyles from "./mobile.module.css";
 
 import { slots, StudioDefaults, useDefaults } from "./preferences.tsx";
 import { Defaults, ProjectDefaults } from "./defaults.ts";
@@ -245,9 +251,10 @@ function Shell({
     if (session === id)
       links.open({ kind: "workspace", workspace: next ?? path.at(-2)?.workspace ?? root }, destination);
   }
+  const SettingsButton = phone ? Button : IconButton;
   const settings = pi && (
-    <button
-      type="button"
+    <SettingsButton
+      hierarchy="tertiary"
       data-studio-global-settings=""
       title={t("globalSettings")}
       aria-label={t("globalSettings")}
@@ -255,10 +262,10 @@ function Shell({
     >
       <SettingsIcon />
       {phone && t("globalSettings")}
-    </button>
+    </SettingsButton>
   );
   const sessionTabs = (dismiss?: () => void) => (
-    <div className={styles.tabs} aria-label={t("tabs")}>
+    <>
       {!opened.length && (
         <div className={styles.welcome}>
           <FolderOpenIcon />
@@ -282,26 +289,31 @@ function Shell({
           }}
         />
       ))}
-    </div>
+    </>
   );
-  const toggleButton = (
-    <button
-      type="button"
+  const toggleButton = phone ? (
+    <IconButton
+      className={mobileStyles.toggle}
       data-studio-toggle=""
-      className={phone ? styles.phoneToggle : undefined}
-      aria-pressed={phone ? drawer === "sessions" : visible}
+      aria-pressed={drawer === "sessions"}
+      aria-label={t("toggle")}
+      onClick={() => showMobileList(drawer !== "sessions")}
+    >
+      <MenuIcon />
+    </IconButton>
+  ) : (
+    <IconButton
+      data-studio-toggle=""
+      aria-pressed={visible}
       aria-label={t("toggle")}
       title={t("toggle")}
-      onClick={() => (phone ? showMobileList(drawer !== "sessions") : fold(!folded))}
+      onClick={() => fold(!folded)}
     >
-      {phone ? <MenuIcon /> : <ForumIcon />}
-    </button>
+      <ForumIcon />
+    </IconButton>
   );
   const rail = (
-    <aside
-      className={phone ? `${styles.rail} ${styles.phoneRail}` : styles.rail}
-      data-studio-view-bar={phone || undefined}
-    >
+    <aside className={phone ? mobileStyles.bar : styles.rail} data-studio-view-bar={phone || undefined}>
       {!phone && (
         <div className={styles.brand} title={t("title")}>
           <StudioMark />
@@ -333,10 +345,10 @@ function Shell({
           >
             {sessionTabs}
           </Sheet>
-          <div className={styles.drawerButton} ref={setDrawerButton} />
+          <div className={mobileStyles.slot} ref={setDrawerButton} />
         </>
       )}
-      <div className={styles.actions} inert={phone && visible} ref={setArea} />
+      <div className={phone ? mobileStyles.slot : styles.actions} inert={phone && visible} ref={setArea} />
       {!phone && settings}
     </aside>
   );
@@ -402,17 +414,25 @@ function Shell({
       </div>
       <div className={styles.editor} inert={phone && visible}>
         <div className={styles.band}>
-          {!phone && sessionTabs()}
+          {!phone &&
+            (opened.length ? (
+              <Tabs.Root className={styles.tabRoot} value={session ?? null}>
+                <Tabs.List className={styles.tabs} aria-label={t("tabs")}>
+                  {sessionTabs()}
+                </Tabs.List>
+              </Tabs.Root>
+            ) : (
+              <div className={styles.tabRoot}>{sessionTabs()}</div>
+            ))}
           <div className={styles.panels}>
-            <button
-              type="button"
+            <IconButton
               aria-pressed={visible}
               title={t("toggle")}
               aria-label={t("toggle")}
               onClick={() => fold(!folded)}
             >
               <PanelIcon edge="left" />
-            </button>
+            </IconButton>
             <div ref={setPanels} />
           </div>
         </div>
@@ -446,10 +466,10 @@ function Shell({
               <h1>{t("title")}</h1>
               <p>{t("empty")}</p>
               {!visible && (
-                <button type="button" onClick={() => (phone ? showMobileList(true) : fold(false))}>
+                <Button onClick={() => (phone ? showMobileList(true) : fold(false))}>
                   <ForumIcon />
                   {t("sessions")}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -540,10 +560,44 @@ function Tab({
     return () => observer.disconnect();
   }, [active, row?.workspace, previous, next, dismiss]);
   if (located.kind === "loading") return null;
+  if (dismiss)
+    return (
+      <div className={mobileStyles.mobileRow}>
+        {row?.kind === SessionWorkspace.name ? (
+          <RowList>
+            <ChoiceRow
+              Icon={ChatBubbleIcon}
+              name={row.name}
+              data={{ "data-studio-tab": id }}
+              current={active}
+              onChoose={() => {
+                dismiss();
+                links.open({ kind: "workspace", workspace: id }, destination);
+              }}
+            />
+          </RowList>
+        ) : (
+          <NotAvailable />
+        )}
+        <IconButton
+          aria-label={t("moveUp")}
+          disabled={!previous}
+          onClick={() => previous && move(id, previous)}
+        >
+          <ArrowUpwardIcon />
+        </IconButton>
+        <IconButton aria-label={t("moveDown")} disabled={!next} onClick={() => next && move(id, next)}>
+          <ArrowDownwardIcon />
+        </IconButton>
+        <IconButton data-studio-close={id} aria-label={t("close")} onClick={close}>
+          <CloseIcon />
+        </IconButton>
+      </div>
+    );
   return (
     <span
       ref={tab}
-      draggable={!dismiss}
+      draggable
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("application/x-studio-tab", id);
@@ -580,12 +634,12 @@ function Tab({
       data-active={active || undefined}
     >
       {row?.kind === SessionWorkspace.name ? (
-        <button
-          type="button"
+        <Tabs.Tab
+          value={id}
+          className={styles.tabTitle}
           data-studio-tab={id}
           aria-current={active || undefined}
           onClick={() => {
-            dismiss?.();
             links.open({ kind: "workspace", workspace: id }, destination);
           }}
         >
@@ -593,33 +647,13 @@ function Tab({
           <span className={styles.label} title={row.name}>
             {row.name}
           </span>
-        </button>
+        </Tabs.Tab>
       ) : (
         <NotAvailable />
       )}
-      {dismiss && (
-        <>
-          <button
-            type="button"
-            aria-label={t("moveUp")}
-            disabled={!previous}
-            onClick={() => previous && move(id, previous)}
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            aria-label={t("moveDown")}
-            disabled={!next}
-            onClick={() => next && move(id, next)}
-          >
-            ↓
-          </button>
-        </>
-      )}
-      <button type="button" data-studio-close={id} aria-label={t("close")} onClick={close}>
+      <IconButton data-studio-close={id} aria-label={t("close")} onClick={close}>
         <CloseIcon />
-      </button>
+      </IconButton>
     </span>
   );
 }

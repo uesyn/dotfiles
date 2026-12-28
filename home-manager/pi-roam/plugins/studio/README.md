@@ -73,7 +73,11 @@ Studio's own row instead.
   project settings, **Customize layout** and Global settings.
 - **Session title** lists open sessions. Use ↑/↓ to reorder, × to close.
 
-The second row belongs to the session:
+The second row belongs to the session. It uses Elanor tabs and icon
+buttons with the same height tokens as Coding. The session picker, open
+tabs and launcher use Pi Roam's `RowSheet` and `ChoiceRow`. The project
+and Filer drawer stays inside Studio so its two shortcuts remain accessible
+while the drawer is open.
 
 - **Filer** opens the configured drawer (Files by default). **Off** removes
   this shortcut. Files shows one folder at a time. Opening a file dismisses

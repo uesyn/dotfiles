@@ -1,21 +1,18 @@
 /* Only style Studio-owned controls. PaneLayout, the command menu and all
    contributed panes keep their own Elanor theme and native interaction. */
-.phoneRail,
 .shell {
   --paper: var(--semantic-color-background-canvas);
   --ink: var(--semantic-color-text-primary);
   --muted: var(--semantic-color-text-secondary);
   --accent: var(--semantic-color-text-link);
-  --edge: color-mix(in srgb, var(--ink) 11%, transparent);
-  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
-  --wash: color-mix(in srgb, var(--accent) 13%, transparent);
-  --panel: color-mix(in srgb, var(--paper) 96%, var(--ink));
-}
-.shell {
+  --edge: var(--semantic-color-border-secondary);
+  --hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+  --wash: var(--semantic-color-background-fill-ghost-active);
+  --panel: var(--semantic-color-background-surface);
   position: relative;
   box-sizing: border-box;
   isolation: isolate;
-  --row: 38px;
+  --row: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
   display: flex;
   inline-size: 100%;
   block-size: 100%;
@@ -28,12 +25,10 @@
   display: block;
   width: 22px;
   height: 22px;
-  color: light-dark(#7355dd, #b9a6ff);
+  color: var(--accent);
 }
-.rail button,
-.tree button,
-.tabs button,
-.intro button {
+.tree .name,
+.tree .session {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -49,35 +44,26 @@
     background-color 120ms ease,
     color 120ms ease;
 }
-.rail button:hover,
-.tree button:hover,
-.tabs button:hover {
+.tree :is(.name, .session):hover {
   background: var(--hover);
   color: var(--ink);
 }
-.rail button:focus-visible,
-.tree button:focus-visible,
-.tabs button:focus-visible,
-.intro button:focus-visible {
-  outline: 2px solid var(--accent);
+.tree :is(.name, .session):focus-visible {
+  outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
   outline-offset: -2px;
 }
 .tree button:disabled {
   cursor: default;
   opacity: 0.55;
 }
-.rail button svg,
-.tree svg,
-.tabs svg,
-.status svg,
-.intro button svg {
+.tree :is(.session, .name) svg,
+.status svg {
   width: 16px;
   height: 16px;
   flex: none;
 }
 .rail,
-.actions,
-.tools {
+.actions {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -85,10 +71,10 @@
   min-height: 0;
 }
 .rail {
-  background: color-mix(in srgb, var(--paper) 90%, #7974ac);
+  background: var(--panel);
   border-inline-end: 1px solid var(--edge);
   flex: none;
-  width: 50px;
+  width: var(--semantic-dimension-space-padding-xxxx-large);
   color: var(--muted);
   padding-bottom: 7px;
 }
@@ -99,48 +85,22 @@
   margin-bottom: 4px;
   flex: none;
 }
-.rail button {
+.rail [data-icon-button] {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
+  inline-size: var(--row);
+  block-size: var(--row);
   position: relative;
 }
-.rail button svg {
-  width: 21px;
-  height: 21px;
-}
-.rail button[aria-pressed="true"] {
-  background: var(--wash);
+.rail [data-studio-toggle][aria-pressed="true"],
+.rail [data-focused],
+.panels [aria-pressed="true"] {
   color: var(--accent);
-}
-.rail button[aria-pressed="true"]::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: -7px;
-  width: 3px;
-  height: 19px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
+  background: var(--wash);
 }
 .actions {
   flex: 1;
   width: 100%;
 }
-.tools {
-  width: 100%;
-  overflow: auto;
-  scrollbar-width: none;
-}
-.tools:not(:empty)::before {
-  content: "";
-  width: 22px;
-  height: 1px;
-  background: var(--edge);
-  flex: none;
-  margin: 4px 0;
-}
-
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -177,7 +137,7 @@
   gap: 4px;
 }
 .heading strong {
-  font-size: 11px;
+  font: var(--semantic-typography-ui-secondary);
   text-transform: uppercase;
   letter-spacing: 0.105em;
   font-weight: 650;
@@ -190,7 +150,7 @@
   overflow: auto;
   scrollbar-width: thin;
   padding: 10px 9px;
-  font-size: 13px;
+  font: var(--semantic-typography-ui-secondary);
 }
 .tree ul {
   padding: 0;
@@ -217,7 +177,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: 6px;
-  font-size: 12px;
+  font: var(--semantic-typography-ui-secondary);
   font-weight: 610;
   flex: 1;
   min-width: 0;
@@ -237,13 +197,8 @@
   white-space: nowrap;
 }
 .project .add {
-  width: 24px;
-  height: 26px;
+  flex: none;
   color: var(--muted);
-}
-.project .add:hover {
-  color: var(--accent);
-  background: var(--wash);
 }
 .tree .session {
   display: flex;
@@ -252,7 +207,7 @@
   width: 100%;
   padding: 8px 32px 8px 16px;
   margin: 2px 0;
-  font-size: 13px;
+  font: var(--semantic-typography-ui-secondary);
   color: var(--muted);
   text-align: start;
 }
@@ -266,7 +221,7 @@
   font-weight: 550;
 }
 .time {
-  font-size: 11px;
+  font: var(--semantic-typography-ui-secondary);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
@@ -282,27 +237,33 @@
   background: currentColor;
 }
 .session .dot[data-status="working"] {
-  background: #30bd96;
-  box-shadow: 0 0 0 3px #30bd9622;
+  background: var(--semantic-color-text-positive);
+  box-shadow: 0 0 0 var(--semantic-dimension-space-padding-xx-small)
+    var(--semantic-color-background-fill-ghost-positive-hover);
 }
 .session .dot[data-status="needs-you"] {
-  background: #efa647;
-  box-shadow: 0 0 0 3px #efa64722;
+  background: var(--semantic-color-text-warning);
+  box-shadow: 0 0 0 var(--semantic-dimension-space-padding-xx-small)
+    var(--semantic-color-background-fill-ghost-warning-hover);
 }
 .session .dot[data-status="failed"] {
-  background: #ed667e;
-  box-shadow: 0 0 0 3px #ed667e22;
+  background: var(--semantic-color-text-negative);
+  box-shadow: 0 0 0 var(--semantic-dimension-space-padding-xx-small)
+    var(--semantic-color-background-fill-ghost-negative-hover);
 }
 .editor {
   flex: 1;
 }
-.tabs {
+.tabRoot {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: var(--row);
+}
+.tabRoot .tabs {
   overflow-x: auto;
   scrollbar-width: none;
-  background: var(--panel);
-  box-shadow: inset 0 -1px var(--edge);
-  font-size: 13px;
-  color: var(--muted);
+  gap: 0;
+  border: 0;
 }
 .tab,
 .welcome {
@@ -310,34 +271,38 @@
   display: flex;
   align-items: center;
   height: 100%;
-  gap: 6px;
-  padding-inline: 10px 7px;
-  border-inline-end: 1px solid var(--edge);
-  max-width: min(240px, 60vw);
+  border-inline-end: var(--semantic-dimension-border-width-default) solid var(--edge);
+  max-width: min(15rem, 60vw);
+  color: var(--muted);
 }
 .tab[data-active],
 .welcome {
   background: var(--paper);
   color: var(--ink);
-  box-shadow: inset 0 2px var(--accent);
+  box-shadow: inset 0 var(--semantic-dimension-border-width-default)
+    var(--semantic-color-background-fill-selected);
 }
-.tab[data-active] svg {
-  color: var(--accent);
+.tab .tabTitle {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  gap: var(--semantic-dimension-space-gap-small);
+  margin: 0;
+  padding: 0 var(--semantic-dimension-space-padding-medium);
+  block-size: 100%;
+  color: inherit;
+  font: var(--semantic-typography-ui-secondary);
 }
-.tabs .tab button:first-child {
-  padding-inline: 4px;
-  gap: 8px;
-  height: 100%;
-  border-radius: 0;
+.tab .tabTitle::after {
+  content: none;
 }
-.tabs .tab button:last-child {
-  width: 23px;
-  height: 23px;
+.tab .tabTitle svg {
   flex: none;
+  inline-size: var(--semantic-dimension-size-icon);
+  block-size: var(--semantic-dimension-size-icon);
 }
-.tab button:last-child svg {
-  width: 14px;
-  height: 14px;
+.tab [data-icon-button] {
+  flex: none;
 }
 .welcome {
   padding-inline: 16px;
@@ -351,7 +316,7 @@
   flex: none;
   min-height: 25px;
   color: var(--muted);
-  font-size: 11px;
+  font: var(--semantic-typography-ui-secondary);
   background: var(--panel);
   border-block-start: 1px solid var(--edge);
 }
@@ -414,12 +379,6 @@
   margin: 12px 0;
   color: var(--muted);
 }
-.intro button {
-  padding: 8px 12px;
-  gap: 7px;
-  background: var(--wash);
-  color: var(--accent);
-}
 .sessionList {
   display: contents;
 }
@@ -428,138 +387,15 @@
 .mobileFiler[hidden] {
   display: none;
 }
-.phoneToggle,
-.phoneTitle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  min-width: 0;
-  color: inherit;
-  background: none;
-  font: inherit;
-  border: 0;
-  padding: 0;
-  gap: 4px;
-}
-.phoneToggle {
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-}
-.phoneToggle[aria-pressed="true"] {
-  background: var(--semantic-color-background-fill-ghost-neutral-hover);
-}
-.phoneToggle svg {
-  width: 21px;
-  height: 21px;
-}
-.phoneTitle svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
 .shell[data-phone] {
-  --mobile-header: 44px;
+  --mobile-header: calc(
+    var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small)
+  );
   flex-direction: column;
 }
-.rail.phoneRail {
-  font: var(--semantic-typography-ui-primary);
-  white-space: normal;
-  flex-direction: row;
-  gap: 0;
-  padding: 0;
-  width: auto;
-  height: var(--mobile-header);
-  box-sizing: border-box;
-  border: 0;
-  box-shadow: inset 0 -1px var(--edge);
-}
-.rail.phoneRail button::before,
 .shell[data-phone] .band,
 .shell[data-phone] .status {
   display: none;
-}
-.rail.phoneRail .actions,
-.drawerButton {
-  display: contents;
-}
-.rail.phoneRail button,
-.drawerFooter button {
-  min-height: 44px;
-  min-width: 44px;
-  font: inherit;
-  width: auto;
-  height: auto;
-  cursor: pointer;
-}
-.rail.phoneRail :disabled {
-  opacity: 0.4;
-}
-.strip {
-  container-type: inline-size;
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.shortcut {
-  display: flex;
-  flex: none;
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-  border-inline-start: 1px solid var(--edge);
-}
-.rail.phoneRail .shortcut button:first-child,
-.rail.phoneRail .phoneChat {
-  padding-inline: 9px;
-  gap: 4px;
-  font-size: 13px;
-  border-radius: 0;
-  touch-action: manipulation;
-}
-.rail.phoneRail .shortcut button:first-child {
-  flex: 1 1 auto;
-  max-width: 148px;
-}
-.rail.phoneRail .shortcut svg {
-  width: 16px;
-  height: 16px;
-}
-@container (width < 180px) {
-  .shortcut[data-temporary] button:first-child svg {
-    display: none;
-  }
-}
-.shortcut[data-temporary] .label {
-  font-style: italic;
-}
-.rail.phoneRail .phoneChat[aria-current],
-.shortcut[data-current] {
-  background: var(--paper);
-  color: var(--accent);
-  box-shadow: inset 0 -2px var(--accent);
-}
-.mobileRow small,
-.sheet h3 {
-  color: var(--muted);
-  font-size: 12px;
-}
-.sheet h3 {
-  margin: 12px 8px 4px;
-}
-.rail.phoneRail .mobileRow [aria-pressed="true"] svg {
-  fill: var(--accent);
-  color: var(--accent);
-}
-.count {
-  position: absolute;
-  transform: translate(2px, 2px);
-  font-size: 10px;
-  font-weight: 600;
 }
 .shell[data-phone] .sidebar {
   position: absolute;
@@ -568,10 +404,10 @@
   left: 0;
   width: min(91%, 360px);
   z-index: 4;
-  box-shadow: 4px 0 22px #0002;
+  box-shadow: var(--semantic-shadow-popup);
   border: 0;
   border-right: 1px solid var(--edge);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 .shell[data-phone][data-row="below"] :is(.sidebar, .backdrop) {
   top: calc(var(--mobile-header) + var(--title-row-block-size, 0px));
@@ -581,56 +417,28 @@
 }
 .shell[data-phone] .project .add,
 .shell[data-phone] .tree .more {
-  width: 44px;
-  height: 44px;
+  width: var(--semantic-dimension-size-medium);
+  height: var(--semantic-dimension-size-medium);
 }
 .shell[data-phone] .project .name,
 .shell[data-phone] .tree .session {
-  min-height: 44px;
-  font-size: 14px;
+  min-height: var(--semantic-dimension-space-padding-xxxx-large);
+  font: var(--semantic-typography-ui-primary);
 }
 .shell[data-phone] .tree .session {
-  padding-inline-end: 48px;
-}
-.drawerFooter button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: inherit;
-  background: transparent;
-  border: 0;
+  padding-inline-end: var(--semantic-dimension-size-large);
 }
 .drawerFooter {
   display: flex;
   align-items: center;
   flex: none;
-  border-top: 1px solid var(--edge);
-  font-size: 13px;
+  justify-content: space-evenly;
+  gap: var(--semantic-dimension-space-padding-x-small);
+  padding: var(--semantic-dimension-space-padding-x-small);
+  border-block-start: var(--semantic-dimension-border-width-default) solid var(--edge);
 }
 .drawerFooter > div:empty {
   display: none;
-}
-.drawerFooter > div,
-.drawerFooter > button {
-  flex: 1;
-}
-.drawerFooter > div > button {
-  width: 100%;
-}
-.drawerFooter .preferences button {
-  color: var(--accent);
-}
-.drawerFooter .preferences label svg {
-  width: 18px;
-  flex: none;
-}
-.drawerFooter button:hover {
-  background: var(--hover);
-}
-.drawerFooter button svg {
-  width: 18px;
-  height: 18px;
 }
 .mobileView,
 .mobileFiler {
@@ -640,98 +448,6 @@
   overflow: auto;
   position: relative;
   overscroll-behavior: contain;
-}
-.mobileRow,
-.sheet header {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.sheet {
-  position: fixed;
-  inset: auto 0 0;
-  margin: 0 auto;
-  box-sizing: border-box;
-  inline-size: min(100%, 480px);
-  max-block-size: 80dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--edge);
-  border-radius: 18px 18px 0 0;
-  background: var(--paper);
-  color: var(--ink);
-  padding: 0 12px max(16px, env(safe-area-inset-bottom));
-  font-size: 14px;
-  box-shadow: 0 -8px 40px #0002;
-}
-.sheet::backdrop {
-  background: #0005;
-}
-.sheet header {
-  justify-content: space-between;
-  position: sticky;
-  top: 0;
-  background: var(--paper);
-  padding-block: 5px;
-  z-index: 1;
-}
-.sheet header strong {
-  margin-inline-start: 6px;
-}
-.sheet summary {
-  cursor: pointer;
-  padding: 12px 4px;
-}
-.rail.phoneRail .sheet .tabs {
-  display: block;
-  height: auto;
-  background: none;
-  box-shadow: none;
-}
-.rail.phoneRail .sheet .tab,
-.mobileRow {
-  max-width: none;
-  height: auto;
-  gap: 0;
-  padding: 3px 0;
-  border: 0;
-  border-radius: 10px;
-  box-shadow: none;
-}
-.sheet :is(.tab, .mobileRow)[data-active] {
-  background: var(--wash);
-  color: var(--accent);
-}
-.rail.phoneRail .sheet :is(.tab, .mobileRow) button:first-child {
-  justify-content: flex-start;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-  padding-inline-start: 8px;
-}
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.rail.phoneRail .tiles button {
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 4px;
-  background: var(--panel);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.rail.phoneRail .tiles button:hover {
-  background: var(--wash);
-}
-.rail.phoneRail .sheet .mobileItem {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 8px;
-  padding: 6px;
-  overflow-wrap: anywhere;
 }
 .shell[data-phone] .intro .mark {
   width: 34px;
@@ -785,8 +501,6 @@
 .panels > div,
 .panels button,
 .status button,
-.preferences details > div,
-.preferences label,
 .branch {
   display: flex;
   align-items: center;
@@ -799,11 +513,6 @@
   margin-right: var(--reserved);
   --app-region: drag;
 }
-.tabs {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-}
 .panels {
   padding-inline: 4px;
   gap: 0;
@@ -814,64 +523,24 @@
 .grip {
   --app-region: no-drag;
 }
-.panels button,
-.status button {
-  font: inherit;
-  border: 0;
-  color: var(--muted);
-  background: transparent;
-  cursor: pointer;
-  gap: 6px;
-  border-radius: 5px;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.panels button {
-  width: 30px;
-  height: 30px;
-  justify-content: center;
-  padding: 0;
+.panels [data-icon-button] {
+  inline-size: var(--semantic-dimension-size-medium);
+  block-size: var(--semantic-dimension-size-medium);
 }
 .panels svg {
-  width: 18px;
-  height: 18px;
-}
-.panels button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.panels button:enabled:hover,
-.status button:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.panels button[aria-pressed="true"],
-.rail button[data-focused] {
-  color: var(--accent);
-  background: var(--wash);
-}
-.rail button[aria-pressed="true"]:not([data-focused]):not([data-studio-toggle]) {
-  background: none;
-}
-.tools button[aria-pressed="true"]::before {
-  inset-inline-start: 0;
-  width: 2px;
-  height: 15px;
+  inline-size: var(--semantic-dimension-size-icon);
+  block-size: var(--semantic-dimension-size-icon);
 }
 .status button {
-  max-width: 45%;
-  padding: 3px 6px;
-  justify-content: flex-start;
-}
-.status button svg {
-  flex: none;
+  max-inline-size: 45%;
+  min-inline-size: 0;
+  overflow: hidden;
 }
 .status .label {
   min-width: 28px;
 }
 .branch {
-  font-size: 11px;
+  font: var(--semantic-typography-ui-secondary);
   gap: 5px;
   line-height: 18px;
   font-weight: 400;
@@ -886,71 +555,11 @@
   box-shadow: inset 0 -3px var(--accent);
   background: var(--wash);
 }
-.preferences {
-  position: fixed;
-  margin: auto;
-  inset: 0;
-  width: min(448px, 94vw);
-  box-sizing: border-box;
-  max-height: 75dvh;
-  overflow: auto;
-  border-radius: 12px;
-  color: var(--ink);
-  background: var(--paper);
-  box-shadow: 0 14px 60px #0003;
-  border: 1px solid var(--edge);
-  padding: 16px;
-  font-size: 13px;
-}
-.preferences::backdrop {
-  background: #0003;
-}
-.preferences details > div,
-.preferences > label {
-  border-top: 1px solid var(--edge);
-  gap: 5px;
-  padding: 6px 0;
-}
-.preferences > label {
-  margin-top: 8px;
-  justify-content: space-between;
-}
-.preferences label {
-  gap: 5px;
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.preferences select {
-  max-width: 43%;
-  color: inherit;
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: 5px;
-  padding: 4px;
-}
-.preferences > label select {
-  max-width: 58%;
-  min-width: 0;
-  text-overflow: ellipsis;
-}
-.rail .preferences button {
-  width: 27px;
-  height: 30px;
-}
-.rail .preferences [data-studio-reset] {
-  margin-top: 12px;
-  width: 100%;
-  color: var(--accent);
-}
-.preferences button:disabled {
-  opacity: 0.3;
-}
 .backdrop {
   position: absolute;
   inset: var(--mobile-header) 0 0;
   z-index: 3;
-  background: #0004;
+  background: var(--semantic-color-background-scrim-hover);
   border: none;
 }
 .lowerSlot {
@@ -977,7 +586,7 @@
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 11px;
+  font: var(--semantic-typography-ui-secondary);
   font-weight: 650;
   text-transform: uppercase;
   letter-spacing: 0.105em;
@@ -1020,77 +629,6 @@
 .horizontalGrip:active,
 .horizontalGrip:focus-visible {
   background: linear-gradient(transparent 35%, var(--accent) 35% 65%, transparent 65%);
-}
-
-.preferences header {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-weight: 600;
-}
-.preferences header svg,
-.chips svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-.preferences > header {
-  font-size: 15px;
-  justify-content: space-between;
-}
-.assignment,
-.preferences details {
-  border-top: 1px solid var(--edge);
-  padding: 12px 0 4px;
-  margin-top: 8px;
-}
-.assignment header select {
-  margin-inline-start: auto;
-  width: 8.5em;
-  color: var(--accent);
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.chips > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--edge);
-  border-radius: 6px;
-  background: var(--panel);
-  padding: 2px 6px 2px 9px;
-  min-height: 27px;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.chips small {
-  color: var(--muted);
-  padding-inline: 3px;
-}
-.rail .preferences .chips button {
-  height: 24px;
-  width: 24px;
-}
-.preferences .assignment p,
-.preferences > p {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
-  margin: 8px 0;
-}
-.preferences summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.preferences details > label {
-  padding: 10px 0;
-}
-.chips:empty {
-  display: none;
 }
 
 /* Side views such as Terminals use flex:1 and size containment. Match the
@@ -1192,54 +730,12 @@
 }
 .switcher {
   display: flex;
-  margin: 8px 9px 0;
-  padding: 3px;
-  border-radius: 8px;
-  background: var(--hover);
-  font-size: 12px;
-}
-.switcher button {
-  display: flex;
-  flex: 1 0 auto;
-  align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: 30px;
-  font: inherit;
-  border: none;
-  border-radius: 6px;
-  color: var(--muted);
-  background: transparent;
-  cursor: pointer;
-}
-.switcher button:hover {
-  color: var(--ink);
-}
-.switcher button[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--accent);
-  font-weight: 600;
-}
-.switcher svg {
-  width: 14px;
-  height: 14px;
+  margin: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small) 0;
 }
 .switcher small {
+  margin-inline-start: var(--semantic-dimension-space-padding-x-small);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
-}
-.archiveSearch {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid var(--edge);
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-}
-.archiveSearch:focus-visible,
-.switcher button:focus-visible {
-  outline: 2px solid var(--accent);
 }
 .archiveRow {
   display: flex;
@@ -1249,14 +745,6 @@
 }
 .archiveRow .label {
   flex: 1;
-}
-.tree .archiveRow button {
-  background: var(--wash);
-  color: var(--accent);
-  padding: 6px 8px;
-}
-.shell[data-phone] :is(.switcher, .archiveRow) button {
-  min-height: 40px;
 }
 .archiveList:not(:empty) + .archiveEmpty {
   display: none;
@@ -1301,7 +789,7 @@
     block-size: 100%;
     border-radius: 0;
     padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   }
 }
 

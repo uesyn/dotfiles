@@ -1,3 +1,4 @@
+import { IconButton } from "@earendil-works/elanor-react";
 import type { ArchivedRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -150,9 +151,8 @@ export function SessionRow({
         <Menu.Root popup={popup}>
           <Menu.Trigger
             render={
-              <button
+              <IconButton
                 className={archive ? undefined : styles.more}
-                type="button"
                 aria-label={label}
                 title={label}
                 data-studio-more={id}

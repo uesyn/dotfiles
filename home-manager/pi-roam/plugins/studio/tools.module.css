@@ -1,0 +1,64 @@
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--semantic-dimension-space-padding-x-small);
+  align-items: center;
+  min-block-size: 0;
+  inline-size: 100%;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.tools:not(:empty)::before {
+  content: "";
+  inline-size: var(--semantic-dimension-size-small);
+  border-block-start: var(--semantic-dimension-border-width-default) solid
+    var(--semantic-color-border-secondary);
+  margin-block: var(--semantic-dimension-space-padding-x-small);
+}
+.tools [aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  block-size: var(--semantic-dimension-size-icon);
+  border-inline-start: var(--semantic-dimension-border-width-focus-ring) solid
+    var(--semantic-color-background-fill-selected);
+}
+.hint {
+  font: var(--semantic-typography-ui-secondary);
+  color: var(--semantic-color-text-secondary);
+  padding: var(--semantic-dimension-space-padding-medium);
+}
+.chips,
+.chips span,
+.iconName,
+.reorder {
+  display: flex;
+  align-items: center;
+  gap: var(--semantic-dimension-space-padding-small);
+}
+.reorder > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+.chips {
+  flex-wrap: wrap;
+  padding: var(--semantic-dimension-space-padding-medium);
+}
+.chips:empty {
+  display: none;
+}
+.chips span {
+  font: var(--semantic-typography-ui-secondary);
+  padding-inline: var(--semantic-dimension-space-padding-medium);
+  min-block-size: var(--semantic-dimension-size-medium);
+  border-radius: var(--semantic-dimension-radius-small);
+  background: var(--semantic-color-background-surface);
+  overflow-wrap: anywhere;
+  max-inline-size: 100%;
+}
+.chips svg,
+.iconName svg {
+  flex: none;
+  inline-size: var(--semantic-dimension-size-icon);
+  block-size: var(--semantic-dimension-size-icon);
+}

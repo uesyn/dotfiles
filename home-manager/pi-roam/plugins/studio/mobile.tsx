@@ -1,5 +1,13 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { IconButton, Tabs } from "@earendil-works/elanor-react";
+import { useState, useLayoutEffect, useRef, type ReactNode } from "react";
 import {
+  AppsIcon,
+  LayersIcon,
+  ForumIcon,
+  RowSheet,
+  RowList,
+  RowHeading,
+  ChoiceRow,
   ChatBubbleIcon,
   CloseIcon,
   createPortal,
@@ -10,8 +18,8 @@ import { groupOf, type Pane, type PaneId } from "@earendil-works/pi-roam/v1/web/
 import type { Side } from "./lower.tsx";
 import { chat, close, toggleMobilePin, selectMobile, type Layout } from "./panels.ts";
 import { messages } from "./plugin.ts";
-import { useShortcuts } from "./tools.tsx";
-import styles from "./layout.module.css";
+import { Disclosure, useShortcuts } from "./tools.tsx";
+import styles from "./mobile.module.css";
 
 export type Drawer = {
   button: HTMLDivElement | null;
@@ -20,54 +28,78 @@ export type Drawer = {
   show: (visible: boolean) => void;
 };
 
-// Keep the contents mounted even when closed: the session tabs also track
-// accessibility and prune unavailable workspaces in the background.
+type SheetContent = (dismiss: (afterClose?: () => void) => void) => ReactNode;
+const icons = { sessions: ForumIcon, tabs: LayersIcon, views: AppsIcon };
 export function Sheet({
   name,
   title,
   trigger,
   placeTrigger,
   children,
+  count,
 }: {
-  name: string;
+  name: keyof typeof icons;
   title: string;
-  trigger: ReactNode;
+  trigger?: ReactNode;
+  count?: number;
   placeTrigger?: (button: ReactNode) => ReactNode;
-  children: (dismiss: () => void) => ReactNode;
+  children: SheetContent;
 }) {
-  const id = useId();
-  const ref = useRef<HTMLDivElement>(null);
-  const { t } = useMessages(messages);
-  const dismiss = () => ref.current?.hidePopover();
-  const button = (
-    <button
-      type="button"
-      className={placeTrigger ? styles.phoneTitle : undefined}
-      data-studio-sheet={name}
-      aria-label={title}
-      aria-haspopup="dialog"
-      popoverTarget={id}
-    >
-      {trigger}
-    </button>
-  );
+  const [open, setOpen] = useState(false);
+  // A second dialog (New…) must not compete with RowSheet for focus or history.
+  const afterClose = useRef<(() => void) | undefined>(undefined);
+  const Icon = icons[name];
+  const props = {
+    "data-studio-sheet": name,
+    "aria-label": count === undefined ? title : `${title} (${count})`,
+    "aria-haspopup": "dialog" as const,
+    "aria-expanded": open,
+    onClick: () => setOpen(true),
+  };
   return (
     <>
-      {placeTrigger ? placeTrigger(button) : button}
-      <div ref={ref} className={styles.sheet} popover="auto" id={id} role="dialog" aria-label={title}>
-        <header>
-          <strong>{title}</strong>
-          <button type="button" onClick={dismiss} aria-label={t("close")}>
-            <CloseIcon />
-          </button>
-        </header>
-        {children(dismiss)}
-      </div>
+      {placeTrigger ? (
+        placeTrigger(
+          <button type="button" className={styles.phoneTitle} {...props}>
+            {trigger}
+          </button>,
+        )
+      ) : (
+        <IconButton {...props}>
+          <Icon />
+          {count !== undefined && <span className={styles.count}>{count}</span>}
+        </IconButton>
+      )}
+      {open ? (
+        <RowSheet
+          Icon={Icon}
+          title={title}
+          line={null}
+          data={{ "data-studio-list": name }}
+          onClose={() => {
+            setOpen(false);
+            const action = afterClose.current;
+            afterClose.current = undefined;
+            action?.();
+          }}
+        >
+          {({ close }) =>
+            children((action) => {
+              afterClose.current = action;
+              close();
+            })
+          }
+        </RowSheet>
+      ) : name === "sessions" ? (
+        // Closed tabs still check workspace accessibility and prune stale sessions.
+        <div hidden>{children(() => {})}</div>
+      ) : null}
     </>
   );
 }
 
-function SymbolIcon({ kind }: { kind: "pin" | "views" | "tabs" }) {
+// The public icon set doesn't include a pushpin.
+function PinIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -78,15 +110,7 @@ function SymbolIcon({ kind }: { kind: "pin" | "views" | "tabs" }) {
       strokeLinecap="round"
       aria-hidden="true"
     >
-      <path
-        d={
-          kind === "pin"
-            ? "M8 3h8l-1 2v5l3 3v2H6v-2l3-3V5z M12 15v6"
-            : kind === "tabs"
-              ? "M4 16V5a2 2 0 0 1 2-2h10 M9 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"
-              : "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"
-        }
-      />
+      <path d="M8 3h8l-1 2v5l3 3v2H6v-2l3-3V5z M12 15v6" />
     </svg>
   );
 }
@@ -108,7 +132,7 @@ export function MobileNavigation({
   active: Pane;
   entries: Side[];
   launch: (entry: Side) => void;
-  extra: (dismiss: () => void) => ReactNode;
+  extra: SheetContent;
 }) {
   const { t } = useMessages(messages);
   const text = useMessageText();
@@ -139,50 +163,50 @@ export function MobileNavigation({
     reveal();
     const observer = new ResizeObserver(reveal);
     observer.observe(el);
+    for (const tab of el.children) observer.observe(tab);
     return () => observer.disconnect();
   }, [active.pane, layout.mobilePins, rail]);
   const toggle = (id: PaneId) => edit((l) => toggleMobilePin(l, id));
   function pinButton(id: PaneId, fixed: boolean) {
     return (
-      <button
-        type="button"
+      <IconButton
+        className={styles.pin}
         aria-pressed={fixed}
         data-studio-pin={id}
         aria-label={fixed ? t("unpin") : t("pin")}
         onClick={() => toggle(id)}
       >
-        <SymbolIcon kind="pin" />
-      </button>
+        <PinIcon />
+      </IconButton>
     );
   }
   function closeButton(p: Pane) {
     return (
-      <button
-        type="button"
+      <IconButton
         data-studio-close-view={p.pane}
         aria-label={typeof p.title === "string" ? `${t("close")}: ${p.title}` : t("close")}
         onClick={() => edit((l) => close(l, [p.pane]))}
       >
         <CloseIcon />
-      </button>
+      </IconButton>
     );
   }
   function row(p: Pane, fixed: boolean, dismiss: () => void) {
     return (
-      <div key={p.pane} className={styles.mobileRow} data-active={p === active || undefined}>
-        <button
-          type="button"
-          data-studio-open-view={p.pane}
-          aria-current={p === active || undefined}
-          onClick={() => {
-            dismiss();
-            select(p.pane);
-          }}
-        >
-          {p.icon && <p.icon />}
-          <span className={styles.label}>{p.title}</span>
-          {pending(p.pane) && <small>{t("preview")}</small>}
-        </button>
+      <div key={p.pane} className={styles.mobileRow}>
+        <RowList>
+          <ChoiceRow
+            data={{ "data-studio-open-view": p.pane }}
+            Icon={p.icon}
+            current={p === active}
+            name={p.title}
+            description={pending(p.pane) ? t("preview") : undefined}
+            onChoose={() => {
+              dismiss();
+              select(p.pane);
+            }}
+          />
+        </RowList>
         {pinButton(p.pane, fixed)}
         {closeButton(p)}
       </div>
@@ -192,67 +216,59 @@ export function MobileNavigation({
     rail &&
     createPortal(
       <>
-        <button
-          type="button"
-          className={styles.phoneChat}
-          data-studio-back=""
-          aria-current={active.pane === chat || undefined}
-          onClick={() => select(chat)}
-        >
-          {t("chat")}
-        </button>
-        <div className={styles.strip} ref={strip}>
-          {(temporary ? [...pinned, active] : pinned).map((p) => {
-            const transient = temporary && p === active;
-            return (
-              <div
-                key={p.pane}
-                className={styles.shortcut}
-                data-current={p === active || undefined}
-                data-temporary={transient || undefined}
-              >
-                <button
-                  type="button"
-                  data-studio-shortcut={p.pane}
-                  data-studio-preview={pending(p.pane) ? "" : undefined}
-                  aria-current={p === active || undefined}
-                  onClick={(e) => {
-                    if (!transient) {
-                      select(p.pane);
-                      return;
-                    }
-                    const last = lastTap.current;
-                    if (last?.id === p.pane && e.timeStamp - last.time < 400) {
-                      toggle(p.pane);
-                      lastTap.current = null;
-                    } else lastTap.current = { id: p.pane, time: e.timeStamp };
-                  }}
-                >
-                  {p.icon && <p.icon />}
-                  <span className={styles.label}>{p.title}</span>
-                </button>
-                {transient && pinButton(p.pane, false)}
-                {closeButton(p)}
-              </div>
-            );
-          })}
-        </div>
-        <Sheet
-          name="tabs"
-          title={t("openTabs")}
-          trigger={
-            <>
-              <SymbolIcon kind="tabs" />
-              <small className={styles.count}>{tabs.length}</small>
-            </>
-          }
-        >
+        <Tabs.Root className={styles.tabs} value={active.pane}>
+          <Tabs.List className={styles.list} aria-label={t("views")}>
+            <div className={styles.shortcut} data-current={active.pane === chat || undefined}>
+              <Tabs.Tab value={chat} className={styles.tab} data-studio-back="" onClick={() => select(chat)}>
+                {t("chat")}
+              </Tabs.Tab>
+            </div>
+            <div className={styles.strip} ref={strip}>
+              {(temporary ? [...pinned, active] : pinned).map((p) => {
+                const transient = temporary && p === active;
+                return (
+                  <div
+                    key={p.pane}
+                    className={styles.shortcut}
+                    data-current={p === active || undefined}
+                    data-temporary={transient || undefined}
+                  >
+                    <Tabs.Tab
+                      value={p.pane}
+                      className={styles.tab}
+                      data-studio-shortcut={p.pane}
+                      data-studio-preview={pending(p.pane) ? "" : undefined}
+                      aria-current={p === active || undefined}
+                      onClick={(e) => {
+                        if (!transient) {
+                          select(p.pane);
+                          return;
+                        }
+                        const last = lastTap.current;
+                        if (last?.id === p.pane && e.timeStamp - last.time < 400) {
+                          toggle(p.pane);
+                          lastTap.current = null;
+                        } else lastTap.current = { id: p.pane, time: e.timeStamp };
+                      }}
+                    >
+                      {p.icon && <p.icon />}
+                      <span className={styles.label}>{p.title}</span>
+                    </Tabs.Tab>
+                    {transient && pinButton(p.pane, false)}
+                    {closeButton(p)}
+                  </div>
+                );
+              })}
+            </div>
+          </Tabs.List>
+        </Tabs.Root>
+        <Sheet name="tabs" title={t("openTabs")} count={tabs.length}>
           {(dismiss) =>
             tabs.length ? (
               <>
-                {pinned.length > 0 && <h3>{t("pinned")}</h3>}
+                {pinned.length > 0 && <RowHeading>{t("pinned")}</RowHeading>}
                 {pinned.map((p) => row(p, true, dismiss))}
-                {pinned.length > 0 && othersOpen.length > 0 && <h3>{t("otherTabs")}</h3>}
+                {pinned.length > 0 && othersOpen.length > 0 && <RowHeading>{t("otherTabs")}</RowHeading>}
                 {othersOpen.map((p) => row(p, false, dismiss))}
               </>
             ) : (
@@ -260,42 +276,37 @@ export function MobileNavigation({
             )
           }
         </Sheet>
-        <Sheet name="views" title={t("views")} trigger={<SymbolIcon kind="views" />}>
+        <Sheet name="views" title={t("views")}>
           {(dismiss) => {
             const tool = (p: Side) => (
-              <button
-                type="button"
+              <ChoiceRow
                 key={p.part}
-                data-studio-tool={p.part}
-                onClick={() => {
+                Icon={p.icon}
+                data={{ "data-studio-tool": p.part }}
+                name={text(p.title)}
+                onChoose={() => {
                   dismiss();
                   launch(p);
                 }}
-              >
-                <p.icon />
-                <span>{text(p.title)}</span>
-              </button>
+              />
             );
             return (
               <>
-                <div className={styles.tiles}>
-                  <button
-                    type="button"
-                    onClick={() => {
+                <RowList>
+                  <ChoiceRow
+                    Icon={ChatBubbleIcon}
+                    name={t("chat")}
+                    onChoose={() => {
                       dismiss();
                       select(chat);
                     }}
-                  >
-                    <ChatBubbleIcon />
-                    <span>{t("chat")}</span>
-                  </button>
+                  />
                   {visible.map(tool)}
-                </div>
+                </RowList>
                 {!!others.length && (
-                  <details>
-                    <summary>{t("otherViews")}</summary>
-                    <div className={styles.tiles}>{others.map(tool)}</div>
-                  </details>
+                  <Disclosure name="more" label={t("otherViews")}>
+                    <RowList>{others.map(tool)}</RowList>
+                  </Disclosure>
                 )}
                 {extra(dismiss)}
               </>

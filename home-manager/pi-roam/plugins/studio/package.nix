@@ -14,7 +14,9 @@ lib.fileset.toSource {
     ./session-providers.tsx
     ./web.tsx
     ./mobile.tsx
+    ./mobile.module.css
     ./tools.tsx
+    ./tools.module.css
     ./lower.tsx
     ./panels.ts
     ./frame.tsx

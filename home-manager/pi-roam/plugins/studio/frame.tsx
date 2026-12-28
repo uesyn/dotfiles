@@ -1,3 +1,4 @@
+import { IconButton } from "@earendil-works/elanor-react";
 import { SessionElevations, NO_TIME, type SessionId, type ThingId } from "@earendil-works/pi-roam/v1";
 import { messages as codingMessages } from "@earendil-works/pi-roam/v1/coding";
 import { ShownThings } from "@earendil-works/pi-roam/v1/harness";
@@ -249,15 +250,14 @@ function Area({
             embedded &&
             drawer.button &&
             createPortal(
-              <button
-                type="button"
+              <IconButton
                 data-studio-filer={embedded.part}
                 aria-label={text(embedded.title)}
                 aria-pressed={drawer.shown}
                 onClick={() => drawer.show(!drawer.shown)}
               >
                 <embedded.icon />
-              </button>,
+              </IconButton>,
               drawer.button,
             )}
           {drawer &&

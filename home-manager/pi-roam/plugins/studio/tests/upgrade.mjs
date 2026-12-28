@@ -111,7 +111,9 @@ test(
       await b.wait(
         `document.querySelector('[data-studio-session="${session}"]')?.textContent.includes('Existing session')`,
       );
-      await b.wait(`document.querySelector('[data-studio-branches]')?.checked === false`);
+      await b.wait(
+        `(document.querySelector('[data-studio-branches]')?.checked === false || !!document.querySelector('[data-studio-show-branches="false"]'))`,
+      );
       await b.wait(`!!document.querySelector('[data-studio-global-settings]') === ${upgraded}`);
       assert.deepEqual(server.pageErrors, []);
     }
@@ -250,7 +252,7 @@ test(
       }),
       { mode: 0o600 },
     );
-    const saved = `document.querySelector('[data-studio-sidebar] [aria-valuenow="317"]') && document.querySelector('[data-studio-branches]')?.checked === false && document.querySelector('[data-studio-session="${session}"]')?.textContent.includes('Persistent session')`;
+    const saved = `document.querySelector('[data-studio-sidebar] [aria-valuenow="317"]') && (document.querySelector('[data-studio-branches]')?.checked === false || !!document.querySelector('[data-studio-show-branches="false"]')) && document.querySelector('[data-studio-session="${session}"]')?.textContent.includes('Persistent session')`;
     await b.open(origin + path + "?app=local.studio.app");
     await b.wait(saved);
     await b.open("about:blank");

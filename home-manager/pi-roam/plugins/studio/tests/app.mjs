@@ -17,7 +17,7 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { openMethods, setMethod } from "./fixtures/settings.mjs";
+import { chooseLayout, closeLayout, openMethods, setMethod } from "./fixtures/settings.mjs";
 
 import { studioRoot as root } from "./fixtures/studio.mjs";
 const app = "?app=local.studio.app";
@@ -214,10 +214,6 @@ for (const withWorktrees of [false, true]) {
       const handle = lower + ' [role="separator"]';
       const lowerBody = "[data-studio-lower-body]";
       const customize = '[aria-label="Customize layout"]';
-      const choose = async (label, value) =>
-        b.evaluate(
-          `(()=>{ const s=document.querySelector('select[aria-label="${label}"]'); s.value='${value}';s.dispatchEvent(new Event('change',{bubbles:true}));})()`,
-        );
       await wait(lower + ' [data-files-entry="source-0.txt"]');
       await wait('[data-studio-edge="right"]:disabled');
       const original = await b.box(lower);
@@ -242,9 +238,9 @@ for (const withWorktrees of [false, true]) {
       await b.wait(`!document.querySelector('[data-pane-close]')`);
       await b.click(customize);
       if (!withWorktrees) {
-        await choose("Add tab: Center", "pi.debug.session-info");
-        await choose("Add tab: Lower right", "pi.vcs.changes");
-        await b.click(customize);
+        await chooseLayout(b, "center", "pi.debug.session-info");
+        await chooseLayout(b, "below", "pi.vcs.changes");
+        await closeLayout(b);
         const info = '[data-pane-tab="side:pi.debug.session-info"]';
         const chatTab = '[data-pane-tab="transcript"]';
         const rightButton = '[data-studio-edge="right"]';
@@ -266,7 +262,9 @@ for (const withWorktrees of [false, true]) {
         await b.wait(
           `document.querySelector('[data-message]').textContent.includes('studio draft') || document.querySelector('[data-message]').value?.includes('studio draft')`,
         );
-        await choose("Filer", "");
+        await b.click(customize);
+        await chooseLayout(b, "filer", "");
+        await closeLayout(b);
         await b.click(changesButton);
         await wait(low);
         const full = await b.box(low);
@@ -304,13 +302,13 @@ for (const withWorktrees of [false, true]) {
         await b.click('[data-studio-assigned="pi.vcs.changes"] button');
         await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       }
-      await choose("Filer", "pi.vcs.changes");
+      await chooseLayout(b, "filer", "pi.vcs.changes");
       await wait('[data-studio-lower="pi.vcs.changes"]');
-      await choose("Filer", "");
+      await chooseLayout(b, "filer", "");
       await b.wait(`!document.querySelector('[data-studio-lower]')`);
-      await choose("Add tab: Bottom panel", "pi.vcs.changes");
+      await chooseLayout(b, "bottom", "pi.vcs.changes");
       await wait('[data-studio-assigned="pi.vcs.changes"] button');
-      await choose("Add tab: Upper right", "pi.debug.session-info");
+      await chooseLayout(b, "right", "pi.debug.session-info");
       await wait('[data-studio-assigned="pi.debug.session-info"] button');
       if (withWorktrees) {
         assert.equal(
@@ -318,7 +316,7 @@ for (const withWorktrees of [false, true]) {
           false,
         );
       }
-      await b.click(customize);
+      await closeLayout(b);
       const rightPanel = '[data-studio-edge="right"]';
       const bottomPanel = '[data-studio-edge="bottom"]';
       await wait(bottomPanel + ":disabled");
@@ -358,7 +356,7 @@ for (const withWorktrees of [false, true]) {
       await b.click(customize);
       await b.click('[data-studio-assigned="pi.vcs.changes"] button');
       await b.click('[data-studio-assigned="pi.debug.session-info"] button');
-      await b.click(customize);
+      await closeLayout(b);
       // Opening Files must not reuse the last active group, even when a
       // bottom-only layout has been folded.
       await b.click('[data-studio-tool="pi.terminals.pane"]');
@@ -503,14 +501,14 @@ for (const withWorktrees of [false, true]) {
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 1`);
       }
       await b.click('[aria-label="Customize layout"]');
-      await wait("[popover]:popover-open");
-      await b.click("[popover]:popover-open summary");
-      await b.click('[aria-label="↓ Files"]');
+      await wait("[data-studio-layout]");
+      await b.click("[data-studio-disclosure=shortcuts]");
+      await b.click('[aria-label="Move down: Files"]');
       await b.wait(
         `document.querySelectorAll('[data-studio-tool]')[1]?.dataset.studioTool === 'pi.files.pane'`,
       );
       assert.deepEqual(page.server.pageErrors, []);
-      await b.click('[aria-label="Customize layout"]');
+      await closeLayout(b);
       await b.click(bottomPanel);
       await wait(bottomPanel + '[aria-pressed="false"]');
       await b.wait(
@@ -524,7 +522,9 @@ for (const withWorktrees of [false, true]) {
       await b.wait(
         `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() !== true`,
       );
-      assert.equal(await b.evaluate(`document.querySelector('select[aria-label="Filer"]').value`), "");
+      await b.click(customize);
+      await b.wait(`document.querySelector('[data-studio-picker="filer"]')?.textContent.includes('Off')`);
+      await closeLayout(b);
       if (!withWorktrees) {
         await b.click(add);
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 2`);

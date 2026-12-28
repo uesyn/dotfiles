@@ -21,7 +21,7 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { openMethods, setMethod } from "./fixtures/settings.mjs";
+import { chooseLayout, closeLayout, openMethods, setMethod } from "./fixtures/settings.mjs";
 
 import { stagePlugin, studioRoot } from "./fixtures/studio.mjs";
 
@@ -185,10 +185,8 @@ test(
     await output();
     const customize = '[aria-label="Customize layout"]';
     await b.click(customize);
-    await b.evaluate(
-      `(()=>{const s=document.querySelector('select[aria-label="Filer"]');s.value='';s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-    );
-    await b.click(customize);
+    await chooseLayout(b, "filer", "");
+    await closeLayout(b);
     const right = '[data-studio-edge="right"]';
     await visible(right + ":disabled");
     await b.click('[data-studio-tool="pi.files.pane"]');
@@ -630,20 +628,21 @@ test(
     await b.wait(`document.querySelector('[data-studio-lower]')?.style.flexBasis==='35%'`);
     const customize = 'button[aria-label="Customize layout"]';
     await b.click(customize);
-    const picker = `document.querySelector('select[aria-label="Icon: Files"]')`;
+    await b.click("[data-studio-disclosure=icons]");
     const glyph = `document.querySelector('[data-studio-tool="pi.files.pane"] svg').innerHTML`;
-    const selectIcon = (value) =>
-      b.evaluate(
-        `(()=>{const s=${picker};s.value='${value}';s.dispatchEvent(new Event('change',{bubbles:true}));})()`,
-      );
-    await b.wait(`${picker}?.selectedOptions[0].textContent.includes('Branch')`);
+    const selectIcon = (value) => chooseLayout(b, "icon:pi.files.pane", value);
+    await b.wait(
+      `document.querySelector('[data-studio-picker="icon:pi.files.pane"]')?.textContent.includes('Branch')`,
+    );
     const inherited = JSON.stringify(await b.evaluate(glyph));
     await selectIcon("folder");
     await b.wait(`${glyph} !== ${inherited}`);
     await selectIcon("");
     await b.wait(`${glyph} === ${inherited}`);
-    assert.equal(await b.evaluate(`document.querySelector('[data-studio-branches]').checked`), false);
-    await b.click(customize);
+    await b.wait(
+      `document.querySelector('[data-studio-branches]')?.getAttribute('aria-checked') === 'false'`,
+    );
+    await closeLayout(b);
     await b.evaluate(
       `document.querySelector('[data-studio-sidebar] [aria-orientation="vertical"][role="separator"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`,
     );
@@ -916,7 +915,7 @@ test(
     await visible('[data-studio-open-view="side:pi.terminals.pane"]');
     const term = "side:pi.terminals.pane";
     const shortcut = `[data-studio-shortcut="${term}"]`;
-    const pin = `[popover]:popover-open [data-studio-pin="${term}"]`;
+    const pin = `[data-studio-list="tabs"] [data-studio-pin="${term}"]`;
     await b.click(pin);
     await visible(`${pin}[aria-pressed="true"]`);
     await b.escape();
@@ -943,7 +942,7 @@ test(
     const closePreview = "[data-temporary] [data-studio-close-view]";
     await visible(closePreview);
     const rect = await b.box(closePreview);
-    assert.ok(rect.width >= 44 && rect.height >= 44 && rect.x + rect.width <= (await b.box(tabs)).x + 1);
+    assert.ok(rect.width >= 24 && rect.height >= 24 && rect.x + rect.width <= (await b.box(tabs)).x + 1);
     await b.click(closePreview);
     await visible("[data-message]");
     await b.size({ ...PHONE, width: 430 });
@@ -996,22 +995,30 @@ test(
       await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.terminals.pane"]')`),
       false,
     );
-    assert.equal(
-      await b.evaluate(`document.querySelector('[data-studio-tool="pi.vcs.changes"]').checkVisibility()`),
-      false,
-    );
-    await b.click("[popover]:popover-open summary");
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.vcs.changes"]')`), false);
+    // The sheet slides up and resizes as the session's things load.
+    await b.wait(`(()=>{const row=document.querySelector('[data-studio-disclosure=more]');
+      const box=row?.getBoundingClientRect();return box && row.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)) && !row.closest('[data-studio-list]').getAnimations().length})()`);
+    await b.click("[data-studio-disclosure=more]");
     await b.wait(`document.querySelector('[data-studio-tool="pi.vcs.changes"]')?.checkVisibility()`);
     await b.escape();
+    await b.wait(`!document.querySelector('[data-studio-list="views"]')`);
+    await b.click('[data-studio-sheet="views"]');
+    await b.wait(`document.querySelector('[data-studio-new-thing]')?.checkVisibility()`);
+    await b.click("[data-studio-new-thing]");
+    await b.wait(`document.querySelector('[data-things-add-thing]')?.checkVisibility()`);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-list="views"]')`), false);
+    await b.escape();
+    await b.wait(`!document.querySelector('[data-things-add-thing]')`);
     const bar = await b.box("[data-title-bar]");
     const strip = await b.box("[data-studio-view-bar]");
-    assert.equal(strip.height, 44);
+    assert.equal(strip.height, 36);
     assert.ok(strip.y >= bar.y + bar.height);
     await b.evaluate(`document.querySelector('[data-title-bar-slot="end"]').style.minWidth='144px'`);
     for (const target of ["[data-studio-toggle]", '[data-studio-sheet="sessions"]']) {
       const rect = await b.box(target);
       assert.ok(
-        rect.width >= 44 && rect.height > 0 && rect.y >= bar.y && rect.y + rect.height <= bar.y + bar.height,
+        rect.width >= 24 && rect.height > 0 && rect.y >= bar.y && rect.y + rect.height <= bar.y + bar.height,
         JSON.stringify(rect),
       );
     }
@@ -1025,9 +1032,10 @@ test(
       assert.ok(
         rect.x >= 0 &&
           rect.x + rect.width <= 320 &&
-          rect.width >= 44 &&
-          rect.y === strip.y &&
-          rect.height === 44,
+          rect.width >= 24 &&
+          rect.y >= strip.y &&
+          rect.height >= 24 &&
+          rect.y + rect.height <= strip.y + strip.height,
         JSON.stringify(rect),
       );
     }
@@ -1036,13 +1044,12 @@ test(
     // the desktop-only split and floating destinations.
     await b.click("[data-studio-toggle]");
     await b.click('button[aria-label="Customize layout"]');
-    await b.evaluate(`(()=>{
-      const picker=document.querySelector('select[aria-label="Filer"]');
-      picker.value='';picker.dispatchEvent(new Event('change',{bubbles:true}));
-    })()`);
+    await chooseLayout(b, "filer", "");
     await b.wait(`!document.querySelector('[data-studio-filer]')`);
     await b.click("[data-studio-reset]");
     await b.wait(`!!document.querySelector('${drawer}')`);
+    await b.click("[data-studio-disclosure=shortcuts]");
+    await b.wait(`document.querySelector('[aria-label="Move down: Files"]')?.checkVisibility()`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );

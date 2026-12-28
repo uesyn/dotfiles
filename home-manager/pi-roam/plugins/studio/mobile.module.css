@@ -1,0 +1,122 @@
+/* Match Coding's phone strip. Keep Chat and the tools outside the scroller. */
+.bar {
+  --line: var(--semantic-dimension-border-width-default);
+  --edge: var(--semantic-color-border-secondary);
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-inline-size: 0;
+  block-size: var(--mobile-header);
+  background: var(--semantic-color-background-surface);
+  box-shadow: inset 0 calc(-1 * var(--line)) var(--edge);
+}
+.toggle[data-icon-button],
+.bar [data-icon-button],
+.mobileRow [data-icon-button] {
+  min-inline-size: var(--semantic-dimension-size-medium);
+  min-block-size: var(--semantic-dimension-size-medium);
+  flex: none;
+}
+.slot {
+  display: contents;
+}
+.phoneTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--semantic-dimension-space-padding-x-small);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  min-inline-size: 0;
+}
+.phoneTitle svg,
+.tab svg,
+.pin svg {
+  flex: none;
+  inline-size: var(--semantic-dimension-size-icon);
+  block-size: var(--semantic-dimension-size-icon);
+}
+.tabs {
+  min-inline-size: 0;
+  flex: 1;
+}
+.tabs .list {
+  min-inline-size: 0;
+  display: flex;
+  gap: 0;
+  border: 0;
+}
+.strip {
+  display: flex;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.shortcut {
+  display: flex;
+  flex: none;
+  align-items: center;
+  block-size: var(--mobile-header);
+  max-inline-size: min(100%, 12rem);
+  min-inline-size: 0;
+  box-sizing: border-box;
+  border-inline-end: var(--line) solid var(--edge);
+  color: var(--semantic-color-text-secondary);
+}
+.shortcut[data-current] {
+  background: var(--semantic-color-background-canvas);
+  color: var(--semantic-color-text-primary);
+  box-shadow: inset 0 var(--line) var(--semantic-color-background-fill-selected);
+}
+.shortcut .tab {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  block-size: 100%;
+  margin: 0;
+  padding: 0 var(--semantic-dimension-space-padding-medium);
+  gap: var(--semantic-dimension-space-padding-x-small);
+  font: var(--semantic-typography-ui-secondary);
+  color: inherit;
+  touch-action: manipulation;
+}
+.shortcut .tab:not(:last-child) {
+  padding-inline-end: 0;
+}
+.shortcut .tab::after {
+  content: none;
+}
+.shortcut[data-temporary] .label {
+  font-style: italic;
+}
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.count {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  background: var(--semantic-color-background-surface);
+  color: var(--semantic-color-text-primary);
+  font: var(--semantic-typography-ui-secondary);
+}
+.mobileRow {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+.mobileRow > :first-child {
+  min-inline-size: 0;
+  flex: 1;
+}
+.pin[aria-pressed="true"] svg {
+  fill: currentColor;
+  color: var(--semantic-color-text-link);
+}

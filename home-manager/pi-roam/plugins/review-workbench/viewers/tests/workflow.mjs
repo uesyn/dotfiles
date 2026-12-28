@@ -137,13 +137,11 @@ for (const mode of [
 			const customize = '[aria-label="Customize layout"]';
 			await visible(customize);
 			await b.click(customize);
-			await visible('select[aria-label="Filer"]');
-			await b.evaluate(`(() => {
-				const filer = document.querySelector('select[aria-label="Filer"]');
-				filer.value = 'local.explorer.tree';
-				filer.dispatchEvent(new Event('change', { bubbles: true }));
-			})()`);
-			await b.click(customize);
+			await b.click('[data-studio-picker="filer"]');
+			await b.click('[data-pick-option="local.explorer.tree"]');
+			await b.wait(`!document.querySelector('[data-pick-option="local.explorer.tree"]')`);
+			await b.escape();
+			await b.wait(`!document.querySelector('[data-studio-layout]')`);
 			await visible('[data-studio-lower="local.explorer.tree"]');
 		} else await show("local.explorer.tree");
 		if (media) {
@@ -366,7 +364,7 @@ for (const mode of [
 			await visible('[data-resource="diff"]');
 		}
 		await b.click("[data-review-viewed]");
-		await b.wait(`document.querySelector('[data-review-viewed]')?.checked`);
+		await b.wait(`document.querySelector('[data-review-viewed]')?.getAttribute('aria-checked') === 'true'`);
 		assert.deepEqual(b.errors, []);
 	});
 }

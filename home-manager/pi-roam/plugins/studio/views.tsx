@@ -1,6 +1,8 @@
 import { ThingPlace, type SessionId, type ThingId } from "@earendil-works/pi-roam/v1";
 import {
   AddIcon,
+  ChoiceRow,
+  RowList,
   CommandScope,
   KeyboardArrowDownIcon,
   useCommand,
@@ -283,33 +285,30 @@ export function Views({ session, conversation, entries, layout, edit, mobile, ad
             launch={mobile.launch}
             extra={(dismiss) => (
               <>
-                {rows.map((r) => (
-                  <button
-                    className={styles.mobileItem}
-                    type="button"
-                    key={r.thing}
-                    data-studio-thing={r.thing}
-                    onClick={() => {
-                      dismiss();
-                      mobile.launch(r.thing);
-                    }}
-                  >
-                    {r.name}
-                  </button>
-                ))}
                 {things.kind === "failed" && <ErrorLine text={things.error} />}
-                {makes.kind === "ready" && makes.held.data.makes.length > 0 && (
-                  <button
-                    className={styles.mobileItem}
-                    type="button"
-                    onClick={() => {
-                      dismiss();
-                      setAdding(groupOf(layout.tree, chat)!.paneGroup);
-                    }}
-                  >
-                    <AddIcon />
-                    {t("newThing")}
-                  </button>
+                {(rows.length > 0 || (makes.kind === "ready" && makes.held.data.makes.length > 0)) && (
+                  <RowList>
+                    {rows.map((r) => (
+                      <ChoiceRow
+                        key={r.thing}
+                        Icon={undefined}
+                        data={{ "data-studio-thing": r.thing }}
+                        name={r.name}
+                        onChoose={() => {
+                          dismiss();
+                          mobile.launch(r.thing);
+                        }}
+                      />
+                    ))}
+                    {makes.kind === "ready" && makes.held.data.makes.length > 0 && (
+                      <ChoiceRow
+                        Icon={AddIcon}
+                        data={{ "data-studio-new-thing": "" }}
+                        name={t("newThing")}
+                        onChoose={() => dismiss(() => setAdding(groupOf(layout.tree, chat)!.paneGroup))}
+                      />
+                    )}
+                  </RowList>
                 )}
               </>
             )}
