@@ -5,7 +5,9 @@ import { PersonalSettings, Defaults, fields, Preferences } from "./defaults.ts";
 import { studio } from "./plugin.ts";
 
 const saved = studio.document("preferences", {
-  version: 1,
+  version: 2,
+  // Version 2 only widens the icon choices. Chord validates the migrated value.
+  migrate: (old) => old as Preferences,
   schema: Preferences,
   persist: true,
   checkpointWhen: () => true,

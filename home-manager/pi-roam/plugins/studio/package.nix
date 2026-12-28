@@ -41,6 +41,9 @@ let
       [
         ./README.md
         ./LICENSE
+        ./plugins/studio/LICENSE
+        ./plugins/studio/NOTICE
+        ./plugins/studio/provenance.json
         ./docs
       ]
       ++ map sources (manifest.chord.plugins ++ [ "review-sdk" ])

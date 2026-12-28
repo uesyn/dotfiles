@@ -174,8 +174,16 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
   available in Studio. The file and VCS services remain available.
 - Activity bar lists unranked tools after `order`. `hidden` wins even for a
   ranked tool. Reordering skips unavailable plugins without moving their slots.
-  `icons` maps view IDs to `folder`, `branch`, `chat` or `columns`, independently
-  of shortcut visibility. **View icons → Default** inherits the configured icon
+  `icons` maps view IDs to these icon IDs, independently
+  of shortcut visibility:
+
+  - `folder`, `branch`, `chat`, `columns`, `inbox`, `forum`, `notifications`, `search`, `apps`
+  - `terminal`, `code`, `difference`, `merge`, `policy`, `edit-square`, `account-tree`, `history`
+  - `smart-toy`, `group`, `lan`, `task-alt`, `view-agenda`, `bolt`, `calendar-month`, `schedule`, `plug-connect`, `build`
+  - `neurology`, `compress`, `menu-book`, `description`, `draw`, `image`, `public`, `mic`, `palette`, `sports-esports`
+  - `computer`, `layers`, `key`, `lock`, `monitoring`, `speed`, `payments`, `memory`, `steps`
+
+  **View icons → Default** inherits the configured icon
   for that view; **Original icon** uses the plugin's own icon instead.
 - Pi Roam stores layout assignments, shortcuts, icons and branch labels per person
   (`uesyn.studio.preferences`), shared across browsers. Older browser-only choices
@@ -215,3 +223,11 @@ From the suite root, install development dependencies with `npm install`, then r
 `npm run typecheck`. Set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` before
 `npm test`. Browser tests stage Studio and its six required plugins outside
 `node_modules` so Pi Roam resolves the host API, not the local development copy.
+
+## Activity icon credits
+
+Studio uses Pi Roam’s web icons and embeds ten unchanged Google Material Symbols
+Outlined paths from `@earendil-works/elanor-icons-react` 0.1.0 in its own React
+components. See [NOTICE](NOTICE) for attribution, [LICENSE](LICENSE) for the
+Apache 2.0 terms and [provenance.json](provenance.json) for the upstream revision
+and design axes. Keep these three files with the plugin when redistributing it.

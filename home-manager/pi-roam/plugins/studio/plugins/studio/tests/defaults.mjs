@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkValue } from "@earendil-works/pi-roam/v1/server";
 import { files, explorer, changes, vcs, moveTool, resolveLayout } from "../view-preferences.ts";
-import { Preferences } from "../defaults.ts";
+import { iconNames, PersonalSettings, Preferences } from "../defaults.ts";
+
+test("Activity icons work as defaults and personal overrides; only people can request native", () => {
+  assert.equal(new Set(iconNames).size, 46);
+  for (const icon of [...iconNames, "native", "unknown"]) {
+    const value = { icons: { "optional.plugin.view": icon } };
+    assert.equal(checkValue(Preferences, value) === undefined, icon !== "native" && icon !== "unknown", icon);
+    assert.equal(checkValue(PersonalSettings.schema, value) === undefined, icon !== "unknown", icon);
+  }
+});
 
 test("Studio defaults allow partial settings and unavailable view IDs", () => {
   for (const value of [
