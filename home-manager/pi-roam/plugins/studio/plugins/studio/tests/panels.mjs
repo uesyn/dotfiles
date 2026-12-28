@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupOf, panesOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
+import { groupOf, panesOf, paneTree, splitPane, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
 import {
   arrange,
   chat,
@@ -10,7 +10,7 @@ import {
   initial,
   open,
   parseLayout,
-  pin,
+  dismissDialog,
   selectMobile,
   toggleMobilePin,
   regions,
@@ -152,110 +152,121 @@ test("Closing the focused group uses the selected neighbour, not its first hidde
   valid(l);
 });
 
-test("Floating groups are independent, retain tabs while hidden and restore closed", () => {
+test("Dialogs switch independently, dismiss without losing routes and restore closed", () => {
   const main = open(initial, changes, "right");
-  let l = open(main, info, "floating", { focus: false });
-  assert.equal(l.floating.visible, false);
-  l = open(l, info, "right");
-  assert.equal(l.floating.visible, true);
-  assert.equal(l.views.length, 2);
-  const group = groupOf(l.floating.tree, ids(l, info)).paneGroup;
-  l = open(l, terminal, { floating: group });
-  assert.equal(l.floating.focus, ids(l, terminal));
+  let l = open(main, info, "floating", { focus: false }, ["first"]);
+  assert.equal(l.activeDialog, null);
+  l = open(l, info, "floating");
+  const first = ids(l, info);
+  assert.equal(l.activeDialog, first);
+  l = open(l, terminal, "floating", { focus: false }, ["second"]);
+  assert.equal(l.activeDialog, first);
+  l = open(l, terminal, "floating");
+  const second = ids(l, terminal);
+  assert.equal(l.activeDialog, second);
   assert.deepEqual(l.tree, main.tree);
   assert.equal(l.focus, main.focus);
-  const hidden = toggle(l, "floating");
-  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(l))), hidden);
-  assert.equal(parseLayout({ ...l, floating: { tree: l.tree, focus: l.focus } }), undefined);
-  l = close(hidden, [ids(l, terminal)]);
-  assert.equal(l.floating.focus, ids(l, info));
-  assert.deepEqual(close(l, [ids(l, info)]), main);
+  const dismissed = dismissDialog(l);
+  assert.equal(dismissed.activeDialog, null);
+  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(l))), dismissed);
+  l = open(dismissed, info, "floating");
+  assert.equal(l.activeDialog, first);
+  assert.deepEqual(find(l, info).piece, ["first"]);
+  assert.deepEqual(find(l, terminal).piece, ["second"]);
+  assert.deepEqual(show(l, main.focus), dismissed);
+  assert.deepEqual(close(l, [first, second]), main);
 });
 
-test("Floating previews replace in place, restore the selected tab and respect keep and background opens", () => {
-  const preview = (l, name) => open(l, file, "floating", { pending: true }, [name]);
-  let l = preview(initial, "a");
-  assert.equal(l.floating.tree.pending, l.floating.focus);
-  l = preview(l, "b");
-  assert.equal(l.views.length, 1);
-  assert.deepEqual(close(l, [l.floating.focus]), initial);
-  l = open(open(initial, info, "floating"), terminal, "floating");
-  const previous = ids(l, info);
-  l = show(l, previous);
-  l = preview(preview(l, "a"), "b");
-  assert.equal(find(l, file, ["a"]), undefined);
-  const current = l.floating.focus;
-  assert.equal(find(l, file, ["b"]).back, previous);
-  assert.equal(close(l, [current]).floating.focus, previous);
-  l = open(l, file, "floating", {}, ["b"]);
-  assert.equal(l.floating.tree.pending, null);
-  l = preview(l, "c");
-  assert.ok(groupOf(l.floating.tree, current));
-  const hidden = toggle(l, "floating");
-  const passive = open(hidden, file, "floating", { focus: false, pending: true }, ["d"]);
-  assert.equal(passive.floating.visible, false);
-  assert.equal(passive.floating.focus, hidden.floating.focus);
-  assert.equal(passive.floating.tree.pending, hidden.floating.tree.pending);
-  assert.deepEqual(parseLayout(passive), passive);
+test("Legacy floating splits migrate to independent, launchable dialogs", () => {
+  const main = open(initial, changes, "right");
+  const a = "side:info",
+    b = "side:term";
+  const group = paneTree([a, b]);
+  const tree = splitPane(group, b, group.paneGroup, "right");
+  const legacy = {
+    ...main,
+    floating: { tree, focus: b, visible: true },
+    views: [
+      ...main.views,
+      ...[info, terminal].map(({ part }) => ({
+        pane: `side:${part}`,
+        part,
+        thing: null,
+        piece: [part],
+        unseen: false,
+        back: a,
+      })),
+    ],
+    mobilePins: [a],
+  };
+  const l = parseLayout(legacy);
+  assert.equal(l.activeDialog, null);
+  assert.equal("floating" in l, false);
+  assert.deepEqual(l.tree, main.tree);
+  assert.deepEqual(l.mobilePins, [a]);
+  assert.equal(open(l, terminal, "floating").activeDialog, b);
+  assert.equal(find(l, info).back, null);
+  const center = open(l, info, "center", { focus: false });
+  assert.equal(center.focus, main.focus);
+  assert.equal(groupOf(center.tree, a).active, chat);
+  const docked = open(l, info, "bottom");
+  assert.equal(docked.focus, a);
+  assert.equal(groupOf(docked.tree, a).active, a);
+  assert.deepEqual(find(docked, info).piece, ["info"]);
+  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(docked))), docked);
+  assert.equal(parseLayout({ ...legacy, floating: { tree: main.tree, focus: main.focus } }), undefined);
+  assert.equal(parseLayout({ ...legacy, views: legacy.views.slice(0, -1) }), undefined);
 });
 
-test("Phone selection preserves desktop folds, focus and floating visibility", () => {
+test("Phone opens dialog tools inline without changing the desktop grid", () => {
   const base = toggle(open(initial, terminal, "bottom"), "bottom");
   const term = ids(base, terminal);
   const selected = open(base, terminal, "bottom", {}, undefined, true);
   assert.deepEqual(selected, { ...base, mobile: [term] });
-  const first = open(selected, file, "floating", { pending: true }, ["a"], true);
-  assert.equal(first.floating.visible, false);
-  const a = ids(first, file);
-  const kept = pin(first, a);
-  const second = open(kept, file, "floating", { pending: true }, ["b"], true);
-  const b = find(second, file, ["b"]).pane;
-  const third = open(second, file, "floating", { pending: true }, ["c"], true);
-  const c = find(third, file, ["c"]).pane;
-  assert.deepEqual(third.mobile, [c, a, term]);
-  assert.equal(third.floating.focus, a);
-  assert.deepEqual(third.tree, base.tree);
-  assert.deepEqual(third.folded, base.folded);
-  assert.equal(third.focus, chat);
-  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(third))), third);
-  const read = selectMobile(third, a);
-  assert.deepEqual(read.mobile, [a, c, term]);
-  const closed = close(read, [a, b]);
-  assert.deepEqual(closed.mobile, [c, term]);
-  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(closed))), closed);
+  const first = open(selected, info, "floating", {}, undefined, true);
+  const a = ids(first, info);
+  const second = open(first, changes, "floating", {}, undefined, true);
+  const b = ids(second, changes);
+  assert.equal(second.activeDialog, null);
+  assert.deepEqual(second.mobile, [b, a, term]);
+  assert.deepEqual(second.tree, base.tree);
+  assert.deepEqual(second.folded, base.folded);
+  assert.equal(second.focus, chat);
+  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(second))), second);
+  const read = selectMobile(second, a);
+  assert.deepEqual(read.mobile, [a, b, term]);
+  const pinned = toggleMobilePin(read, a);
+  assert.deepEqual(parseLayout(pinned).mobilePins, [a]);
+  assert.deepEqual(close(pinned, [a]).mobile, [b, term]);
 });
 
 test("Replacing the desktop's selected preview on a phone never leaves a stale focus", () => {
-  for (const at of ["center", "floating"]) {
-    const first = open(initial, file, at, { pending: true }, ["a"]);
-    const second = open(first, file, at, { pending: true }, ["b"], true);
-    const b = ids(second, file);
-    assert.equal((second.floating ?? second).focus, b);
-    assert.deepEqual(second.mobile, [b]);
-    assert.ok(parseLayout(JSON.parse(JSON.stringify(second))));
-  }
+  const first = open(initial, file, "center", { pending: true }, ["a"]);
+  const second = open(first, file, "center", { pending: true }, ["b"], true);
+  const b = ids(second, file);
+  assert.equal(second.focus, b);
+  assert.deepEqual(second.mobile, [b]);
+  assert.ok(parseLayout(JSON.parse(JSON.stringify(second))));
 });
 
 test("Phone shortcuts are ordered independently of recency and keep previews after unpinning", () => {
-  for (const at of ["center", "floating"]) {
-    const base = open(initial, terminal, "bottom");
-    const a = open(base, file, at, { pending: true }, ["a"], true);
-    const id = ids(a, file),
-      term = ids(a, terminal);
-    const fixed = toggleMobilePin(toggleMobilePin(a, id), term);
-    const read = selectMobile(fixed, term);
-    assert.deepEqual(read.mobilePins, [id, term]);
-    assert.deepEqual(read.mobile, [term, id]);
-    assert.equal(read.focus, base.focus);
-    assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(read))), read);
-    const released = toggleMobilePin(read, id);
-    const next = open(released, file, at, { pending: true }, ["b"], true);
-    assert.ok(find(next, file, ["a"]));
-    assert.deepEqual(next.mobilePins, [term]);
-    assert.deepEqual(close(next, [term]).mobilePins, []);
-    assert.deepEqual(parseLayout({ ...a, mobilePins: [chat, term, term, id, "gone"] }).mobilePins, [term]);
-    assert.equal(toggleMobilePin(a, chat), a);
-  }
+  const base = open(initial, terminal, "bottom");
+  const a = open(base, file, "center", { pending: true }, ["a"], true);
+  const id = ids(a, file),
+    term = ids(a, terminal);
+  const fixed = toggleMobilePin(toggleMobilePin(a, id), term);
+  const read = selectMobile(fixed, term);
+  assert.deepEqual(read.mobilePins, [id, term]);
+  assert.deepEqual(read.mobile, [term, id]);
+  assert.equal(read.focus, base.focus);
+  assert.deepEqual(parseLayout(JSON.parse(JSON.stringify(read))), read);
+  const released = toggleMobilePin(read, id);
+  const next = open(released, file, "center", { pending: true }, ["b"], true);
+  assert.ok(find(next, file, ["a"]));
+  assert.deepEqual(next.mobilePins, [term]);
+  assert.deepEqual(close(next, [term]).mobilePins, []);
+  assert.deepEqual(parseLayout({ ...a, mobilePins: [chat, term, term, id, "gone"] }).mobilePins, [term]);
+  assert.equal(toggleMobilePin(a, chat), a);
 });
 
 test("restoring retired navigation panes keeps unrelated tabs and pins", () => {
@@ -270,6 +281,6 @@ test("restoring retired navigation panes keeps unrelated tabs and pins", () => {
     [keep],
   );
   assert.deepEqual(restored.mobilePins, [keep]);
-  assert.equal(restored.floating, null);
+  assert.equal(restored.activeDialog, null);
   valid(restored);
 });

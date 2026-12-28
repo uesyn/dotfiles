@@ -101,14 +101,13 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   opens a view there, lists available session things, and offers New… where
   allowed. Singletons already open are not duplicated. Files open as previews
   next to Chat or other open files. Double-click a preview tab to keep it.
-- **Floating panel** opens a separate tab group over the workspace.
-  Assign a view in Your preferences → Studio, then launch it from the activity
-  bar or its plugin. Use **+** inside the panel to add more tabs. Escape, the
-  down arrow or a backdrop click hides the panel without closing its tabs.
-  Restore it with the toolbar button, **Toggle floating panel** command or a
-  view's launcher. Closing the last tab removes the panel. Tabs and splits are
-  restored hidden on reload; unsaved view state is not studio. Dragging
-  works within each layout, not between the floating and main layouts.
+- **Floating dialog** opens one tool at a time, without tabs or splits. Launch
+  it from the activity bar or its plugin. Dismiss it with **×**, Escape or a
+  click outside. Reopen it the same way you launched it. Views that request
+  `keepMounted` (including Btw) retain their state while dismissed. Opening
+  another dialog does not discard that state. A group's **+** can open a
+  dismissed tool as a regular tab instead. On reload, dialogs start closed;
+  old floating groups are read as individual views, without their splits.
 - The right and bottom buttons fold or restore **all** groups on that side of
   Chat, without opening or closing tabs or losing split sizes. A button is
   disabled until a tab opens on that side. Closing the last tab removes the

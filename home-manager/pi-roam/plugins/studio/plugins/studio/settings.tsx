@@ -134,7 +134,7 @@ function Rows({ parts }: { parts: readonly SessionPart[] }) {
                     data={{ "data-studio-picker": edge }}
                     label={edgeName(edge)}
                     value=""
-                    placeholder={`+ ${t("addTab")}`}
+                    placeholder={`+ ${t(edge === "floating" ? "addDialog" : "addTab")}`}
                     options={available.map((p) => {
                       const other = zones.find((z) => z !== edge && plans[z].targets.includes(p));
                       return {
@@ -162,7 +162,7 @@ function Rows({ parts }: { parts: readonly SessionPart[] }) {
                         <small>{t("native")}</small>
                       ) : (
                         <IconButton
-                          aria-label={`${t("removeTab")}: ${text(p.title)}`}
+                          aria-label={`${t(edge === "floating" ? "removeDialog" : "removeTab")}: ${text(p.title)}`}
                           onClick={() => save({ layout: assign(edge, p.part, false) })}
                         >
                           <CloseIcon />

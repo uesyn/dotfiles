@@ -146,8 +146,7 @@ export function MobileNavigation({
   const rank = (p: Pane) => order.get(p.pane) ?? Infinity;
   const tabs = panes.filter((p) => p.pane !== chat).sort((a, b) => rank(a) - rank(b));
   const select = (id: PaneId) => edit((l) => selectMobile(l, id));
-  const pending = (id: PaneId) =>
-    (groupOf(layout.tree, id) ?? (layout.floating && groupOf(layout.floating.tree, id)))?.pending === id;
+  const pending = (id: PaneId) => groupOf(layout.tree, id)?.pending === id;
   const pinned = (layout.mobilePins ?? []).flatMap((id) => tabs.filter((p) => p.pane === id));
   const othersOpen = tabs.filter((p) => !pinned.includes(p));
   const temporary = active.pane !== chat && !pinned.includes(active);

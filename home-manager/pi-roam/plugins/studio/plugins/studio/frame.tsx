@@ -36,7 +36,7 @@ import {
   SubagentPane,
 } from "@earendil-works/pi-roam/v1/web/subagents";
 import { TargetCommands } from "@earendil-works/pi-roam/v1/web/things";
-import { groupOf, PaneShown } from "@earendil-works/pi-roam/v1/web/layout";
+import { groupOf, PaneShown, type PaneGroupId } from "@earendil-works/pi-roam/v1/web/layout";
 import {
   SessionParts,
   SessionSideProvider,
@@ -68,17 +68,7 @@ import {
 } from "react";
 import { useDefaultsReady } from "./preferences.tsx";
 import { Actions, useTools, useShortcuts, type Targets } from "./tools.tsx";
-import {
-  type GroupTarget,
-  chat,
-  layoutSlot,
-  open,
-  show,
-  find,
-  hideFloating,
-  selectMobile,
-  route,
-} from "./panels.ts";
+import { chat, layoutSlot, close, open, show, find, dismissDialog, selectMobile, route } from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
 import { zones } from "./view-preferences.ts";
 import { files, explorer, vcs, changes } from "./view-preferences.ts";
@@ -146,9 +136,18 @@ function Area({
     if (drawer?.shown && embedded) visit(embedded.part);
   }, [drawer?.shown, embedded?.part]);
   const [filer, setFiler] = useState<{ part: string; piece: readonly string[] }>();
+  const ready = useDefaultsReady();
+  // A dismissed Explorer dialog must not permanently block a new Filer assignment.
+  const formerDialog = layout.views.find(
+    (v) => v.dialog && v.part === left && v.pane !== layout.activeDialog,
+  );
+  useEffect(() => {
+    if (!ready || phone || !formerDialog) return;
+    setFiler({ part: left, piece: formerDialog.piece });
+    edit((old) => close(old, [formerDialog.pane]));
+  }, [ready, phone, formerDialog, left, edit]);
   // Remember which defaults this session has already seen: closing or
   // dragging a configured tab is not an invitation to create it again.
-  const ready = useDefaultsReady();
   const center = plans.center.targets;
   useEffect(() => {
     if (!ready) return;
@@ -156,11 +155,11 @@ function Area({
     edit((old) => {
       let next = old;
       for (const p of center)
-        if (!old.center.includes(p.part) && !find(next, p)) next = open(next, p, "center", { focus: false });
+        if (!old.center.includes(p.part)) next = open(next, p, "center", { focus: false });
       return { ...next, center: center.map((p) => p.part) };
     });
   }, [ready, center, layout.center, edit]);
-  function launch(item: Side | ThingId, value?: unknown, options?: SideOpenOptions, group?: GroupTarget) {
+  function launch(item: Side | ThingId, value?: unknown, options?: SideOpenOptions, group?: PaneGroupId) {
     if (drawer && targets.sidebarVisible && item !== embedded && options?.focus !== false) drawer.show(false);
     if (typeof item === "string") {
       edit((old) => open(old, item, group ?? "right", options, undefined, phone));
@@ -184,7 +183,7 @@ function Area({
         return;
       }
       if (options?.focus !== false) {
-        edit(hideFloating);
+        edit(dismissDialog);
         targets.revealSidebar();
         setClosed(false);
       }
@@ -193,7 +192,7 @@ function Area({
     const assigned = zones.find((z) => plans[z].targets.includes(item));
     edit((old) => {
       const peer = item.placement === "grouped" ? find(old, item) : undefined;
-      const alongside = peer && (groupOf(old.tree, peer.pane)?.paneGroup ?? "floating");
+      const alongside = peer && groupOf(old.tree, peer.pane)?.paneGroup;
       return open(
         old,
         item,

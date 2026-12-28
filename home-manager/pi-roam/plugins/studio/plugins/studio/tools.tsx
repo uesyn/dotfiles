@@ -29,7 +29,7 @@ export type Targets = {
   rail: HTMLDivElement | null;
   panels: HTMLDivElement | null;
 };
-export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" | "above" | "below" | "floating" }) {
+export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" }) {
   return (
     <svg
       aria-hidden="true"
@@ -41,22 +41,7 @@ export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" | "above
       strokeLinecap="round"
     >
       <rect x="2" y="3" width="16" height="14" rx="2" />
-      {(edge === "above" || edge === "below") && (
-        <rect x="12" y={edge === "above" ? 3 : 10} width="6" height="7" fill="currentColor" />
-      )}
-      <path
-        d={
-          edge === "floating"
-            ? "M6 6h8v8H6z"
-            : edge === "above" || edge === "below"
-              ? "M12 3v14 M12 10h6"
-              : edge === "left"
-                ? "M7 3v14"
-                : edge === "right"
-                  ? "M13 3v14"
-                  : "M2 12h16"
-        }
-      />
+      <path d={edge === "left" ? "M7 3v14" : edge === "right" ? "M13 3v14" : "M2 12h16"} />
     </svg>
   );
 }
@@ -120,17 +105,15 @@ export function Actions({
   const { closed, setClosed } = placement;
   const areas = regions(layout.tree);
   if (!rail) return null;
-  function panel(edge: Edge | "floating") {
-    const available = edge === "floating" ? !!layout.floating : areas[edge].length > 0;
+  function panel(edge: Edge) {
+    const available = areas[edge].length > 0;
     const name = t(edge);
     return (
       <IconButton
         data-studio-edge={edge}
         aria-label={name}
         title={available ? name : t("emptyPanel")}
-        aria-pressed={
-          edge === "floating" ? !!layout.floating?.visible : available && !layout.folded.includes(edge)
-        }
+        aria-pressed={available && !layout.folded.includes(edge)}
         disabled={!available}
         onClick={() => edit((l) => toggle(l, edge))}
       >
@@ -150,13 +133,16 @@ export function Actions({
           group?.active === current.pane &&
           !folded(layout, current.pane) &&
           (!zoom || zoom === group);
+    const pressed = current?.dialog
+      ? layout.activeDialog === current.pane
+      : !!current || (embedded === p && active);
     const Icon = p.icon;
     return (
       <IconButton
         key={p.part}
         data-studio-tool={p.part}
         aria-label={name}
-        aria-pressed={p.tabs === "one" ? !!current || (embedded === p && active) : undefined}
+        aria-pressed={p.tabs === "one" ? pressed : undefined}
         data-focused={active || undefined}
         title={current && active ? `${t("close")}: ${name}` : name}
         onClick={(event) => {
@@ -178,7 +164,6 @@ export function Actions({
       {panels &&
         createPortal(
           <>
-            {panel("floating")}
             {panel("bottom")}
             {panel("right")}
           </>,

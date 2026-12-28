@@ -529,7 +529,11 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
       writeFileSync(
         resolve(page.server.dataDir, "pi.json"),
         JSON.stringify({
-          kinds: { "uesyn.studio.defaults": { value: { layout: { floating: ["uesyn.btw.pane"] } } } },
+          kinds: {
+            "uesyn.studio.defaults": {
+              value: { layout: { floating: ["uesyn.btw.pane", "pi.debug.session-info"] } },
+            },
+          },
         }),
         { mode: 0o600 },
       );
@@ -569,6 +573,12 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
       if (narrow) {
         await b.wait(`document.querySelector('[data-studio-back]')?.checkVisibility()`);
         assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-floating]')`), false);
+        for (const scheme of ["light", "dark"]) {
+          await b.colorScheme(scheme);
+          await b.wait(
+            `document.querySelector('${input}')?.checkVisibility() && document.documentElement.scrollWidth <= innerWidth`,
+          );
+        }
         await b.click("[data-studio-back]");
         await b.click(launch);
         await b.wait(`document.querySelector('${input}')?.innerText.includes('draft')`);
@@ -580,20 +590,50 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
       await b.click(launch);
       await b.wait('document.body.innerText.includes("side reply")');
       await b.wait(`document.querySelector('${input}')?.innerText.includes('draft')`);
-      await b.click('[aria-label="Hide floating panel"]');
-      await b.wait(`!document.querySelector('[data-studio-floating]')`);
-      await b.click(viewport.phone ? launch : '[data-studio-edge="floating"]');
-      await b.wait('document.body.innerText.includes("side reply")');
+      const dialog = "[data-studio-floating]";
+      const close = `${dialog} [aria-label="Close dialog"]`;
+      assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-edge="floating"]')`), false);
+      assert.equal(
+        await b.evaluate(
+          `!!document.querySelector('${dialog} :is([data-pane-tabs], [data-studio-add-view], [data-pane-group-menu])')`,
+        ),
+        false,
+      );
+      for (const scheme of ["light", "dark"]) {
+        await b.colorScheme(scheme);
+        await b.wait(`(() => {
+          const button = document.querySelector('${close}');
+          const box = button?.getBoundingClientRect();
+          return box && button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        })()`);
+      }
+      await b.click(close);
+      await b.wait(`!document.querySelector('${dialog}')`);
       if (!viewport.phone) {
-        await b.click("[data-studio-floating] [data-studio-add-view]");
-        await b.click('[data-studio-pick="pi.debug.session-info"]');
+        const info = '[data-studio-tool="pi.debug.session-info"]';
+        await b.click(info);
         await b.wait(
-          `!!document.querySelector('[data-studio-floating] [data-pane-tab="side:pi.debug.session-info"]')`,
+          `document.querySelector('${dialog} [data-studio-view="pi.debug.session-info"]')?.checkVisibility()`,
         );
-        await b.click('[data-pane-close="side:pi.debug.session-info"]');
-        await b.wait('document.body.innerText.includes("side reply")');
+        assert.equal(await b.evaluate(`!!document.querySelector('${input}')`), false);
+        for (const type of ["mousePressed", "mouseReleased"])
+          await b.call("Input.dispatchMouseEvent", { type, x: 10, y: 10, button: "left", clickCount: 1 });
+        await b.wait(`!document.querySelector('${dialog}')`);
+        await b.wait(`document.querySelector('${info}')?.getAttribute('aria-pressed') === 'false'`);
+      }
+      await b.click(launch);
+      await b.wait('document.body.innerText.includes("side reply")');
+      await b.wait(`document.querySelector('${input}')?.innerText.includes('draft')`);
+      await b.click(close);
+      await b.wait(`!document.querySelector('${dialog}')`);
+      if (!viewport.phone) {
+        // A dismissed tool can still be placed in an ordinary tab via +.
+        await b.click("[data-studio-add-view]");
+        await b.click('[data-studio-pick="uesyn.btw.pane"]');
+        await b.wait(`document.querySelector('[data-pane-tab="side:uesyn.btw.pane"]')?.checkVisibility()`);
+        await b.wait(`document.querySelector('[data-btw-input]')?.innerText.includes('draft')`);
         await b.click('[data-pane-close="side:uesyn.btw.pane"]');
-        await b.wait(`!!document.querySelector('[data-studio-edge="floating"]:disabled')`);
+        await b.wait(`!document.querySelector('[data-btw-input]')`);
       }
       assert.deepEqual(page.server.pageErrors, []);
     },
@@ -635,7 +675,7 @@ test(
 );
 
 test(
-  "Floating panel routes Filer opens and limits pane shortcuts to the visible layout",
+  "Floating dialog routes Filer opens and isolates pane shortcuts",
   { skip: BROWSER_SKIP, timeout: 90000 },
   async (t) => {
     const { page, b, url } = await workspace(t, ["Ready"], "Changes pi.json", [
@@ -690,7 +730,7 @@ test(
     await visible("[data-studio-floating] [data-launch-background]");
     await b.click("[data-launch-background]");
     // Only the underlying layout has a group to the left. Its handler must
-    // not receive this key while the floating layout is open.
+    // not receive this key while the dialog is open.
     const left = ["ArrowLeft", "ArrowLeft", 37, 0];
     const close = ["w", "KeyW", 87, 0];
     await shortcut(left);
@@ -698,7 +738,7 @@ test(
     await b.click("[data-launch-background]");
     await shortcut(close);
     await b.wait(closed);
-    await b.wait(`!!document.querySelector('[data-studio-edge="floating"]:disabled')`);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-edge="floating"]')`), false);
     await visible(info);
     await b.click(info);
     await shortcut(left);

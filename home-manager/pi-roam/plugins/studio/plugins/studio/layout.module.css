@@ -474,6 +474,7 @@
   padding: var(--semantic-dimension-space-padding-x-small);
   border-block-start: var(--semantic-dimension-border-width-default) solid var(--edge);
 }
+.dialogBody,
 .mobileView,
 .mobileFiler {
   flex: 1;
@@ -709,8 +710,7 @@
 .content {
   padding: var(--semantic-dimension-space-padding-small);
 }
-.access,
-.addView {
+.access {
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -721,12 +721,10 @@
   height: 28px;
   border-radius: 5px;
 }
-.access:hover,
-.addView:hover {
+.access:hover {
   background: var(--edge);
 }
-.access svg,
-.addView svg {
+.access svg {
   width: 17px;
   height: 17px;
 }
@@ -761,6 +759,11 @@
   .sessionMenu [data-studio-action] {
     min-height: 44px;
   }
+}
+.dialogHeader {
+  flex: none;
+  padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+  border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 .floating[data-studio-floating] {
   --muted: var(--semantic-color-text-secondary);

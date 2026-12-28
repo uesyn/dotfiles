@@ -8,7 +8,7 @@ for layout, mobile navigation and session settings.
 
 | Plugin | Role |
 | --- | --- |
-| Studio | Session navigation, tabs, split and floating panels |
+| Studio | Session navigation, tabs, split panels and floating dialogs |
 | Explorer | Persistent file tree |
 | Changes | Revision and diff navigation; requires Viewers |
 | Viewers | Files, comparisons, images and PDF documents |

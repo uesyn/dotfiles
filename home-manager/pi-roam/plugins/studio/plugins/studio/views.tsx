@@ -4,7 +4,8 @@ import {
   ChoiceRow,
   RowList,
   CommandScope,
-  KeyboardArrowDownIcon,
+  CloseIcon,
+  TitleRow,
   useCommand,
   AddThing,
   createPortal,
@@ -37,15 +38,14 @@ import {
   type Pane,
   groupOf,
   type PaneId,
+  type PaneGroupId,
 } from "@earendil-works/pi-roam/v1/web/layout";
 import type { SessionPartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Side } from "./lower.tsx";
-import { Modal } from "@earendil-works/elanor-react";
+import { IconButton, Modal } from "@earendil-works/elanor-react";
 import {
-  type GroupTarget,
-  toggle,
-  hideFloating,
+  dismissDialog,
   chat,
   hidden,
   find,
@@ -72,14 +72,12 @@ type Props = SessionPartProps & {
     embedded?: Side;
     launch: (item: Side | ThingId) => void;
   };
-  add: (item: Side | ThingId, group: GroupTarget) => void;
+  add: (item: Side | ThingId, group: PaneGroupId) => void;
   children: ReactNode;
 };
-const toggleFloating = { id: "uesyn.studio.toggle-floating", title: messages.message("floating") };
-// A modal scope intentionally skips the app's handlers. Keep the toggle
-// available inside it without exposing commands of the layout underneath.
-function FloatingCommands({ hide }: { hide: () => void }) {
-  useCommand(toggleFloating, hide);
+// Keep the pane-close shortcut local to the modal, away from the grid below.
+function DialogCommands({ dismiss }: { dismiss: () => void }) {
+  useCommand({ id: "pi.layout.close", title: messages.message("closeDialog") }, dismiss);
   return null;
 }
 export function Views({ session, conversation, entries, layout, edit, mobile, add, children }: Props) {
@@ -110,16 +108,20 @@ export function Views({ session, conversation, entries, layout, edit, mobile, ad
       }),
     [],
   );
-  const [adding, setAdding] = useState<GroupTarget>();
+  const [adding, setAdding] = useState<PaneGroupId>();
   const makes = useWorkspace(session, ["makes"]);
   const things = useManagedThings(session, { from: "here" });
   const rows =
     things.kind === "ready"
       ? things.rows.filter(
-          (r) => !r.fixed && r.letIn && !r.hidden && !layout.views.some((v) => v.thing === r.thing),
+          (r) =>
+            !r.fixed && r.letIn && !r.hidden && !layout.views.some((v) => v.thing === r.thing && !v.dialog),
         )
       : [];
-  const menu = entries.filter((p) => p.opens === "menu" && (p.tabs === "each" || !find(layout, p)));
+  const menu = entries.filter((p) => {
+    const existing = p.tabs === "one" && find(layout, p);
+    return p.opens === "menu" && (!existing || existing.dialog);
+  });
   const reporters: ReactNode[] = [];
   // Move the live composer between desktop and phone docks, rather than
   // remounting it whenever another mobile view is selected.
@@ -171,7 +173,10 @@ export function Views({ session, conversation, entries, layout, edit, mobile, ad
     if ([...docks.keys()].some((id) => !retainable.has(id)))
       setDocks((old) => new Map([...old].filter(([id]) => retainable.has(id))));
   }, [retainable, docks]);
-  const floating = layout.floating;
+  const dialog = panes.find((p) => p.pane === layout.activeDialog);
+  function content(p: Pane) {
+    return retainable.has(p.pane) ? <Dock id={p.pane} attach={attach} /> : p.content;
+  }
   // A soft keyboard may resize only the visual viewport of the modal.
   const viewport = useCallback((node: HTMLDivElement | null) => {
     const visual = window.visualViewport;
@@ -188,83 +193,49 @@ export function Views({ session, conversation, entries, layout, edit, mobile, ad
       visual.removeEventListener("scroll", resize);
     };
   }, []);
-  const hide = () => edit(hideFloating);
-  useCommand(toggleFloating, !mobile && floating ? () => edit((old) => toggle(old, "floating")) : undefined);
-  function grid(overlay: boolean) {
-    const { tree, focus: focused } = overlay && floating ? floating : layout;
-    const members = panes.filter((p) => groupOf(tree, p.pane));
-    const available = members.filter((p) => overlay || !hidden(layout, p.pane));
+  const dismiss = () => edit(dismissDialog);
+  function grid() {
+    const available = panes.filter((p) => groupOf(layout.tree, p.pane) && !hidden(layout, p.pane));
     return (
       <PaneLayout
-        tree={tree}
-        focused={focused}
-        panes={available.map((p) =>
-          retainable.has(p.pane) ? { ...p, content: <Dock id={p.pane} attach={attach} /> } : p,
-        )}
-        onChange={(e) => edit((old) => arrange(old, e, overlay))}
+        tree={layout.tree}
+        focused={layout.focus}
+        panes={available.map((p) => ({ ...p, content: content(p) }))}
+        onChange={(e) => edit((old) => arrange(old, e))}
         onFocus={(id) => edit((old) => show(old, id))}
         onClose={(ids) => edit((old) => close(old, ids))}
-        groupEnd={(id) => {
-          const group = overlay ? { floating: id } : id;
-          return (
-            <>
-              <Menu.Root>
-                <Menu.Trigger
-                  render={
-                    <button
-                      type="button"
-                      className={styles.addView}
-                      data-studio-add-view={id}
-                      aria-label={t("addTab")}
-                    />
-                  }
-                >
-                  <AddIcon />
-                </Menu.Trigger>
-                <Menu.Portal>
-                  <Menu.Positioner align="start" sideOffset={4}>
-                    <Menu.Popup>
-                      {menu.map((p) => (
-                        <Menu.Item
-                          key={p.part}
-                          icon={<p.icon />}
-                          data-studio-pick={p.part}
-                          onClick={() => add(p, group)}
-                        >
-                          {text(p.title)}
-                        </Menu.Item>
-                      ))}
-                      {rows.map((r) => (
-                        <Menu.Item
-                          key={r.thing}
-                          data-studio-thing={r.thing}
-                          onClick={() => add(r.thing, group)}
-                        >
-                          {r.name}
-                        </Menu.Item>
-                      ))}
-                      {things.kind === "failed" && <Menu.Item disabled>{things.error}</Menu.Item>}
-                      {makes.kind === "ready" && makes.held.data.makes.length > 0 && (
-                        <Menu.Item onClick={() => setAdding(group)}>{t("newThing")}</Menu.Item>
-                      )}
-                    </Menu.Popup>
-                  </Menu.Positioner>
-                </Menu.Portal>
-              </Menu.Root>
-              {overlay && (
-                <button
-                  type="button"
-                  className={styles.addView}
-                  aria-label={t("hideFloating")}
-                  title={t("hideFloating")}
-                  onClick={hide}
-                >
-                  <KeyboardArrowDownIcon />
-                </button>
-              )}
-            </>
-          );
-        }}
+        groupEnd={(group) => (
+          <Menu.Root>
+            <Menu.Trigger render={<IconButton data-studio-add-view={group} aria-label={t("addTab")} />}>
+              <AddIcon />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner align="start" sideOffset={4}>
+                <Menu.Popup>
+                  {menu.map((p) => (
+                    <Menu.Item
+                      key={p.part}
+                      icon={<p.icon />}
+                      data-studio-pick={p.part}
+                      onClick={() => add(p, group)}
+                    >
+                      {text(p.title)}
+                    </Menu.Item>
+                  ))}
+                  {rows.map((r) => (
+                    <Menu.Item key={r.thing} data-studio-thing={r.thing} onClick={() => add(r.thing, group)}>
+                      {r.name}
+                    </Menu.Item>
+                  ))}
+                  {things.kind === "failed" && <Menu.Item disabled>{things.error}</Menu.Item>}
+                  {makes.kind === "ready" && makes.held.data.makes.length > 0 && (
+                    <Menu.Item onClick={() => setAdding(group)}>{t("newThing")}</Menu.Item>
+                  )}
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        )}
       />
     );
   }
@@ -322,30 +293,50 @@ export function Views({ session, conversation, entries, layout, edit, mobile, ad
           />
           <div key={active.pane} className={styles.mobileView} data-studio-mobile-view={active.pane}>
             <PaneShown value={true}>
-              <CommandScope>
-                {retainable.has(active.pane) ? <Dock id={active.pane} attach={attach} /> : active.content}
-              </CommandScope>
+              <CommandScope>{content(active)}</CommandScope>
             </PaneShown>
           </div>
         </>
       ) : (
-        grid(false)
+        grid()
       )}
-      {!mobile && floating && (
+      {!mobile && (
         <Modal.Root
-          open={floating.visible}
+          open={!!dialog}
           onOpenChange={(open) => {
-            if (!open) hide();
+            if (!open) dismiss();
           }}
         >
           <Modal.Portal>
             <Modal.Backdrop variant="blur" />
             <Modal.Viewport ref={viewport} className={styles.floatViewport}>
-              <Modal.Popup className={styles.floating} data-studio-floating="" aria-label={t("floatingView")}>
-                {floating.visible && (
+              <Modal.Popup
+                className={styles.floating}
+                data-studio-floating=""
+                aria-label={dialog?.title ?? t("floatingView")}
+              >
+                {dialog && (
                   <CommandScope modal>
-                    <FloatingCommands hide={hide} />
-                    {grid(true)}
+                    <DialogCommands dismiss={dismiss} />
+                    <div className={styles.dialogHeader}>
+                      <TitleRow
+                        name={dialog.title}
+                        level={2}
+                        mark={dialog.icon && <dialog.icon />}
+                        actions={
+                          <IconButton
+                            aria-label={t("closeDialog")}
+                            title={t("closeDialog")}
+                            onClick={dismiss}
+                          >
+                            <CloseIcon />
+                          </IconButton>
+                        }
+                      />
+                    </div>
+                    <div key={dialog.pane} className={styles.dialogBody}>
+                      <PaneShown value={true}>{content(dialog)}</PaneShown>
+                    </div>
                   </CommandScope>
                 )}
               </Modal.Popup>
