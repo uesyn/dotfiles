@@ -15,8 +15,7 @@
       "plugins/viewers",
       "plugins/threads",
       "plugins/btw",
-      "plugins/worktree-session",
-      "plugins/studio-worktree-session"
+      "plugins/worktree-session"
     ]
   },
   "files": [

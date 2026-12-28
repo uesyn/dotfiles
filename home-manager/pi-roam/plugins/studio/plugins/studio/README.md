@@ -1,29 +1,16 @@
 # Studio
 
-A session-oriented app for Pi Roam 1.12. Install this directory on its own or use Studio Suite (not both),
+A session-oriented app for Pi Roam 1.12. Install Studio Suite (or all seven plugins separately),
 select **Studio** from the app switcher, or open `/?app=local.studio.app`.
 Studio itself does not change Home, Opens with or the Coding app. On a workspace or
 session URL, replace the `app` query parameter and omit Coding-specific routes.
 
 - Use **+** on a project row to create a session. Both **+** and the settings
-  gear stay visible when the project is collapsed. Global has its
-  own **+**. The button requires session creation access. The ordinary action
-  uses session defaults; the first message names the session. Studio never
-  mounts a pre-session composer. In Studio the standard **New session** command reveals the list and focuses
-  the current place's **+** if available. It does not create a session or change apps.
-- The bottom-left gear opens Pi Roam’s **Global settings**. Open **Studio defaults**
-  to choose project session creation and live session deletion independently.
-  Admins can change these shared settings for everyone. Resetting the personal
-  layout leaves them unchanged.
-  With Worktree Session and the Studio Worktree Session adapter, choose **New session with
-  worktree…** for project creation.
-  Global's own **+** always creates an ordinary session.
-- The gear on a project row opens its standard **Project settings**. Choose
-  **New here → Studio session defaults** the first time, then open **Studio session defaults**
-  directly to change either operation. **Inherit Global** follows later Global changes; **Standard** always
-  uses Studio's built-in operation. Changing one does not copy the other. Only
-  project admins can save overrides. Earlier device-specific creation choices
-  are not imported into shared settings.
+  gear stay visible when the project is collapsed. The button requires session
+  creation access and always opens **New session with worktree…**. The existing
+  dialog lets you explicitly select Local. Studio never creates a standard session
+  in its place. Global lists existing sessions but has no creation button.
+  **New session** reveals the list and focuses the current project's **+** if available.
 - Open **⋯** on a session, right-click it, or focus it and press Shift+F10
   or the Menu key. The menu targets that row without selecting it. Depending
   on permissions it offers Rename, Move, Share, Settings, Archive and Delete.
@@ -43,13 +30,11 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   (`local.studio.archive-actions`, version 1). Its `ArchiveAction` entries use
   the same fields as `RailAction`, but `appliesTo` and `run` receive the original
   `ArchivedRow`, including `parent` and `archivedAt`. See `tests/fixtures/actions/web.ts`.
-  **Delete session…** asks for confirmation and permanently removes the session
-  and its contents for everyone, not the Git checkout or branch. The optional
-  **Delete with worktree…** opens a separate confirmation dialog.
-  When chosen as the deletion method, it moves to the final destructive slot
-  instead of the built-in item. This only affects active session rows, not the
-  command menu, archived rows, or other apps. A missing or inapplicable choice
-  disables the operation until you select an available method or Standard.
+  **Delete with worktree…** is the only delete action for active sessions.
+  It defaults to deleting only the session and history. Removing the checkout
+  and deleting a verified merged branch require separate explicit choices.
+  **Delete session…** on archived rows uses Worktree Session's session-only
+  form and never offers Git cleanup. Both actions require Move permission.
 - Select a session or an open tab to work in it. Middle-click or use × to close. Closing a tab does not
   archive or delete anything. Closing the last tab leaves an empty editor.
   Launching Studio at Home resumes the last accessible session when possible;
@@ -79,8 +64,8 @@ tabs and launcher use Pi Roam's `RowSheet` and `ChoiceRow`. The project
 and Filer drawer stays inside Studio so its two shortcuts remain accessible
 while the drawer is open.
 
-- **Filer** opens the configured drawer (Explorer when available, otherwise Files). **Off** removes
-  this shortcut. Files shows one folder at a time. Opening a file dismisses
+- **Filer** opens Explorer. **Off** removes
+  this shortcut. Opening a file dismisses
   the drawer; navigating folders does not.
 - **Chat** returns to the conversation without closing any views.
 - **Pinned views** stay on the scrolling strip in pin order. An unpinned
@@ -114,8 +99,8 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   Drag their divider or focus it and use Up/Down. Double-click or Home
   resets the height. Click the lower title or its shortcut to fold it.
   The ratio is saved in this browser; folding is per session. An empty editor shows only Sessions.
-- Open **Customize layout** from the activity bar chevron. **Filer** chooses
-  one view under Sessions, or **Off**. Use **Add tab** and × for Center,
+- Open **Customize layout** from the activity bar chevron. **Filer** offers
+  Explorer under Sessions, or **Off**. Use **Add tab** and × for Center,
   Upper right, Lower right, Bottom and Floating. A single-tab menu view can be assigned
   once; the arrow in the picker names the previous section. Adding a Center
   default opens its tab once per session, without taking focus. Right, bottom and floating assignments
@@ -152,41 +137,17 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   shows last-seen branches for sessions visited on this page, not live
   background queries. Hide these labels under **Customize layout**.
 
-## Session providers
+## Session actions
 
-Studio serves `local.studio.session-providers` (web registry, version 2).
-See `session-providers.tsx` for the contract and
-[`../studio-worktree-session/web.ts`](../studio-worktree-session/web.ts) for a standalone
-adapter. A plugin can name its own or another plugin's `CodingRailActions`.
-Declare a unique provider `id`, translated `title`, optional `icon`, and either
-or both of `create` (one project action ID) and `delete` (one live session
-action ID). Register separate providers for additional methods. Adapters should require Studio and the plugin they integrate.
-No Studio runtime import or modification of the action owner is needed.
-
-Only install trusted adapters: the declaration classifies an action, not its
-implementation. Never assign the same action to both operations; Studio excludes
-ambiguous actions. `appliesTo` must check the target row. The action must enforce
-permissions and deletion must ask for confirmation. A provider must not depend
-on the menu staying mounted. Parameterless `links.open` destinations on creation
-stay in Studio. A normal rail action alone never becomes a selectable method.
-
-### Shared session defaults
-
-Global session methods live under `local.studio.defaults.value.sessions`.
-Project overrides use `local.studio.project-defaults` in the project. To configure Global with Home Manager:
-
-```nix
-dotfiles.pi-roam.settings.kinds."local.studio.defaults".value.sessions = {
-  showBranches = true;
-  createAction = "local.worktree-session.new-session";
-  deleteAction = "local.worktree-session.delete-session";
-};
-```
-
-Both methods are optional rail action IDs, not provider IDs. Use `""` for
-Standard. A `null` field inherits Global at a project and means Standard at
-Global. UI changes patch one method at a time. Policy replaces the entire
-`sessions` group on change, so include all desired fields when editing it.
+Studio uses Worktree Session's `local.worktree-session.new-session` action and
+`local.worktree-session.delete-session` menu metadata via `CodingRailActions`.
+Worktree Session exposes the same `delete-session-sheet` used in Coding through
+`Components`. Studio keeps it mounted across row removal and returns to the
+previous tab after a successful deletion. Archived rows skip Git probing.
+No action falls back to built-in creation or deletion. The old provider registry
+and adapter are retired. Stored `sessions.createAction` and `sessions.deleteAction`
+remain readable for compatibility but cannot select an action. This applies to
+both Global and project overrides. `sessions.showBranches` remains a layout setting.
 
 ## Studio defaults
 
@@ -198,15 +159,15 @@ the Home Manager `settings.nix` example). This is the value, not a whole file:
   "sidebar": { "width": 260, "collapsed": false, "lowerHeight": 44 },
   "sessions": { "showBranches": true },
   "layout": {
-    "filer": "pi.files.pane",
+    "filer": "local.explorer.tree",
     "center": [],
-    "right": ["pi.vcs.changes"],
+    "right": ["local.changes.navigator"],
     "below": [],
     "bottom": ["pi.terminals.pane"],
     "floating": ["local.btw.pane"]
   },
-  "activityBar": { "order": ["pi.files.pane", "pi.vcs.changes"], "hidden": [] },
-  "icons": { "pi.vcs.changes": "branch" }
+  "activityBar": { "order": ["local.explorer.tree", "local.changes.navigator"], "hidden": [] },
+  "icons": { "local.changes.navigator": "branch" }
 }
 ```
 
@@ -217,18 +178,16 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
 - `sidebar.width` is 192–520 pixels, further limited by the viewport;
   `lowerHeight` is 20–80 percent of the sidebar. `sessions.showBranches` only affects the list.
 - Layout uses singleton menu view IDs. `"filer": null` (or `""`) disables
-  the Filer. With no Filer setting Studio prefers Explorer, then Files, skipping
-  views assigned elsewhere. Review changes is preferred at upper right and Btw
-  opens floating when their zones are unconfigured and the views are available.
-  These suggestions follow plugin availability and never rewrite saved choices.
-  An explicit unavailable Filer remains reserved until restored or reassigned.
-  `right` and `below` are upper and lower right. Empty arrays preserve
-  automatic suggestions. A repeated view goes to the first of Filer, Center,
+  the Filer. All other explicit Filer values select Explorer. With no setting,
+  Explorer appears under Sessions unless assigned elsewhere. Review changes
+  defaults to upper right; Btw opens floating.
+  `right` and `below` are upper and lower right. Empty arrays clear assignments; Terminals is the
+  automatic bottom tab unless assigned elsewhere. A repeated view goes to the first of Filer, Center,
   Upper right, Lower right, Bottom and Floating. Per-conversation views like Subagents
   open on demand, not as defaults.
 - With no shortcut settings Studio puts the preferred file and review tools
-  and Terminals first when using Workbench. Duplicate stock shortcuts are
-  hidden, not disabled. Customize layout can show them again.
+  and Terminals first. The stock Files and Changes navigation panes are not
+  available in Studio. The file and VCS services remain available.
 - Activity bar lists unranked tools after `order`. `hidden` wins even for a
   ranked tool. Reordering skips unavailable plugins without moving their slots.
   `icons` maps view IDs to `folder`, `branch`, `chat` or `columns`, independently
@@ -250,7 +209,7 @@ the old code. Restoring discards changes made after that copy.
 
 A failed migration may leave the defaults store broken even when Apply reports
 no failed plugins. Check server activation errors. Studio can display a fallback
-layout without defaults, but disables inherited creation and deletion. To open
+layout without defaults. Session actions do not depend on the defaults store. To open
 Coding directly, use `?app=pi.coding.app` on the session URL.
 
 ## Hosting and persistence
@@ -271,19 +230,15 @@ A plugin relying on Coding's `useSessionTabs()` should handle its absence in
 other apps. The browser address identifies the session, not the active pane;
 use Coding for Coding-specific deep links.
 
-Studio does not require other local plugins. An owner can choose Studio under
+An owner can choose Studio under
 **Preferences → This Pi → Start app** to make it the default at `/`.
 
 ## Tests
 
 From the suite root, install development dependencies with `npm install`, then run
 `npm run typecheck`. Set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` before
-`npm test`. Set `STUDIO_WORKTREE_SESSION` to a Worktree Session plugin directory to also run
-the optional integration test with the sibling Studio Worktree Session adapter. Browser tests stage the Studio sources outside
+`npm test`. Browser tests stage Studio and its six required plugins outside
 `node_modules` so Pi Roam resolves the host API, not the local development copy.
-To test the Threads shortcut with the bottom panel open and folded, set
-`STUDIO_THREADS` to the prepared standalone Review Workbench build root (not its `threads/`
-subdirectory). This loads all four plugins including the generated PDF assets.
 
 To test migration, injected failure, forward repair and v1 backup restoration,
 set the browser test variables above and run from this directory with a

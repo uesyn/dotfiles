@@ -5,6 +5,7 @@
   "description": "Browse a session tree without replacing it with the file.",
   "icon": "folder_open",
   "requires": [
+    "pi.layout",
     "pi.sessions",
     "pi.transcript",
     "pi.files",

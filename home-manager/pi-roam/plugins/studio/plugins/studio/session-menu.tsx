@@ -16,6 +16,8 @@ import {
   PersonAddIcon,
   RowSheet,
   SettingsIcon,
+  plugin,
+  useComponent,
   useAction,
   useLinks,
   useMessages,
@@ -25,14 +27,38 @@ import {
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions, CodingRailRows, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { ArchiveActions, messages, type SessionAction } from "./plugin.ts";
-import { useMethods } from "./session-providers.tsx";
 import styles from "./layout.module.css";
 
+const worktreeDelete = "local.worktree-session.delete-session";
+type DeleteTarget = {
+  project: WorkspaceId;
+  session: WorkspaceId;
+  name: string;
+  archived: boolean;
+  onRemoved: (() => void) | undefined;
+};
+const deleteSheet = plugin("local.worktree-session").component<DeleteTarget & { onClose: () => void }>(
+  "delete-session-sheet",
+);
+const DeleteContext = createContext<((target: DeleteTarget) => void) | undefined>(undefined);
+
+// The row disappears before Git cleanup finishes. Keep the sheet and any
+// partial failure message alive outside both the active and archived lists.
+export function SessionDeletes({ children }: { children: ReactNode }) {
+  const Sheet = useComponent(deleteSheet);
+  const [target, set] = useState<DeleteTarget>();
+  return (
+    <DeleteContext.Provider value={Sheet ? set : undefined}>
+      {children}
+      {Sheet && target && <Sheet {...target} onClose={() => set(undefined)} />}
+    </DeleteContext.Provider>
+  );
+}
 const noRead = [] as const;
 
-type Dialog = "rename" | "share" | "move" | "archive" | "delete";
+type Dialog = "rename" | "share" | "move" | "archive";
 // An action always acts on its own row, not the active tab. Only hold
 // permissions while the menu or its dialog is open, even for a long list.
 export function SessionRow({
@@ -60,16 +86,10 @@ export function SessionRow({
   const actions = useRegistry(CodingRailActions);
   const rows = useRegistry(CodingRailRows);
   const archiveActions = useRegistry(ArchiveActions);
-  const methods = useMethods();
-  const deleteId = archive ? "" : methods.deleteId;
-  const standardDelete = deleteId === "" && !!move;
-  useEffect(() => {
-    if (dialog === "delete" && !standardDelete) setDialog(undefined);
-  }, [dialog, standardDelete]);
-  const replacement =
-    !archive && popup.open && move && deleteId
-      ? methods.delete.find(({ action }) => action.id === deleteId && (action.appliesTo?.(row) ?? true))
-          ?.action
+  const confirmDelete = useContext(DeleteContext);
+  const remove =
+    !archive && popup.open && move
+      ? actions?.find((action) => action.id === worktreeDelete && (action.appliesTo?.(row) ?? true))
       : undefined;
   const action = useAction();
   // Bind each action to its own row type before merging it with the built-ins.
@@ -119,11 +139,7 @@ export function SessionRow({
       items.push(
         ...bind(
           row,
-          entries.filter((entry) =>
-            deleteId === undefined
-              ? !methods.delete.some(({ action }) => action.id === entry.id)
-              : entry.id !== deleteId,
-          ),
+          entries.filter((entry) => entry.id !== worktreeDelete),
         ),
       );
     }
@@ -192,23 +208,25 @@ export function SessionRow({
                           </Menu.Item>
                         )}
                         <Menu.Item
-                          data-studio-action={deleteId || "delete"}
+                          data-studio-action={worktreeDelete}
                           className={styles.destructive}
-                          icon={replacement?.icon ? <replacement.icon /> : <DeleteIcon />}
-                          disabled={
-                            deleteId === undefined || (!!deleteId && (!replacement || action.pending))
+                          icon={remove?.icon ? <remove.icon /> : <DeleteIcon />}
+                          disabled={action.pending || !confirmDelete || (!archive && !remove)}
+                          onClick={() =>
+                            confirmDelete?.({
+                              project: parent,
+                              session: id,
+                              name,
+                              archived: !!archive,
+                              onRemoved,
+                            })
                           }
-                          onClick={() => {
-                            if (deleteId === "") setDialog("delete");
-                            else if (replacement && !archive)
-                              void action.run((ctx) => replacement.run(row, ctx, links));
-                          }}
                         >
-                          {replacement
-                            ? text(replacement.title)
-                            : deleteId !== ""
-                              ? t("unavailableDelete")
-                              : t("deleteSession")}
+                          {archive
+                            ? t("deleteSession")
+                            : remove
+                              ? text(remove.title)
+                              : t("unavailableDelete")}
                         </Menu.Item>
                       </>
                     )}
@@ -250,20 +268,6 @@ export function SessionRow({
           onClose={close}
           onConfirm={async (ctx) => {
             await move.archiveWorkspace({ workspace: id, archived: true }, ctx);
-            if (!ctx.abortSignal?.aborted) onRemoved?.();
-          }}
-        />
-      )}
-      {dialog === "delete" && standardDelete && move && (
-        <ConfirmSheet
-          data={{ "data-studio-delete": id }}
-          title={t("deleteTitle", name)}
-          text={t("deleteText")}
-          act={t("deleteAct")}
-          onClose={close}
-          onConfirm={async (ctx) => {
-            if (!standardDelete) return;
-            await move.removeWorkspace({ workspace: id }, ctx);
             if (!ctx.abortSignal?.aborted) onRemoved?.();
           }}
         />

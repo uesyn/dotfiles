@@ -1,4 +1,4 @@
-import { files, terminal, vcs, zones, resolveLayout, type Zone } from "./view-preferences.ts";
+import { terminal, zones, resolveLayout, type Zone } from "./view-preferences.ts";
 import { slots, useDefaults } from "./preferences.tsx";
 import { bool, type SessionId } from "@earendil-works/pi-roam/v1";
 import { plugin, usePageSlot } from "@earendil-works/pi-roam/v1/web";
@@ -32,7 +32,6 @@ export function usePlacement(singles: Side[], session: SessionId) {
     personal,
     singles.map((p) => p.part),
   );
-  const { right, below } = choices;
   const [closed, setClosed] = usePageSlot(lowerClosed, session);
   const options = singles.filter((p) => p.part !== left);
   function chooseLeft(part: string) {
@@ -52,12 +51,7 @@ export function usePlacement(singles: Side[], session: SessionId) {
       if (z !== except && personal[z]?.includes(part)) setters[z](choices[z].filter((id) => id !== part));
   }
   function assign(zone: Zone, part: string, checked: boolean) {
-    if (checked) {
-      removeElsewhere(part, zone);
-      // Make the suggested top tab removable once the column is split.
-      if (zone === "below" && plans.right.automatic)
-        setRight([...right, ...plans.right.targets.map((p) => p.part)].filter((id) => id !== part));
-    }
+    if (checked) removeElsewhere(part, zone);
     // Keep assignments from temporarily unavailable plugins. Only copy an
     // automatic suggestion when the user explicitly adds a second tab.
     const current =
@@ -69,24 +63,12 @@ export function usePlacement(singles: Side[], session: SessionId) {
   function plan(edge: Zone) {
     const other = zones.filter((z) => z !== edge).flatMap((z) => choices[z]);
     const selected = choices[edge].flatMap((id) => options.filter((p) => p.part === id));
-    if (
-      edge === "center" ||
-      edge === "floating" ||
-      edge === "below" ||
-      (edge === "right" && !selected.length && below.some((id) => options.some((p) => p.part === id)))
-    )
-      return {
-        targets: selected,
-        automatic: false,
-      };
-    const placement = edge === "right" ? "beside" : "below";
-    const candidates = options.filter((p) => p.placement === placement && !other.includes(p.part));
-    const automatic =
-      candidates.find((p) => p.part === (edge === "right" ? files : terminal)) ??
-      candidates.find((p) => p.part === vcs) ??
-      candidates[0];
-    const targets = selected.length ? selected : automatic ? [automatic] : [];
-    return { targets, automatic: !selected.length && !!automatic };
+    // Never fill an empty zone with an unrelated tool from the registry.
+    const fallback =
+      edge === "bottom" && !selected.length && !other.includes(terminal)
+        ? options.find((p) => p.part === terminal)
+        : undefined;
+    return { targets: fallback ? [fallback] : selected, automatic: !!fallback };
   }
   const plans = {
     right: plan("right"),

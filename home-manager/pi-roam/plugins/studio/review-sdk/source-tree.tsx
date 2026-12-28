@@ -21,6 +21,7 @@ import {
 	useScreenId,
 	type PlainAccess,
 } from "@earendil-works/pi-roam/v1/web";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { FilePicker } from "@earendil-works/pi-roam/v1/web/files";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { countedTree } from "./tree.ts";
@@ -273,22 +274,29 @@ function TreeViewport({
 	children: ReactNode;
 }) {
 	const viewport = useRef<HTMLDivElement>(null);
-	const restore = useRef(true);
+	const shown = usePaneShown();
+	const initial = useRef(true);
+	// A retained pane may be detached from the document before cleanup.
+	// Remember the tree's own scroll offset while visible, not its host's.
 	useLayoutEffect(() => {
 		const el = viewport.current;
-		return () => {
-			if (el && el.clientHeight) scroll.current = el.scrollTop;
-		};
-	}, [scroll]);
-	useLayoutEffect(() => {
-		const el = viewport.current;
-		if (!el || loading || !restore.current) return;
-		restore.current = false;
-		if (scroll.current > 0) el.scrollTop = scroll.current;
-		el.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
-	}, [loading, scroll]);
+		if (!el || !shown || loading) return;
+		const frame = requestAnimationFrame(() => {
+			el.scrollTop = scroll.current;
+			if (initial.current) el.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+			initial.current = false;
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [shown, loading, scroll]);
 	return (
-		<div ref={viewport} className="pi-review-tree-fileScroll" data-threads-tree="">
+		<div
+			ref={viewport}
+			className="pi-review-tree-fileScroll"
+			data-threads-tree=""
+			onScroll={({ currentTarget }) => {
+				if (shown && currentTarget.clientHeight) scroll.current = currentTarget.scrollTop;
+			}}
+		>
 			{children}
 		</div>
 	);

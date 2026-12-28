@@ -9,12 +9,8 @@
           collapsed = false;
           lowerHeight = 44;
         };
-        sessions = {
-          showBranches = true;
-          createAction = "local.worktree-session.new-session";
-          deleteAction = "local.worktree-session.delete-session";
-        };
-        # Leave Filer, review and floating destinations to the mounted views.
+        sessions.showBranches = true;
+        # Use Studio’s own Explorer, Changes and Btw defaults.
         layout = {
           below = [ "pi.debug.session-info" ];
           bottom = [ "pi.terminals.pane" ];

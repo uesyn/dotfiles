@@ -257,3 +257,19 @@ test("Phone shortcuts are ordered independently of recency and keep previews aft
     assert.equal(toggleMobilePin(a, chat), a);
   }
 });
+
+test("restoring retired navigation panes keeps unrelated tabs and pins", () => {
+  let layout = open(initial, terminal, "bottom");
+  const keep = ids(layout, terminal);
+  const stock = side("pi.files.pane");
+  layout = open(layout, stock, "right");
+  layout = open(layout, side("pi.vcs.changes"), "floating");
+  const restored = parseLayout({ ...layout, mobilePins: [ids(layout, stock), keep] });
+  assert.deepEqual(
+    restored.views.map((v) => v.pane),
+    [keep],
+  );
+  assert.deepEqual(restored.mobilePins, [keep]);
+  assert.equal(restored.floating, null);
+  valid(restored);
+});

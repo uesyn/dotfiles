@@ -11,7 +11,6 @@ lib.fileset.toSource {
     ./preferences.tsx
     ./sessions.tsx
     ./session-menu.tsx
-    ./session-providers.tsx
     ./web.tsx
     ./mobile.tsx
     ./mobile.module.css

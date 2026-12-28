@@ -26,13 +26,13 @@ import {
   useLinks,
   useMessages,
   useMessageText,
+  useRegistry,
   useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { ProjectMethods, useMethods } from "./session-providers.tsx";
-import type { RailRow } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailActions, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { CommandMenuButton } from "@earendil-works/pi-roam/v1/web/commands";
-import { SessionRow } from "./session-menu.tsx";
+import { SessionDeletes, SessionRow } from "./session-menu.tsx";
 import { BranchLabel } from "./workspace.tsx";
 import styles from "./layout.module.css";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -49,46 +49,26 @@ const children = ["children"] as const;
 const makes = ["makes"] as const;
 export const destination = { kind: "app", app: Studio } as const;
 
-function Create({ place, row }: { place: WorkspaceId; row?: RailRow | undefined }) {
+function Create({ place, row }: { place: WorkspaceId; row: RailRow }) {
   const { t } = useMessages(messages);
   const text = useMessageText();
   const links = useLinks();
   const target = useContext(CreationTarget);
   const access = useWorkspace(place, makes);
-  const methods = useMethods();
+  const creation = useRegistry(CodingRailActions)?.find(
+    (action) => action.id === "local.worktree-session.new-session" && (action.appliesTo?.(row) ?? true),
+  );
   const action = useAction();
-  // Global has no project rail row and always uses Studio's built-in flow.
-  const selected = row ? methods.createId : "";
-  const make =
-    access.kind === "ready" && mayMake(access.held.data.makes, SessionWorkspace)
-      ? access.held.can.make
-      : undefined;
-  if (!make) return null;
-  const choices = row ? methods.create.filter(({ action }) => action.appliesTo?.(row) ?? true) : [];
-  const choice = choices.find(({ action }) => action.id === selected);
-  const creation = choice?.action;
-  const missing = selected === undefined || (!!selected && !creation);
-  const label = missing ? t("missing") : creation ? text(creation.title) : t("create");
+  if (access.kind !== "ready" || !mayMake(access.held.data.makes, SessionWorkspace) || !access.held.can.make)
+    return null;
+  const label = creation ? text(creation.title) : t("missing");
   function start() {
-    if (!make || action.pending || missing) return;
-    void action.run(async (ctx) => {
-      if (selected) {
-        if (row && creation)
-          await creation.run(row, ctx, {
-            open: (target, to) => links.open(target, to ?? destination),
-          });
-        return;
-      }
-      const { workspace } = await make.makeWorkspace(
-        {
-          kind: SessionWorkspace.name,
-          name: t("create"),
-          input: { nameFromFirstMessage: true },
-        },
-        ctx,
-      );
-      if (!ctx.abortSignal?.aborted) links.open({ kind: "workspace", workspace }, destination);
-    });
+    if (!creation || action.pending) return;
+    void action.run((ctx) =>
+      creation.run(row, ctx, {
+        open: (target, to) => links.open(target, to ?? destination),
+      }),
+    );
   }
   return (
     <>
@@ -98,7 +78,7 @@ function Create({ place, row }: { place: WorkspaceId; row?: RailRow | undefined 
         aria-label={label}
         title={label}
         className={styles.add}
-        disabled={action.pending || missing}
+        disabled={action.pending || !creation}
         onClick={start}
       >
         <AddIcon />
@@ -129,7 +109,7 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
     access: child.presence.kind === "present" ? child.presence.access : undefined,
   };
   const project = child.presence.kind === "present" && child.kind === Project.name;
-  const folder = (
+  return (
     <li className={styles.folder}>
       <div className={styles.project}>
         <button
@@ -143,9 +123,7 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
           {expanded ? <FolderOpenIcon /> : <FolderIcon />}
           <span>{child.name}</span>
         </button>
-        {(project || expanded) && child.presence.kind === "present" && (
-          <Create place={child.workspace} row={row} />
-        )}
+        {project && <Create place={child.workspace} row={row} />}
         {project && (
           <IconButton
             className={styles.add}
@@ -163,23 +141,22 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
       {expanded && <Level path={path} active={active} />}
     </li>
   );
-  return project ? <ProjectMethods place={child.workspace}>{folder}</ProjectMethods> : folder;
 }
 
 function Level({
   path,
   active,
   only,
-  globalPresent,
+  global,
 }: LevelProps & {
   only?: WorkspaceId;
-  globalPresent?: boolean;
+  global?: boolean;
 }) {
   const { t } = useMessages(messages);
   const target = useContext(CreationTarget);
   const [expanded, setExpanded] = useState(true);
   const root = path.at(-1)!;
-  const here = globalPresent !== undefined && target?.place === root;
+  const here = global && target?.place === root;
   useEffect(() => {
     if (here) setExpanded(true);
   }, [here, target?.reveal]);
@@ -238,7 +215,7 @@ function Level({
       );
     return child.leaf ? null : <Folder key={id} child={child} path={[...path, id]} active={active} />;
   }
-  if (globalPresent === undefined) return <ul>{rows.map(renderChild)}</ul>;
+  if (!global) return <ul>{rows.map(renderChild)}</ul>;
   return (
     <>
       <div className={styles.project}>
@@ -253,7 +230,6 @@ function Level({
           <AppsIcon />
           <span>{t("global")}</span>
         </button>
-        {expanded && globalPresent && <Create place={root} />}
       </div>
       {expanded && <ul>{rows.filter((child) => child.kind === SessionWorkspace.name).map(renderChild)}</ul>}
       <ul>{rows.filter((child) => child.kind !== SessionWorkspace.name).map(renderChild)}</ul>
@@ -456,39 +432,33 @@ export function Sessions({
   parentPath,
   target,
   active,
-  present,
 }: {
   root: WorkspaceId;
   parentPath: WorkspaceId[];
   target: React.ContextType<typeof CreationTarget>;
   active: WorkspaceId[];
-  present: boolean;
 }) {
   const { t } = useMessages(messages);
-  const { global } = useMethods();
   const [archive, setArchive] = useState(false);
   useEffect(() => setArchive(false), [root, target?.reveal]);
   return (
-    <nav className={styles.sessions} aria-label={t("sessions")}>
-      <div className={styles.heading}>
-        <strong>{t("sessions")}</strong>
-        <CommandMenuButton />
-      </div>
-      {!global.ready && (
-        <div role="status" data-studio-defaults-unavailable="">
-          {t("defaultsUnavailable")}
+    <SessionDeletes>
+      <nav className={styles.sessions} aria-label={t("sessions")}>
+        <div className={styles.heading}>
+          <strong>{t("sessions")}</strong>
+          <CommandMenuButton />
         </div>
-      )}
-      <SessionFilters root={root} archive={archive} setArchive={setArchive} />
-      <CreationTarget.Provider value={target}>
-        <div className={styles.tree} hidden={archive}>
-          {parentPath.length ? (
-            <Level path={parentPath} only={root} active={active} />
-          ) : (
-            <Level path={[root]} active={active} globalPresent={present} />
-          )}
-        </div>
-      </CreationTarget.Provider>
-    </nav>
+        <SessionFilters root={root} archive={archive} setArchive={setArchive} />
+        <CreationTarget.Provider value={target}>
+          <div className={styles.tree} hidden={archive}>
+            {parentPath.length ? (
+              <Level path={parentPath} only={root} active={active} />
+            ) : (
+              <Level path={[root]} active={active} global />
+            )}
+          </div>
+        </CreationTarget.Provider>
+      </nav>
+    </SessionDeletes>
   );
 }

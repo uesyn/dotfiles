@@ -47,8 +47,12 @@ in
         { };
     assertions = [
       {
-        assertion = !suite || (cfg.studio.enable && cfg.review-workbench.enable);
-        message = "Studio Suite requires both studio.enable and review-workbench.enable.";
+        assertion = !suite || cfg.studio.enable;
+        message = "Studio Suite requires studio.enable.";
+      }
+      {
+        assertion = !cfg.studio.enable || cfg.review-workbench.enable;
+        message = "Studio requires review-workbench.enable (Explorer, Changes, Viewers and Threads).";
       }
     ];
     xdg.configFile."pi/plugins/studio-suite" = lib.mkIf suite {
@@ -59,9 +63,6 @@ in
     };
     xdg.configFile."pi/plugins/local.studio" = lib.mkIf (cfg.studio.enable && !suite) {
       source = pkgs.callPackage ./plugins/studio/plugins/studio/package.nix { };
-    };
-    xdg.configFile."pi/plugins/local.studio-worktree-session" = lib.mkIf (cfg.studio.enable && !suite) {
-      source = ./plugins/studio/plugins/studio-worktree-session;
     };
     xdg.configFile."pi/plugins/local.worktree-session" = lib.mkIf (!suite) {
       source = pkgs.callPackage ./plugins/studio/plugins/worktree-session/package.nix { };

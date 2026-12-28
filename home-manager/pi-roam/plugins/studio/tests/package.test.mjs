@@ -21,7 +21,10 @@ test("the archive includes each plugin, SDK entry point and local PDF decoder", 
     assert.equal(name, `local.${dir.split("/").at(-1)}`);
     names.add(name);
   }
-  assert.equal(names.size, 8);
+  assert.equal(names.size, 7);
+  const { requires } = json("plugins/studio/plugin.json");
+  names.delete("local.studio");
+  assert.deepEqual(new Set(requires.filter((id) => id.startsWith("local."))), names);
   for (const path of Object.values(pkg.exports)) assert.ok(paths.has(path.slice(2)), path);
   for (const file of ["pdf.mjs", "pdf.worker.mjs", "jbig2.mjs", "openjpeg.mjs", "LICENSE"]) {
     assert.ok(paths.has(`review-sdk/generated/${file}`), file);

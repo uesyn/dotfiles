@@ -1,9 +1,9 @@
 # Studio Suite for Pi Roam
 
-Studio is a session workspace for Pi Roam 1.12.0. This package contains eight
-plugins. They share a release, not a switch. Studio works without the other
-seven; Explorer, Changes and Btw are preferred when available. Personal and
-Global layout choices take precedence. See [Studio](plugins/studio/README.md)
+Studio is a session workspace for Pi Roam 1.12.0. Studio requires all six
+companion plugins below. Each retains its own ID; disabling a dependency also
+affects Studio. Explorer and Changes replace the stock navigation panes only
+inside Studio. Personal and Global layout choices still control placement. See [Studio](plugins/studio/README.md)
 for layout, mobile navigation and session settings.
 
 | Plugin | Role |
@@ -15,7 +15,6 @@ for layout, mobile navigation and session settings.
 | Threads | Contextual review conversations |
 | Btw | Private side questions |
 | Worktree Session | Create and remove Git worktree sessions |
-| Studio Worktree Session | Connect Studio and Worktree Session; requires both |
 
 ## Installation
 
@@ -29,9 +28,11 @@ tar xzf pi-roam-studio-0.1.0.tgz --strip-components=1 -C ~/.config/pi/plugins/st
 ```
 
 Review plugin switches and permissions after changing sources. The directory
-paths change, not the plugin IDs. Open Studio in the app switcher. Installing
-the adapter does not opt you into creating or deleting worktrees. Select
-session methods in Studio defaults or project settings.
+paths change, not the plugin IDs. Open Studio in the app switcher. Remove the retired
+`local.studio-worktree-session` adapter if upgrading separate installations.
+Project **+** always opens Worktree Session, including its explicit Local
+option. Session deletion uses the Worktree Session confirmation. By default it
+keeps the checkout and branch. Archived sessions cannot remove Git resources.
 
 ## Development
 

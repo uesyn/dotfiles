@@ -1,8 +1,0 @@
-{
-  "name": "local.studio-worktree-session",
-  "version": "0.1.0",
-  "title": "Studio Worktree Session",
-  "description": "Offer Worktree Session actions in Studio preferences.",
-  "icon": "call_split",
-  "requires": ["local.studio", "local.worktree-session"]
-}

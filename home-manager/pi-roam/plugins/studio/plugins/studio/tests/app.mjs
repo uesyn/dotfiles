@@ -1,7 +1,7 @@
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { execFileSync } from "node:child_process";
+import { fixtureGit } from "../../../tests/review.mjs";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -17,44 +17,36 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { chooseLayout, closeLayout, openMethods, setMethod } from "./fixtures/settings.mjs";
+import { chooseLayout, closeLayout } from "./fixtures/settings.mjs";
 
 import { studioRoot as root } from "./fixtures/studio.mjs";
 const app = "?app=local.studio.app";
-for (const withWorktrees of [false, true]) {
+for (const git of [true, false]) {
   test(
-    `Studio session list and native panes (Worktrees: ${withWorktrees})`,
+    `Studio session list and suite panes (Git: ${git})`,
     {
-      skip: BROWSER_SKIP || (withWorktrees && !process.env.STUDIO_WORKTREE_SESSION),
+      skip: BROWSER_SKIP,
       timeout: 160000,
     },
     async (t) => {
       const plugins = [root, TEST_MODEL_PROVIDER];
-      if (withWorktrees)
-        plugins.push(
-          resolve(process.env.STUDIO_WORKTREE_SESSION),
-          resolve(import.meta.dirname, "../../studio-worktree-session"),
-        );
-      const threads = withWorktrees && process.env.STUDIO_THREADS;
-      if (threads) plugins.push(resolve(threads));
       const page = await openPage(
-        { plugins, viewport: DESKTOP, as: owner, ...(threads ? { ownServer: "Changes pi.json" } : {}) },
+        { plugins, viewport: DESKTOP, as: owner, ownServer: "Changes pi.json" },
         ctx,
       );
       t.after(() => page.close(ctx));
-      // Exercise the stock tools even alongside Workbench. The suite workflow tests automatic selection.
-      if (threads)
-        writeFileSync(
-          resolve(page.server.dataDir, "pi.json"),
-          JSON.stringify({
-            kinds: {
-              "local.studio.defaults": {
-                value: { layout: { filer: "pi.files.pane", right: [] }, activityBar: { hidden: [] } },
-              },
+      // Even explicit legacy choices must not restore the stock navigation panes.
+      writeFileSync(
+        resolve(page.server.dataDir, "pi.json"),
+        JSON.stringify({
+          kinds: {
+            "local.studio.defaults": {
+              value: { layout: { filer: "pi.files.pane", right: [] }, activityBar: { hidden: [] } },
             },
-          }),
-          { mode: 0o600 },
-        );
+          },
+        }),
+        { mode: 0o600 },
+      );
       const b = page.browser;
       const db = await thingsStore(page.server.host, ctx);
       const provider = await testModelProvider(
@@ -62,7 +54,11 @@ for (const withWorktrees of [false, true]) {
         { workspace: db.pi, by: page.as, script: ["reply"] },
         ctx,
       );
-      if (!withWorktrees) execFileSync("git", ["init", "-b", "main"], { cwd: page.server.home });
+      if (git) {
+        const run = fixtureGit(page.server.home);
+        run("init", "-qb", "main");
+        run("commit", "--allow-empty", "-qm", "initial");
+      }
       for (let i = 0; i < 32; i++) writeFileSync(resolve(page.server.home, `source-${i}.txt`), "example");
       const project = await db.makeWorkspace(
         {
@@ -75,7 +71,7 @@ for (const withWorktrees of [false, true]) {
         ctx,
       );
       const wait = (selector) => b.wait(`!!document.querySelector('${selector}')`);
-      if (withWorktrees) {
+      if (!git) {
         // Studio must respect the owner's choice of another Start app.
         await db.setDefaultApp({ app: "pi.coding.app" }, ctx);
         await page.open("/");
@@ -87,6 +83,7 @@ for (const withWorktrees of [false, true]) {
       const settings = `[data-studio-project-settings="${project}"]`;
       const toggle = '[data-studio-sidebar] button[title="Demo"]';
       await wait(`${toggle}[aria-expanded="true"]`);
+      await wait(`${add}:enabled`);
       for (const expanded of [false, true]) {
         await b.click(toggle);
         await wait(`${toggle}[aria-expanded="${expanded}"]`);
@@ -110,84 +107,24 @@ for (const withWorktrees of [false, true]) {
       await wait('[data-command-row="New session"]');
       await b.click('[data-command-row="New session"]');
       await b.wait(`document.activeElement?.matches('${add}')`);
-      if (withWorktrees) {
-        await openMethods(b, db, project);
-        await setMethod(b, "[data-studio-method]", "local.worktree-session.new-session");
-        await page.open(`/w/${db.pi}/${project}${app}`);
+      async function startSession() {
         await b.wait(`document.querySelector('${add}')?.title === 'New session with worktree…'`);
         await b.click(add);
         await wait("[data-worktrees-start]");
-        await b.wait(`document.body.innerText.includes('Local only')`);
-        await b.evaluate(
-          `Array.from(document.querySelectorAll('button')).find(b => b.innerText === 'Use Local').click()`,
-        );
-        await b.wait(
-          `Array.from(document.querySelectorAll('button')).some(b => b.innerText === 'Start session' && !b.disabled)`,
-        );
-        await b.evaluate(
-          `Array.from(document.querySelectorAll('button')).find(b => b.innerText === 'Start session').click()`,
-        );
-      } else {
-        assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-method]')`), false);
-        await b.click(add);
+        const click = async (label) => {
+          const button = `Array.from(document.querySelectorAll('[data-worktrees-start] button')).find(e=>e.innerText.trim()===${JSON.stringify(label)} && !e.disabled)`;
+          await b.wait(`!!${button}`);
+          await b.evaluate(`${button}.click()`);
+        };
+        await click(git ? "Local" : "Use Local");
+        await click("Start session");
+        await b.wait(`!document.querySelector('[data-worktrees-start]')`);
       }
+      await startSession();
       await wait("[data-studio-tab][aria-current]");
       await wait("[data-studio-session][aria-current]");
       const id = await b.evaluate(`document.querySelector('[data-studio-tab]').dataset.studioTab`);
-      if (withWorktrees) {
-        await b.click(`[data-studio-more="${id}"]`);
-        await wait('[data-studio-action="local.worktree-session.delete-session"]');
-        await wait('[data-studio-action="delete"]');
-        await b.click('[data-studio-action="local.worktree-session.delete-session"]');
-        await wait("[data-delete-session]");
-        await b.evaluate(
-          `Array.from(document.querySelectorAll('[data-delete-session] button')).find(b=>b.innerText==='Cancel').click()`,
-        );
-        await b.wait(`!document.querySelector('[data-delete-session]')`);
-
-        // The adapter is separate from the plugin that owns both rail actions.
-        const back = () => page.open(`/w/${db.pi}/${project}/${id}${app}`);
-        const set = (selector, value) => setMethod(b, selector, value);
-        await openMethods(b, db);
-        await set('[data-studio-default="create"]', "local.worktree-session.new-session");
-        await set('[data-studio-default="delete"]', "local.worktree-session.delete-session");
-        const method = `document.querySelector('${add}')?.title`;
-        await back();
-        await b.wait(`${method} === 'New session with worktree…'`);
-        await openMethods(b, db, project);
-        await set("[data-studio-method]", "");
-        await back();
-        await b.wait(`${method} === 'New session'`);
-        await openMethods(b, db, project);
-        await set("[data-studio-method]", ":inherit");
-        await back();
-        await b.wait(`${method} === 'New session with worktree…'`);
-        await b.click(add);
-        await wait("[data-worktrees-start]");
-        await b.call("Input.dispatchKeyEvent", {
-          type: "keyDown",
-          key: "Escape",
-          code: "Escape",
-          windowsVirtualKeyCode: 27,
-        });
-        await b.call("Input.dispatchKeyEvent", {
-          type: "keyUp",
-          key: "Escape",
-          code: "Escape",
-          windowsVirtualKeyCode: 27,
-        });
-        await b.wait(`!document.querySelector('[data-worktrees-start]')`);
-        await openMethods(b, db, project);
-        await set("[data-studio-method]", "");
-        await set("[data-studio-project-delete]", "");
-        await back();
-        await b.click(`[data-studio-more="${id}"]`);
-        await wait('[data-studio-action="delete"]');
-        await b.click(`[data-studio-more="${id}"]`);
-        await openMethods(b, db, project);
-        await set("[data-studio-project-delete]", ":inherit");
-        await back();
-        await b.wait(`${method} === 'New session'`);
+      if (!git) {
         await b.click(`[data-studio-more="${id}"]`);
         await wait('[data-studio-action="local.worktree-session.delete-session"]');
         assert.deepEqual(
@@ -203,13 +140,13 @@ for (const withWorktrees of [false, true]) {
         );
         await b.wait(`!document.querySelector('[data-delete-session]')`);
       }
-      if (!withWorktrees) {
+      if (git) {
         await b.wait(
           `document.querySelector('[data-studio-session][aria-current]')?.textContent.includes('main')`,
         );
         await wait("[data-studio] [data-message]");
         await b.type("[data-studio] [data-message]", "studio draft");
-        await b.click(add);
+        await startSession();
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 2`);
         const second = await b.box("[data-studio-tab][aria-current]");
         await b.drag(`[data-studio-tab="${id}"]`, second.x + second.width / 2, second.y + second.height / 2);
@@ -220,17 +157,24 @@ for (const withWorktrees of [false, true]) {
           `document.querySelector('[data-studio] [data-message]')?.textContent.includes('studio draft') || document.querySelector('[data-studio] [data-message]')?.value?.includes('studio draft')`,
         );
       }
-      await wait('[data-studio-tool="pi.files.pane"]');
+      await wait('[data-studio-tool="local.explorer.tree"]');
+      assert.equal(
+        await b.evaluate(
+          `!!document.querySelector('[data-studio-tool="pi.files.pane"],[data-studio-tool="pi.vcs.changes"]')`,
+        ),
+        false,
+      );
       assert.ok(
         await b.evaluate(
           `document.querySelector('[data-studio-area]').getBoundingClientRect().width > innerWidth / 2`,
         ),
       );
-      const lower = '[data-studio-lower="pi.files.pane"]';
+      const lower = '[data-studio-lower="local.explorer.tree"]';
       const handle = lower + ' [role="separator"]';
       const lowerBody = "[data-studio-lower-body]";
+      const scroller = lowerBody + " [data-threads-tree]";
       const customize = '[aria-label="Customize layout"]';
-      await wait(lower + ' [data-files-entry="source-0.txt"]');
+      await wait(lower + ' [data-explorer] button[title$="/source-0.txt"]');
       await wait('[data-studio-edge="right"]:disabled');
       const original = await b.box(lower);
       await b.drag(handle, 155, original.y - 100);
@@ -238,30 +182,30 @@ for (const withWorktrees of [false, true]) {
         `document.querySelector('${lower}').getBoundingClientRect().height > ${original.height + 50}`,
       );
       await b.wait(
-        `document.querySelector('${lowerBody}').scrollHeight>document.querySelector('${lowerBody}').clientHeight`,
+        `document.querySelector('${scroller}').scrollHeight>document.querySelector('${scroller}').clientHeight`,
       );
-      await b.evaluate(`document.querySelector('${lowerBody}').scrollTop=120`);
+      await b.evaluate(`document.querySelector('${scroller}').scrollTop=120`);
       await b.click(lower + " button[aria-expanded]");
       await wait(lowerBody + "[hidden]");
-      await b.click('[data-studio-tool="pi.files.pane"]');
+      await b.click('[data-studio-tool="local.explorer.tree"]');
       await wait(lowerBody + ":not([hidden])");
-      assert.ok(await b.evaluate(`document.querySelector('${lowerBody}').scrollTop>0`));
-      await b.evaluate(`document.querySelector('${lowerBody}').scrollTop=0`);
-      await b.click('[data-studio-lower] [data-files-entry="source-0.txt"]');
+      assert.ok(await b.evaluate(`document.querySelector('${scroller}').scrollTop>0`));
+      await b.evaluate(`document.querySelector('${scroller}').scrollTop=0`);
+      await b.click('[data-studio-lower] [data-explorer] button[title$="/source-0.txt"]');
       await wait("[data-pane-close]");
       await wait(lower);
       await b.click("[data-pane-close]");
       await b.wait(`!document.querySelector('[data-pane-close]')`);
       await b.click(customize);
-      if (!withWorktrees) {
+      if (git) {
         await chooseLayout(b, "center", "pi.debug.session-info");
-        await chooseLayout(b, "below", "pi.vcs.changes");
+        await chooseLayout(b, "below", "local.changes.navigator");
         await closeLayout(b);
         const info = '[data-pane-tab="side:pi.debug.session-info"]';
         const chatTab = '[data-pane-tab="transcript"]';
         const rightButton = '[data-studio-edge="right"]';
-        const changesButton = '[data-studio-tool="pi.vcs.changes"]';
-        const low = '[data-pane-body][data-pane="side:pi.vcs.changes"]';
+        const changesButton = '[data-studio-tool="local.changes.navigator"]';
+        const low = '[data-pane-body][data-pane="side:local.changes.navigator"]';
         await wait(info);
         await b.click(info);
         await wait('[data-studio-view="pi.debug.session-info"]');
@@ -286,12 +230,12 @@ for (const withWorktrees of [false, true]) {
         const full = await b.box(low);
         const area = await b.box("[data-studio-area]");
         assert.ok(full.height > area.height * 0.85);
-        const upper = '[data-pane-body][data-pane="side:pi.files.pane"]';
-        await b.click('[data-studio-tool="pi.files.pane"]');
+        const upper = '[data-pane-body][data-pane="side:local.explorer.tree"]';
+        await b.click('[data-studio-tool="local.explorer.tree"]');
         await wait(upper);
         assert.ok((await b.box(low)).y > (await b.box(upper)).y);
         assert.ok((await b.box(low)).height < full.height * 0.7);
-        await b.click('[data-pane-close="side:pi.files.pane"]');
+        await b.click('[data-pane-close="side:local.explorer.tree"]');
         await b.wait(
           `document.querySelector('${low}')?.getBoundingClientRect().height>${full.height * 0.85}`,
         );
@@ -300,33 +244,33 @@ for (const withWorktrees of [false, true]) {
         await b.click(rightButton);
         await wait(low);
         assert.equal(await b.evaluate(`!!document.querySelector('${upper}')`), false);
-        await b.click('[data-studio-tool="pi.files.pane"]');
+        await b.click('[data-studio-tool="local.explorer.tree"]');
         await wait(upper);
         // A tab dragged from the center joins a real lower-right group.
         const dest = await b.box(low);
         await b.drag(info, dest.x + dest.width / 2, dest.y + dest.height / 2);
         await b.wait(
-          `document.querySelector('${info}')?.getBoundingClientRect().top===document.querySelector('[data-pane-tab="side:pi.vcs.changes"]').getBoundingClientRect().top`,
+          `document.querySelector('${info}')?.getBoundingClientRect().top===document.querySelector('[data-pane-tab="side:local.changes.navigator"]').getBoundingClientRect().top`,
         );
         await b.click('[data-pane-close="side:pi.debug.session-info"]');
-        await b.click('[data-pane-close="side:pi.vcs.changes"]');
+        await b.click('[data-pane-close="side:local.changes.navigator"]');
         await b.wait(
           `document.querySelector('${upper}')?.getBoundingClientRect().height>${full.height * 0.85}`,
         );
-        await b.click('[data-pane-close="side:pi.files.pane"]');
+        await b.click('[data-pane-close="side:local.explorer.tree"]');
         await b.click(customize);
-        await b.click('[data-studio-assigned="pi.vcs.changes"] button');
+        await b.click('[data-studio-assigned="local.changes.navigator"] button');
         await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       }
-      await chooseLayout(b, "filer", "pi.vcs.changes");
-      await wait('[data-studio-lower="pi.vcs.changes"]');
+      if (git) await chooseLayout(b, "filer", "local.explorer.tree");
+      await wait('[data-studio-lower="local.explorer.tree"]');
       await chooseLayout(b, "filer", "");
       await b.wait(`!document.querySelector('[data-studio-lower]')`);
-      await chooseLayout(b, "bottom", "pi.vcs.changes");
-      await wait('[data-studio-assigned="pi.vcs.changes"] button');
+      await chooseLayout(b, "bottom", "local.changes.navigator");
+      await wait('[data-studio-assigned="local.changes.navigator"] button');
       await chooseLayout(b, "right", "pi.debug.session-info");
       await wait('[data-studio-assigned="pi.debug.session-info"] button');
-      if (withWorktrees) {
+      if (!git) {
         assert.equal(
           await b.evaluate(`!!document.querySelector('[data-studio-tool^="local.worktree-session."]')`),
           false,
@@ -344,48 +288,48 @@ for (const withWorktrees of [false, true]) {
       await b.click(bottomPanel);
       await wait('[data-pane-tab="side:pi.terminals.pane"]');
       assert.equal(
-        await b.evaluate(`!!document.querySelector('[data-pane-tab="side:pi.vcs.changes"]')`),
+        await b.evaluate(`!!document.querySelector('[data-pane-tab="side:local.changes.navigator"]')`),
         false,
       );
-      await b.click('[data-studio-tool="pi.vcs.changes"]');
-      await wait('[data-pane-tab="side:pi.vcs.changes"]');
-      await b.click('[data-pane-tab="side:pi.vcs.changes"]');
-      await wait('[data-studio-tool="pi.vcs.changes"][data-focused]');
-      const changed = await b.box('[data-pane-tab="side:pi.vcs.changes"]');
+      await b.click('[data-studio-tool="local.changes.navigator"]');
+      await wait('[data-pane-tab="side:local.changes.navigator"]');
+      await b.click('[data-pane-tab="side:local.changes.navigator"]');
+      await wait('[data-studio-tool="local.changes.navigator"][data-focused]');
+      const changed = await b.box('[data-pane-tab="side:local.changes.navigator"]');
       assert.equal(changed.y, (await b.box('[data-pane-tab="side:pi.terminals.pane"]')).y);
-      await b.click('[data-studio-tool="pi.vcs.changes"]');
-      await b.wait(`!document.querySelector('[data-pane-tab="side:pi.vcs.changes"]')`);
+      await b.click('[data-studio-tool="local.changes.navigator"]');
+      await b.wait(`!document.querySelector('[data-pane-tab="side:local.changes.navigator"]')`);
       await b.click('[data-pane-tab="side:pi.terminals.pane"]');
       await wait('[data-studio-tool="pi.terminals.pane"][data-focused]');
       await b.click('[data-studio-tool="pi.terminals.pane"]');
       await b.wait(`!document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')`);
       await wait(bottomPanel + ":disabled");
-      await b.click('[data-studio-tool="pi.files.pane"]');
+      await b.click('[data-studio-tool="local.explorer.tree"]');
       await wait(rightPanel + '[aria-pressed="true"]');
       await b.click('[data-studio-tool="pi.debug.session-info"]');
       await wait('[data-pane-tab="side:pi.debug.session-info"]');
       const infoTab = '[data-pane-tab="side:pi.debug.session-info"]';
-      assert.equal((await b.box(infoTab)).y, (await b.box('[data-pane-tab="side:pi.files.pane"]')).y);
+      assert.equal((await b.box(infoTab)).y, (await b.box('[data-pane-tab="side:local.explorer.tree"]')).y);
       await b.click('[data-pane-close="side:pi.debug.session-info"]');
-      await b.click('[data-pane-close="side:pi.files.pane"]');
+      await b.click('[data-pane-close="side:local.explorer.tree"]');
       await b.wait(`!document.querySelector('[data-pane-close]')`);
       await b.click(customize);
-      await b.click('[data-studio-assigned="pi.vcs.changes"] button');
+      await b.click('[data-studio-assigned="local.changes.navigator"] button');
       await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       await closeLayout(b);
-      // Opening Files must not reuse the last active group, even when a
+      // Opening Explorer must not reuse the last active group, even when a
       // bottom-only layout has been folded.
       await b.click('[data-studio-tool="pi.terminals.pane"]');
       await wait(bottomPanel + '[aria-pressed="true"]');
-      const fileTool = '[data-studio-tool="pi.files.pane"]';
+      const fileTool = '[data-studio-tool="local.explorer.tree"]';
       for (const folded of [false, true]) {
         if (folded) {
           await b.click(bottomPanel);
           await wait(bottomPanel + '[aria-pressed="false"]');
         }
         // An unassigned beside shortcut creates the missing right split
-        // directly, without opening Files or disturbing Terminal.
-        const shortcut = threads ? "local.threads.inbox" : "pi.vcs.changes";
+        // directly, without opening Explorer or disturbing Terminal.
+        const shortcut = "local.threads.inbox";
         const tool = `[data-studio-tool="${shortcut}"]`;
         await b.click(tool);
         await wait(tool + "[data-focused]");
@@ -393,7 +337,7 @@ for (const withWorktrees of [false, true]) {
         const tab = await b.box(`[data-pane-tab="side:${shortcut}"]`);
         assert.ok(tab.x > chat.x && tab.y === chat.y);
         assert.equal(
-          await b.evaluate(`!!document.querySelector('[data-pane-tab="side:pi.files.pane"]')`),
+          await b.evaluate(`!!document.querySelector('[data-pane-tab="side:local.explorer.tree"]')`),
           false,
         );
         await wait(bottomPanel + `[aria-pressed="${!folded}"]`);
@@ -403,14 +347,14 @@ for (const withWorktrees of [false, true]) {
         await wait(rightPanel + '[aria-pressed="true"]');
         await wait(fileTool + "[data-focused]");
         await b.wait(
-          `document.activeElement?.closest('[data-pane-body]')?.dataset.pane === 'side:pi.files.pane'`,
+          `document.activeElement?.closest('[data-pane-body]')?.dataset.pane === 'side:local.explorer.tree'`,
         );
         assert.equal(
           await b.evaluate(`document.querySelector('${bottomPanel}').getAttribute('aria-pressed')`),
           String(!folded),
         );
         const chatBox = await b.box('[data-pane-tab="transcript"]');
-        const filesBox = await b.box('[data-pane-tab="side:pi.files.pane"]');
+        const filesBox = await b.box('[data-pane-tab="side:local.explorer.tree"]');
         assert.ok(filesBox.x > chatBox.x && filesBox.y === chatBox.y);
         await b.click(fileTool);
         await wait(rightPanel + '[aria-pressed="false"]:disabled');
@@ -420,21 +364,21 @@ for (const withWorktrees of [false, true]) {
       await wait('[data-studio-tool="pi.terminals.pane"][data-focused]');
       await b.click('[data-studio-tool="pi.terminals.pane"]');
       await wait(bottomPanel + '[aria-pressed="false"]:disabled');
-      await b.click('[data-studio-tool="pi.files.pane"]');
-      await wait('[data-studio-area="side:pi.files.pane"]');
+      await b.click('[data-studio-tool="local.explorer.tree"]');
+      await wait('[data-studio-area="side:local.explorer.tree"]');
       await b.click('[data-studio-tool="pi.terminals.pane"]');
-      await wait('[data-studio-view="pi.files.pane"]');
+      await wait('[data-studio-view="local.explorer.tree"]');
       await wait('[data-studio-area="side:pi.terminals.pane"]');
       // A panel is the whole split, not its default tab. Verify actual
       // geometry and preserved tab nodes, not just the button indicators.
-      const changes = '[data-studio-tool="pi.vcs.changes"]';
+      const changes = '[data-studio-tool="local.changes.navigator"]';
       const body = (key) => `[data-pane-body][data-pane="${key}"]`;
       const shown = (key, visible) =>
         b.wait(
           `document.querySelector('${body(key)}')?.checkVisibility() === true ? ${visible} : ${!visible}`,
         );
       const chat = "transcript",
-        review = "side:pi.vcs.changes",
+        review = "side:local.changes.navigator",
         term = "side:pi.terminals.pane";
       await wait(rightPanel + '[aria-pressed="true"]');
       await b.click(changes);
@@ -443,7 +387,7 @@ for (const withWorktrees of [false, true]) {
       const originalTabs = await b.evaluate(
         `Array.from(document.querySelectorAll('[data-pane-tab]'),e=>e.dataset.paneTab)`,
       );
-      assert.ok(originalTabs.includes("side:pi.files.pane") && originalTabs.includes(review));
+      assert.ok(originalTabs.includes("side:local.explorer.tree") && originalTabs.includes(review));
       await b.click(rightPanel);
       await wait(rightPanel + '[aria-pressed="false"]');
       await shown(review, false);
@@ -456,7 +400,7 @@ for (const withWorktrees of [false, true]) {
       await b.click(rightPanel);
       await shown(review, true);
       await shown(term, false);
-      if (!withWorktrees) {
+      if (git) {
         // The native zoom temporarily removes every split divider.
         await b.click('[data-pane-tab="transcript"]');
         for (const zoomed of [true, false]) {
@@ -484,11 +428,11 @@ for (const withWorktrees of [false, true]) {
       await b.click(changes);
       await shown(review, true);
       await wait(rightPanel + '[aria-pressed="true"]');
-      if (!withWorktrees) {
-        // Move Files below Chat. The right panel now contains only Changes,
-        // and the bottom panel must fold both Files and Terminals together.
+      if (git) {
+        // Move Explorer below Chat. The right panel now contains only Changes,
+        // and the bottom panel must fold both Explorer and Terminals together.
         const zone = await b.box(body(term));
-        const fileTab = '[data-pane-tab="side:pi.files.pane"]';
+        const fileTab = '[data-pane-tab="side:local.explorer.tree"]';
         const termTab = '[data-pane-tab="side:pi.terminals.pane"]';
         await b.drag(fileTab, zone.x + zone.width / 2, zone.y + zone.height / 2);
         await b.wait(
@@ -505,9 +449,9 @@ for (const withWorktrees of [false, true]) {
           await b.wait(`document.querySelector('${tab}')?.checkVisibility()`);
         await b.click(rightPanel);
         await shown(review, true);
-        // Files is a singleton. Closing the last right tab must not let
-        // the right control reopen or move the bottom group's Files.
-        await b.click('[data-pane-tab="side:pi.vcs.changes"]');
+        // Explorer is a singleton. Closing the last right tab must not let
+        // the right control reopen or move the bottom group's Explorer.
+        await b.click('[data-pane-tab="side:local.changes.navigator"]');
         await wait(changes + "[data-focused]");
         await b.click(changes);
         await wait(rightPanel + '[aria-pressed="false"]:disabled');
@@ -519,9 +463,9 @@ for (const withWorktrees of [false, true]) {
       await b.click('[aria-label="Customize layout"]');
       await wait("[data-studio-layout]");
       await b.click("[data-studio-disclosure=shortcuts]");
-      await b.click('[aria-label="Move down: Files"]');
+      await b.click('[aria-label="Move down: Explorer"]');
       await b.wait(
-        `document.querySelectorAll('[data-studio-tool]')[1]?.dataset.studioTool === 'pi.files.pane'`,
+        `document.querySelectorAll('[data-studio-tool]')[1]?.dataset.studioTool === 'local.explorer.tree'`,
       );
       assert.deepEqual(page.server.pageErrors, []);
       await closeLayout(b);
@@ -541,8 +485,8 @@ for (const withWorktrees of [false, true]) {
       await b.click(customize);
       await b.wait(`document.querySelector('[data-studio-picker="filer"]')?.textContent.includes('Off')`);
       await closeLayout(b);
-      if (!withWorktrees) {
-        await b.click(add);
+      if (git) {
+        await startSession();
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 2`);
         const other = await b.evaluate(
           `document.querySelector('[data-studio-tab][aria-current]').dataset.studioTab`,
@@ -587,7 +531,7 @@ for (const withWorktrees of [false, true]) {
       assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tab]')`), false);
       await b.click(`[data-studio-session="${id}"]`);
       await wait(`[data-studio-tab="${id}"][aria-current]`);
-      if (!withWorktrees) {
+      if (git) {
         await db.setOpensWith(
           { workspace: project, opensWith: { kind: "app", app: "local.studio.app" } },
           ctx,
@@ -688,5 +632,63 @@ test(
     await b.wait(`!document.querySelector('[data-studio-area]')`);
     await b.wait(`!document.querySelector('[data-studio-session="${session}"]')`);
     assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Phone project + creates a worktree and opens its session in Studio",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const page = await openPage(
+      { plugins: [process.env.STUDIO_SUITE || root, TEST_MODEL_PROVIDER], viewport: PHONE, as: owner },
+      ctx,
+    );
+    t.after(() => page.close(ctx));
+    const { browser: b, server } = page;
+    const folder = resolve(server.home, "demo");
+    mkdirSync(folder);
+    const git = fixtureGit(folder);
+    git("init", "-qb", "main");
+    git("commit", "--allow-empty", "-qm", "initial");
+    const db = await thingsStore(server.host, ctx);
+    const provider = await testModelProvider(
+      server,
+      { workspace: db.pi, by: page.as, script: ["reply"] },
+      ctx,
+    );
+    const project = await db.makeWorkspace(
+      {
+        workspace: db.pi,
+        kind: Project.name,
+        name: "Demo",
+        input: { folder, model: { provider, model: "faux-1", thinking: "off" } },
+        by: { kind: "person", person: page.as.person },
+      },
+      ctx,
+    );
+    await page.open(`/w/${db.pi}/${project}${app}`);
+    await b.click(`[data-studio-add="${project}"]`);
+    await b.wait(`!!document.querySelector('[data-start-branch]')?.value`);
+    const branch = await b.evaluate(`document.querySelector('[data-start-branch]').value`);
+    const start = `Array.from(document.querySelectorAll('[data-worktrees-start] button')).find(e=>e.innerText.trim()==='Start session' && !e.disabled)`;
+    await b.wait(`!!${start}`);
+    await b.evaluate(`${start}.click()`);
+    await b.wait(`!!document.querySelector('[data-studio-tab][aria-current]')`);
+    assert.equal(git("branch", "--show-current"), "main");
+    const worktrees = () => git("worktree", "list", "--porcelain");
+    assert.ok(worktrees().includes(`branch refs/heads/${branch}`));
+    const id = await b.evaluate(
+      `document.querySelector('[data-studio-tab][aria-current]').dataset.studioTab`,
+    );
+    await b.click("[data-studio-toggle]");
+    await b.click(`[data-studio-more="${id}"]`);
+    await b.click('[data-studio-action="local.worktree-session.delete-session"]');
+    await b.wait(`!!document.querySelector('[data-delete-tree]')`);
+    await b.wait(`document.querySelector('[data-delete-confirm]')?.innerText === 'Delete session only'`);
+    await b.click("[data-delete-confirm]");
+    await b.wait(`!document.querySelector('[data-delete-session],[data-studio-tab="${id}"]')`);
+    assert.equal(await db.workspace(id, ctx), undefined);
+    assert.ok(worktrees().includes(`branch refs/heads/${branch}`));
+    assert.deepEqual(server.pageErrors, []);
   },
 );

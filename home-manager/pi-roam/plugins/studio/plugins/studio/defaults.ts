@@ -53,7 +53,8 @@ export const DefaultsV1 = studio.thing("defaults", {
   ticks: { read: { label: messages.message("readDefaults"), gives: ["preferences"], atLeast: viewer } },
 });
 
-// One independent thing per place. null inherits Global; "" explicitly selects Standard.
+// Preserve v2 fields and RPCs for stored settings and older clients only.
+// Studio no longer dispatches either action from persisted strings.
 const actionId = nullable(str({ max: 512 }));
 export const methodFields = { createAction: actionId, deleteAction: actionId };
 export const Methods = obj(methodFields);

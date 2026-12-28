@@ -5,6 +5,10 @@ export const files = "pi.files.pane";
 export const explorer = "local.explorer.tree";
 export const changes = "local.changes.navigator";
 export const vcs = "pi.vcs.changes";
+// Only replace the stock navigation panes, not file editors, diffs or their backends.
+export function stockNavigation(part: string | null) {
+  return part === files || part === vcs;
+}
 export const terminal = "pi.terminals.pane";
 const btw = "local.btw.pane";
 type PersonalLayout = Record<Zone, string[] | null> & { filer: string | null };
@@ -19,26 +23,22 @@ export function resolveLayout(
   const choices: Record<Zone, string[]> = { center: [], right: [], below: [], bottom: [], floating: [] };
   const used = new Set<string>();
   function claim(id: string) {
-    if (!id || used.has(id)) return false;
+    if (!id || stockNavigation(id) || used.has(id)) return false;
     used.add(id);
     return true;
   }
   let left = "";
-  if (personal.filer && claim(personal.filer)) left = personal.filer;
+  if (personal.filer && claim(explorer)) left = explorer;
   for (const zone of zones) choices[zone] = personal[zone]?.filter(claim) ?? [];
-  if (personal.filer === null && layout?.filer && claim(layout.filer)) left = layout.filer;
+  if (personal.filer === null && layout?.filer && claim(explorer)) left = explorer;
   for (const zone of zones) {
     if (personal[zone] === null) choices[zone] = layout?.[zone]?.filter(claim) ?? [];
   }
   // Suggestions are resolved against live menu contributions, never written to storage.
   // Claim every explicit assignment first, including those of temporarily missing views.
   const free = (id: string) => mounted.includes(id) && !used.has(id);
-  if (personal.filer === null && layout?.filer === undefined) left = [explorer, files].find(free) ?? "";
-  if (personal.right === null && layout?.right === undefined) {
-    const review = [changes, vcs].find((id) => id !== left && free(id));
-    // Without a lower split, stock Changes is already an automatic suggestion in plan().
-    if (review && (review === changes || choices.below.length > 0)) choices.right.push(review);
-  }
+  if (personal.filer === null && layout?.filer === undefined && free(explorer)) left = explorer;
+  if (personal.right === null && layout?.right === undefined && free(changes)) choices.right.push(changes);
   if (personal.floating === null && layout?.floating === undefined && free(btw)) choices.floating.push(btw);
   return { left, choices };
 }

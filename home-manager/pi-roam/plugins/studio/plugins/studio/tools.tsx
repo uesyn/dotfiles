@@ -27,7 +27,7 @@ import { messages } from "./plugin.ts";
 
 import type { Side } from "./lower.tsx";
 import type { Placement, Edge } from "./placement.ts";
-import { files, explorer, changes, terminal, vcs, zones, moveTool, type Zone } from "./view-preferences.ts";
+import { explorer, changes, terminal, zones, moveTool, type Zone } from "./view-preferences.ts";
 
 import styles from "./tools.module.css";
 
@@ -69,25 +69,14 @@ export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" | "above
     </svg>
   );
 }
-export function useShortcuts(menu: Side[], placement: Placement) {
+export function useShortcuts(menu: Side[]) {
   const { activityBar } = useDefaults();
   const entries = [...menu];
   const [hidden, hide] = usePageSlot(slots.hidden);
   const [order, sort] = usePageSlot(slots.order);
-  const tree = placement.left === explorer && menu.some((p) => p.part === explorer);
-  const review = placement.plans.right.targets.some((p) => p.part === changes);
-  // A stock tool explicitly placed in another zone isn't a duplicate.
-  const assigned = (id: string) =>
-    placement.left === id ||
-    zones.some((z) => !placement.plans[z].automatic && placement.plans[z].targets.some((p) => p.part === id));
-  const duplicates = [...(tree ? [files] : []), ...(review ? [vcs] : [])];
-  const omit = hidden ?? activityBar?.hidden ?? duplicates.filter((id) => !assigned(id));
-  const sequence =
-    order ??
-    activityBar?.order ??
-    (tree || review ? [tree ? explorer : files, review ? changes : vcs, terminal] : []);
-  const rank = (part: string) =>
-    sequence.includes(part) ? sequence.indexOf(part) : sequence.length + (part === files ? 0 : 1);
+  const omit = hidden ?? activityBar?.hidden ?? [];
+  const sequence = order ?? activityBar?.order ?? [explorer, changes, terminal];
+  const rank = (part: string) => (sequence.includes(part) ? sequence.indexOf(part) : sequence.length);
   entries.sort((a, b) => rank(a.part) - rank(b.part));
   const visible = entries.filter((e) => !omit.includes(e.part));
   return { entries, visible, omit, hide, sequence, sort };
@@ -141,7 +130,7 @@ export function Actions({
   const icons = useIcons();
   const reset = useReset();
   const [customizing, setCustomizing] = useState(false);
-  const singles = entries.filter((p) => p.tabs === "one");
+  const filers = entries.filter((p) => p.part === explorer);
   const { left, chooseLeft, closed, setClosed, options, plans, assign } = placement;
   const areas = regions(layout.tree);
   if (!rail) return null;
@@ -258,11 +247,11 @@ export function Actions({
                   data={{ "data-studio-picker": "filer" }}
                   value={left}
                   description={
-                    !phone && singles.some((p) => p.part === left) && !embedded ? t("nativeTab") : undefined
+                    !phone && filers.some((p) => p.part === left) && !embedded ? t("nativeTab") : undefined
                   }
                   options={[
                     { value: "", label: t("off") },
-                    ...singles.map((p) => ({ value: p.part, label: text(p.title) })),
+                    ...filers.map((p) => ({ value: p.part, label: text(p.title) })),
                   ]}
                   onPick={(value) => {
                     chooseLeft(value);

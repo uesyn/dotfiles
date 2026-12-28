@@ -45,14 +45,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { StudioMark, Contours } from "./mark.tsx";
 import { type ArchiveAction, ArchiveActions, messages, Studio } from "./plugin.ts";
-import {
-  GlobalSettings,
-  ProjectSettings,
-  ProjectMake,
-  SessionMethods,
-  SessionProviders,
-  type SessionProvider,
-} from "./session-providers.tsx";
 import { destination, Sessions } from "./sessions.tsx";
 import styles from "./layout.module.css";
 import mobileStyles from "./mobile.module.css";
@@ -72,19 +64,6 @@ const tabs = web.pageSlot<WorkspaceId[]>("sessions", {
 const info = ["info"] as const;
 
 export default defineFacet((host, self) => {
-  host.serve(SessionProviders, {
-    compose(table, { report }) {
-      const providers = new Map<string, SessionProvider>();
-      for (const { plugin, value } of table) {
-        for (const provider of value) {
-          if (!provider.id || providers.has(provider.id)) {
-            report({ message: `Invalid or duplicate session provider: ${provider.id}`, plugins: [plugin] });
-          } else providers.set(provider.id, provider);
-        }
-      }
-      return [...providers.values()];
-    },
-  });
   host.serve(ArchiveActions, {
     compose(table, { report }) {
       const actions = new Map<string, ArchiveAction>();
@@ -101,15 +80,12 @@ export default defineFacet((host, self) => {
   self.contribute(Translations, messages.translations);
   thingPage(self, ProjectDefaults, {
     title: messages.message("methodSettings"),
-    make: { component: ProjectMake },
-    settings: { component: ProjectSettings, read: ["settings"] as const },
     icon: StudioMark,
     views: [],
     configuration: true,
   });
   thingPage(self, Defaults, {
     title: messages.message("defaultsTitle"),
-    settings: { component: GlobalSettings, read: ["preferences"] as const },
     icon: StudioMark,
     views: [],
     configuration: true,
@@ -135,11 +111,7 @@ function StudioView({ root: appRoot, path, focus }: AppProps) {
   const pi = global?.workspace;
   const root = scoped?.workspace ?? path[0]?.workspace ?? pi;
   if (!root || home.kind === "loading") return null;
-  const shell = (
-    <SessionMethods pi={pi ?? path.at(-1)?.workspace ?? root}>
-      <Shell pi={global?.present ? pi : undefined} key={root} root={root} path={path} />
-    </SessionMethods>
-  );
+  const shell = <Shell pi={global?.present ? pi : undefined} key={root} root={root} path={path} />;
   return pi ? <StudioDefaults pi={pi}>{shell}</StudioDefaults> : shell;
 }
 
@@ -201,7 +173,7 @@ function Shell({
   const list = useRef<HTMLDivElement>(null);
   const [reveal, requestReveal] = useState(0);
   // Answer Coding's existing command in this app's scope only. The + button
-  // remains the sole entry point, including for a saved Worktrees choice.
+  // remains the sole entry point, and is only available on projects.
   useCommand({ id: "pi.coding.new-session", title: messages.message("create") }, () => {
     if (phone) showMobileList(true);
     else fold(false);
@@ -395,7 +367,6 @@ function Shell({
               place: path.at(session ? -2 : -1)?.workspace ?? root,
               reveal,
             }}
-            present={path[base]?.present ?? true}
             active={path.map((step) => step.workspace)}
           />
           {phone && (

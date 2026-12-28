@@ -87,12 +87,9 @@ the shared-root installation has not yet been verified end-to-end.
 
 Home Manager installs [Studio](plugins/studio/plugins/studio/README.md) (`local.studio`)
 without changing the Start app. Set `dotfiles.pi-roam.studio.enable = false;`
-to omit Studio and its [Worktree Session adapter](plugins/studio/plugins/studio-worktree-session/web.ts).
-The adapter makes Worktree Session available under **Global settings → Studio defaults**
-for project creation and active-session deletion independently. Global settings
-are shared; project admins can override either with **New here → Studio session defaults**
-in the project’s settings. Both
-default to Standard. To use Studio at `/`, an owner can select **Preferences → This Pi
+to omit Studio. Studio requires Explorer, Changes, Viewers, Threads, Btw and
+Worktree Session, whether installed separately or as a suite. Studio uses Worktree Session for both the project **+** and session deletion.
+Neither operation needs Global or project method settings. To use Studio at `/`, an owner can select **Preferences → This Pi
 → Start app → Studio** for everyone on this Pi. Explicit `?app=` links and
 workspace **Opens with** settings remain independent. Removing automatic
 management does not reset a previously saved choice.
@@ -110,10 +107,8 @@ Worktree Session contributes project actions instead of replacing `StartComposer
 
 `nix build .#pi-roam-studio` assembles [Studio Suite](plugins/studio/README.md)
 from the same runtime sources as the individual installations. The result is one
-ready-to-load repository, not a meta-plugin. Its `chord.plugins` names eight
-separate directories. Studio does not require the companions; the current
-session's menu contributions determine the preferred views. Home Manager still
-sets this workstation's session methods, panel sizes and Session info placement;
+ready-to-load repository, not a meta-plugin. Its `chord.plugins` names seven
+separate directories. Home Manager sets this workstation's panel sizes and Session info placement;
 these are not shipped as part of the suite. The GitHub and machine plugins are
 separate installations.
 

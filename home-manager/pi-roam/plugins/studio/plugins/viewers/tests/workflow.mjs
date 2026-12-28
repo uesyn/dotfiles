@@ -35,7 +35,7 @@ for (const mode of [
 		const names = ["explorer"];
 		if (mode !== "explorer-only") names.push("changes", "viewers");
 		if (!["explorer-only", "without-threads", "media"].includes(mode)) names.push("threads");
-		if (mode === "studio") names.push("studio");
+		if (mode === "studio") names.push("studio", "btw", "worktree-session");
 		const suite = mode === "studio" && process.env.STUDIO_SUITE;
 		const root = suite ? resolve(suite) : await subset(t, names);
 		const plugins = [root];

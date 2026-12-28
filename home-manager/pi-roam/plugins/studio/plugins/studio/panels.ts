@@ -24,7 +24,7 @@ import {
 import type { SideOpenOptions } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { Side } from "./lower.tsx";
 import type { Edge } from "./placement.ts";
-import type { Zone } from "./view-preferences.ts";
+import { stockNavigation, type Zone } from "./view-preferences.ts";
 
 export const chat = "transcript" as PaneId;
 export type View = { pane: PaneId; piece: readonly string[]; back: PaneId | null; unseen: boolean } & (
@@ -98,7 +98,7 @@ export function parseLayout(value: unknown): Layout | undefined {
   }
   if (ids.size) return;
   const { mobile, mobilePins } = value as Layout;
-  return tidy({
+  const restored = tidy({
     ...(strings(mobilePins)
       ? {
           mobilePins: [...new Set(mobilePins)].filter(
@@ -120,6 +120,8 @@ export function parseLayout(value: unknown): Layout | undefined {
     center,
     lower: typeof lower === "string" ? lower : null,
   });
+  const retired = views.filter((v) => stockNavigation(v.part)).map((v) => v.pane);
+  return retired.length ? close(restored, retired) : restored;
 }
 export const layoutSlot = plugin("local.studio").pageSlot<Layout>("layout", {
   initial,

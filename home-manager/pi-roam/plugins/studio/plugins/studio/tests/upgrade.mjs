@@ -30,7 +30,8 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { openMethods, setMethod } from "./fixtures/settings.mjs";
+import { companions } from "./fixtures/studio.mjs";
+import { subset } from "../../../tests/review.mjs";
 
 // Only edit copies in the test's temporary roots. Never apply against the installed Pi.
 function stage(from, to) {
@@ -63,7 +64,7 @@ test(
     stage(baseline, studio);
     page = await openPage(
       {
-        plugins: [studio, TEST_MODEL_PROVIDER],
+        plugins: [studio, await subset(t, companions), TEST_MODEL_PROVIDER],
         viewport: DESKTOP,
         as: owner,
         ownServer: "Changes pi.json",
@@ -102,8 +103,6 @@ test(
       { mode: 0o600 },
     );
     const url = `/w/${db.pi}/${project}/${session}?app=local.studio.app`;
-    const picker = `[data-studio-method="${project}"]`;
-    const deletion = '[data-studio-default="delete"]';
     async function check(upgraded) {
       await b.wait(
         `document.querySelector('[data-studio-sidebar] [role="separator"][aria-orientation="vertical"]')?.getAttribute('aria-valuenow') === '313'`,
@@ -143,8 +142,6 @@ test(
       const defaults = await context.get(Defaults.contract, { workspace: db.pi, thing });
       await defaults.setMethods({ deleteAction: "missing.delete" }, context);
     }, ctx);
-    await openMethods(b, db);
-    await b.wait(`document.querySelector('${deletion}')?.value === 'missing.delete'`);
     // An older client still sees exactly its v1 schema, even after a v2 write.
     const preferences = await legacy.root(
       async (context) =>
@@ -153,18 +150,13 @@ test(
     );
     assert.deepEqual(preferences, { sidebar: { width: 313 }, sessions: { showBranches: false } });
     await page.open(url);
-    // Wait for the saved sidebar policy to position the project gear.
     await check(true);
-    await openMethods(b, db, project);
-    await b.wait(`document.querySelector('${picker}')?.value === ':inherit'`);
-    await setMethod(b, picker, "");
-    await page.open(url);
-    await check(true);
-    await openMethods(b, db, project);
-    await b.wait(`document.querySelector('${picker}')?.value === ''`);
-    await page.open(url);
-    await openMethods(b, db);
-    await b.wait(`document.querySelector('${deletion}')?.value === 'missing.delete'`);
+    await b.click(`[data-studio-more="${session}"]`);
+    await b.wait(`!!document.querySelector('[data-studio-action="local.worktree-session.delete-session"]')`);
+    assert.equal(
+      await b.evaluate(`!!document.querySelector('[data-studio-action="missing.delete"]')`),
+      false,
+    );
     assert.deepEqual(server.pageErrors, []);
     assert.deepEqual(server.errors, []);
   },
@@ -195,7 +187,7 @@ test(
     const root = mkdtempSync(resolve(tmpdir(), "studio-failure-"));
     const studio = resolve(root, "studio");
     const backup = resolve(root, "backup");
-    const plugins = [studio, TEST_MODEL_PROVIDER];
+    const plugins = [studio, await subset(t, companions), TEST_MODEL_PROVIDER];
     stage(baseline, studio);
     let server;
     const b = await Browser.start();
@@ -276,7 +268,7 @@ test(
     const { record } = await server.apply(ctx);
     assert.equal(record.stopped, null);
     await b.open(origin + "/");
-    await b.wait(`!!document.querySelector('[data-studio-defaults-unavailable]')`);
+    await b.wait(`!!document.querySelector('[data-studio]')`);
     assert.ok(
       server.errors.some(
         (e) =>
@@ -289,10 +281,10 @@ test(
       JSON.stringify(server.errors),
     );
     await b.open(origin + path + "?app=local.studio.app");
-    await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.disabled`);
+    await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.matches(':enabled')`);
     await b.click(`[data-studio-more="${session}"]`);
     await b.wait(
-      `document.querySelector('[data-studio-action="delete"]')?.matches('[aria-disabled="true"], :disabled, [data-disabled]')`,
+      `document.querySelector('[data-studio-action="local.worktree-session.delete-session"]')?.checkVisibility()`,
     );
     await b.open(origin + path + "?app=pi.coding.app");
     await b.wait(`document.querySelector('[data-message]')?.checkVisibility()`);
@@ -347,7 +339,7 @@ test(
       }
     });
     stage(v2, studio);
-    server = await testServer({ plugins: [studio] }, ctx);
+    server = await testServer({ plugins: [studio, await subset(t, companions)] }, ctx);
     const config = resolve(server.dataDir, "pi.json");
     const before = {
       layout: { right: ["pi.vcs.changes"], bottom: ["pi.terminals.pane"] },

@@ -1,7 +1,7 @@
 # Worktree Session
 
-Open a project's `⋯` → **New session with worktree…** in Coding, or choose
-that creation method and press **+** in Studio. The project action opens a
+Open a project's `⋯` → **New session with worktree…** in Coding, or press
+**+** on a project in Studio. The project action opens a
 sheet; it does not replace the standard `StartComposer` in any app.
 Pick a project or Global, a machine and a folder. On a project's own machine its folder is fixed; switching machines starts with the same path, which you can change. Check that it is the intended repository on that machine.
 
@@ -12,7 +12,7 @@ Only people with Machine Use in that project may run Git. Use trusted repositori
 
 ## Delete a session with its worktree
 
-Open the **session** row's `⋯` → **Delete with worktree…**. Standard **Delete…** and **Archive** are unchanged: neither removes files or branches. All deletion requires the usual permission on the parent. The two extra choices start unchecked:
+Open the **session** row's `⋯` → **Delete with worktree…**. In Studio this is the only delete action on active sessions. Archived sessions use the session-only form without Git cleanup. Coding’s standard **Delete…** and **Archive** are unchanged: neither removes files or branches. All deletion requires the usual permission on the parent. The two extra choices start unchecked:
 
 - **Delete session only** permanently deletes the session and its history, not Git resources. This does not wait for Git or require a working machine.
 - **Remove worktree** removes the entire checkout containing the main conversation's folder, not just a project subdirectory. Another session using it (including a subagent), a visible archive, or failure to verify use blocks Git cleanup, not session-only deletion. Names are shown only when accessible. Use **Recheck worktree** after moving other sessions. Check the scope limitations below.

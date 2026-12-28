@@ -19,16 +19,44 @@ import styles from "./worktrees.module.css";
 
 const info = ["info"] as const;
 const none = [] as const;
-type Props = { project: WorkspaceId; session: WorkspaceId; close: () => void };
+type DeleteSessionProps = {
+	project: WorkspaceId;
+	session: WorkspaceId;
+	close: () => void;
+	onRemoved?: (() => void) | undefined;
+};
 
-export function DeleteSession({ project, session, close }: Props) {
+export function DeleteSession(props: DeleteSessionProps & { archived?: boolean }) {
+	// Never infer a checkout from an archived session's parent.
+	return props.archived ? <DeleteForm {...props} archived /> : <LiveSession {...props} />;
+}
+
+function LiveSession(props: DeleteSessionProps) {
+	const where = useConversationLocation(sessionOf(props.session), undefined);
+	return (
+		<DeleteForm {...props} chosen={where.kind === "ready" ? where.chosen : null} locating={where.kind === "loading"} />
+	);
+}
+
+function DeleteForm({
+	onRemoved,
+	project,
+	session,
+	close,
+	chosen,
+	locating,
+	archived,
+}: DeleteSessionProps & {
+	chosen?: Location | null | undefined;
+	locating?: boolean;
+	archived?: boolean;
+}) {
 	const parent = useWorkspace(project, info);
-	const where = useConversationLocation(sessionOf(session), undefined);
 	const here = parent.kind === "ready" ? parent.held : undefined;
 	const move = here?.can.move;
 	// Keep the project-scoped Git hold while the session disappears during Delete.
 	const [deleting, setDeleting] = useState<Location>();
-	const location = deleting ?? (where.kind === "ready" ? where.chosen : null);
+	const location = archived ? null : (deleting ?? chosen);
 	const machine = location?.machine;
 	const folder = location?.folder;
 	const git = useHeld(
@@ -85,6 +113,7 @@ export function DeleteSession({ project, session, close }: Props) {
 			);
 		});
 		if (answer.kind === "done") {
+			onRemoved?.();
 			if (answer.value) report(answer.value);
 			else close();
 		}
@@ -105,10 +134,9 @@ export function DeleteSession({ project, session, close }: Props) {
 	if (!move)
 		return <RowNote>{parent.kind === "loading" ? "Loading…" : "Session deletion permission required."}</RowNote>;
 	const loading =
-		where.kind === "loading" ||
-		(folder && here.data.info.kind === Project.name && (git.kind === "loading" || (api && !result)));
+		locating || (folder && here.data.info.kind === Project.name && (git.kind === "loading" || (api && !result)));
 	return (
-		<div className={styles.panel} data-delete-session="">
+		<div className={styles.panel} data-delete-session="" data-delete-target={session}>
 			<fieldset disabled={action.pending} aria-busy={action.pending}>
 				<RowNote>This session and its history will be permanently deleted.</RowNote>
 				{folder && !data && (
@@ -158,12 +186,12 @@ export function DeleteSession({ project, session, close }: Props) {
 							</div>
 						)}
 					</>
+				) : archived ? (
+					<RowNote>Archived session only. Worktrees and branches will be kept.</RowNote>
 				) : loading ? (
 					<RowNote>Checking worktree…</RowNote>
 				) : (
-					<RowNote>
-						{result?.error ?? "Worktree unavailable or not verified."} Only the session can be deleted.
-					</RowNote>
+					<RowNote>{result?.error ?? "Worktree unavailable or not verified."} Only the session can be deleted.</RowNote>
 				)}
 				{api && (
 					<Button hierarchy="tertiary" density="compact" onClick={() => refresh((n) => n + 1)}>
@@ -172,10 +200,10 @@ export function DeleteSession({ project, session, close }: Props) {
 				)}
 				<ErrorLine text={action.error} />
 				<div className={styles.actions}>
-					<Button hierarchy="tertiary" onClick={close}>
+					<Button hierarchy="tertiary" data-delete-cancel="" onClick={close}>
 						Cancel
 					</Button>
-					<Button hierarchy="primary" semantic="negative" disabled={disabled} onClick={submit}>
+					<Button hierarchy="primary" data-delete-confirm="" semantic="negative" disabled={disabled} onClick={submit}>
 						{action.pending ? "Deleting…" : label}
 					</Button>
 				</div>

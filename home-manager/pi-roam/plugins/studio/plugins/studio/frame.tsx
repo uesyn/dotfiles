@@ -81,6 +81,7 @@ import {
 } from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
 import { zones } from "./view-preferences.ts";
+import { files, explorer, vcs, changes, stockNavigation } from "./view-preferences.ts";
 import { usePlacement } from "./placement.ts";
 import type { Drawer } from "./mobile.tsx";
 import { Views } from "./views.tsx";
@@ -131,11 +132,11 @@ function Area({
   const phone = !!drawer;
   const text = useMessageText();
   const { decorate } = useIcons();
-  const entries = parts.filter((p): p is Side => p.slot === "side").map(decorate);
+  const entries = parts.filter((p): p is Side => p.slot === "side" && !stockNavigation(p.part)).map(decorate);
   const menu = entries.filter((p) => p.opens === "menu");
   const singles = menu.filter((p) => p.tabs === "one");
   const placement = usePlacement(singles, session);
-  const shortcuts = useShortcuts(menu, placement);
+  const shortcuts = useShortcuts(menu);
   const { plans, left, closed, setClosed } = placement;
   // Phone owns the configured singleton even when it is already a desktop
   // tab. Use that tab's route without moving it out of its desktop group.
@@ -223,8 +224,11 @@ function Area({
         const host = latest.current;
         if (typeof token === "string") host.launch(token, undefined, value as SideOpenOptions);
         else {
-          const entry = host.entries.find((e) => e.part === token.part);
-          if (entry) host.launch(entry, value, opts);
+          // Host commands still address the stock tokens. Their routes are not
+          // compatible with the suite's conversation-scoped navigation panes.
+          const part = token.part === files ? explorer : token.part === vcs ? changes : token.part;
+          const entry = host.entries.find((e) => e.part === part);
+          if (entry) host.launch(entry, part === token.part ? value : undefined, opts);
         }
       },
     }),

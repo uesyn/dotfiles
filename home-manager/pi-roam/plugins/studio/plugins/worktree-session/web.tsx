@@ -1,12 +1,38 @@
 import { defineFacet, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { CallSplitIcon, command, DeleteIcon, pageHold, RowSheet } from "@earendil-works/pi-roam/v1/web";
+import {
+	Components,
+	componentOf,
+	plugin,
+	CallSplitIcon,
+	command,
+	DeleteIcon,
+	pageHold,
+	RowSheet,
+} from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useState } from "react";
 import { messages } from "./contract.ts";
 import { DeleteSession } from "./delete-session.tsx";
 import { NewSession, startCommand } from "./new-session.tsx";
+
+type DeleteProps = {
+	session: WorkspaceId;
+	project: WorkspaceId;
+	name: string;
+	archived?: boolean;
+	onRemoved?: (() => void) | undefined;
+	onClose: () => void;
+};
+const deleteSheet = plugin("local.worktree-session").component<DeleteProps>("delete-session-sheet");
+function DeleteSheet({ name, onClose, ...props }: DeleteProps) {
+	return (
+		<RowSheet Icon={DeleteIcon} title="Delete session" line={name} onClose={onClose}>
+			{({ close }) => <DeleteSession key={props.session} {...props} close={close} />}
+		</RowSheet>
+	);
+}
 
 type Sheet =
 	| { project: WorkspaceId; open: (id: WorkspaceId) => void }
@@ -22,21 +48,9 @@ function Sheets({ channel }: { channel: SheetChannel }) {
 		};
 	}, [channel]);
 	if (!start) return null;
-	if ("session" in start)
-		return (
-			<RowSheet Icon={DeleteIcon} title="Delete session" line={start.name} onClose={() => set(undefined)}>
-				{({ close }) => (
-					<DeleteSession key={start.session} project={start.project} session={start.session} close={close} />
-				)}
-			</RowSheet>
-		);
+	if ("session" in start) return <DeleteSheet {...start} onClose={() => set(undefined)} />;
 	return (
-		<RowSheet
-			Icon={CallSplitIcon}
-			title="New session with worktree"
-			line={null}
-			onClose={() => set(undefined)}
-		>
+		<RowSheet Icon={CallSplitIcon} title="New session with worktree" line={null} onClose={() => set(undefined)}>
 			{({ close }) => {
 				const open = (id: WorkspaceId) => {
 					close();
@@ -51,6 +65,7 @@ function Sheets({ channel }: { channel: SheetChannel }) {
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, startCommand);
+	self.contribute(Components, [componentOf(deleteSheet, DeleteSheet)]);
 	// A rail menu is unmounted after its action. Keep the sheet in the page.
 	const channel: SheetChannel = { show: undefined };
 	pageHold(self, () => <Sheets channel={channel} />);
@@ -67,8 +82,7 @@ export default defineFacet((_host, self) => {
 				row.path.length > 1,
 			async run(row) {
 				const project = row.path.at(-2);
-				if (project)
-					requestAnimationFrame(() => channel.show?.({ project, session: row.workspace, name: row.name }));
+				if (project) requestAnimationFrame(() => channel.show?.({ project, session: row.workspace, name: row.name }));
 			},
 		},
 		{

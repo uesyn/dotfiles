@@ -2,16 +2,13 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { Things, makeThing } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   BROWSER_SKIP,
-  Browser,
-  person,
   callAnswer,
   DESKTOP,
   PHONE,
@@ -21,9 +18,9 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { chooseLayout, closeLayout, openMethods, setMethod } from "./fixtures/settings.mjs";
+import { chooseLayout, closeLayout } from "./fixtures/settings.mjs";
 
-import { stagePlugin, studioRoot } from "./fixtures/studio.mjs";
+import { studioRoot } from "./fixtures/studio.mjs";
 
 async function workspace(t, script, ownServer, plugins = [], viewport = DESKTOP, studio = studioRoot) {
   const page = await openPage(
@@ -67,6 +64,7 @@ test("Global sessions precede projects and fold independently", { skip: BROWSER_
   const row = (id) => `document.querySelector('[data-studio-session="${id}"]')`;
   const first = `${row(global)}?.compareDocumentPosition(${row(session)}) & Node.DOCUMENT_POSITION_FOLLOWING`;
   await b.wait(`${row(session)} && (${first})`);
+  assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add="${db.pi}"]')`), false);
   await b.click("[data-studio-global]");
   await b.wait(`!${row(global)} && ${row(session)}?.checkVisibility()`);
   await b.click("[data-studio-global]");
@@ -123,7 +121,7 @@ test(
     await draft();
     const pending = "[data-pane-tab][data-pane-pending]";
     for (const name of ["note-0.txt", "note-1.txt"]) {
-      const file = `[data-files-entry="${name}"]`;
+      const file = `[data-explorer] button[title$="/${name}"]`;
       await visible(file);
       await b.click(file);
       await b.wait(`document.querySelector('${pending}')?.textContent.includes('${name}')`);
@@ -133,14 +131,14 @@ test(
     await visible("[data-message]");
     await draft();
     await b.click("[data-studio-add-view]");
-    // Explicitly add Files beside Chat despite its Filer default. Closing
-    // that tab restores the sidebar without creating two Files views.
-    const pickFiles = '[data-studio-pick="pi.files.pane"]';
+    // Explicitly add Explorer beside Chat despite its Filer default. Closing
+    // that tab restores the sidebar without creating two Explorer views.
+    const pickFiles = '[data-studio-pick="local.explorer.tree"]';
     await visible(pickFiles);
     await b.click(pickFiles);
-    await visible('[data-pane-tab="side:pi.files.pane"]');
+    await visible('[data-pane-tab="side:local.explorer.tree"]');
     await absent("[data-studio-lower]");
-    await b.click('[data-pane-close="side:pi.files.pane"]');
+    await b.click('[data-pane-close="side:local.explorer.tree"]');
     await visible("[data-studio-lower]");
     await b.click("[data-studio-add-view]");
     const doc = `[data-studio-thing="${thing}"]`;
@@ -189,16 +187,16 @@ test(
     await closeLayout(b);
     const right = '[data-studio-edge="right"]';
     await visible(right + ":disabled");
-    await b.click('[data-studio-tool="pi.files.pane"]');
-    const files = '[data-pane-body][data-pane="side:pi.files.pane"]';
+    await b.click('[data-studio-tool="local.explorer.tree"]');
+    const files = '[data-pane-body][data-pane="side:local.explorer.tree"]';
     await visible(files);
-    await visible('[data-files-entry="note-0.txt"]');
+    await visible('[data-explorer] button[title$="/note-0.txt"]');
     const divider = '[data-pane-divider][aria-orientation="vertical"]';
     const before = await b.box(files);
     await b.drag(divider, before.x + 55, before.y + 100);
     const width = (await b.box(files)).width;
     assert.ok(width < before.width - 30);
-    const scroller = `${files} [data-studio-scroll]`;
+    const scroller = `${files} [data-threads-tree]`;
     await b.evaluate(`document.querySelector('${scroller}').scrollTop=220`);
     await b.wait(`document.querySelector('${scroller}')?.scrollTop===220`);
     await b.click(right);
@@ -213,8 +211,8 @@ test(
     await visible('[data-studio-sheet="views"]');
     await absent("[data-studio-filer]");
     await b.click('[data-studio-sheet="views"]');
-    await b.click('[data-studio-tool="pi.files.pane"]');
-    await visible('[data-studio-mobile-view="side:pi.files.pane"]');
+    await b.click('[data-studio-tool="local.explorer.tree"]');
+    await visible('[data-studio-mobile-view="side:local.explorer.tree"]');
     await b.click("[data-studio-back]");
     await visible("[data-message]");
     await draft();
@@ -303,16 +301,23 @@ test(
       "settings",
       "test.actions.live",
       "archive",
-      "delete",
+      "local.worktree-session.delete-session",
     ]);
     await db.setArchived({ parent: project, workspace: id, archived: true }, ctx);
     await b.click("[data-studio-archive]");
-    await check("test.actions.archived", ["restore", "test.actions.archived", "delete"]);
+    await check("test.actions.archived", [
+      "restore",
+      "test.actions.archived",
+      "local.worktree-session.delete-session",
+    ]);
     await b.click(menu);
-    await b.wait(`document.querySelector('[data-studio-action="delete"]')?.checkVisibility()`);
-    await b.click('[data-studio-action="delete"]');
-    await b.wait(`document.querySelector('[data-studio-delete="${id}"]')?.checkVisibility()`);
-    await b.click("[data-things-confirm-go]");
+    await b.click('[data-studio-action="local.worktree-session.delete-session"]');
+    await b.wait(`document.querySelector('[data-delete-target="${id}"]')?.checkVisibility()`);
+    assert.equal(
+      await b.evaluate(`!!document.querySelector('[data-delete-tree],[data-delete-branch]')`),
+      false,
+    );
+    await b.click("[data-delete-confirm]");
     await b.wait(`!document.querySelector('[data-studio-archived="${id}"]')`);
     assert.equal(await db.workspace(id, ctx), undefined);
     assert.deepEqual(page.server.pageErrors, []);
@@ -320,7 +325,7 @@ test(
 );
 
 test(
-  "Unavailable stored methods never fall back to built-in creation or deletion",
+  "Legacy creation and deletion choices cannot bypass Worktree Session",
   { skip: BROWSER_SKIP, timeout: 90000 },
   async (t) => {
     const { page, b, url, session, project } = await workspace(t, ["Ready"], "Changes pi.json");
@@ -336,140 +341,26 @@ test(
       { mode: 0o600 },
     );
     await page.open(url);
-    const db = await thingsStore(page.server.host, ctx);
-    // A configured action without a provider must not silently run built-in creation or deletion.
-    await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.disabled`);
+    const add = `[data-studio-add="${project}"]`;
+    await b.wait(`document.querySelector('${add}')?.title === 'New session with worktree…'`);
+    await b.click(add);
+    await b.wait(`!!document.querySelector('[data-worktrees-start]')`);
+    await b.escape();
+    await b.wait(`!document.querySelector('[data-worktrees-start]')`);
     await b.click(`[data-studio-more="${session}"]`);
     await b.wait(
-      `document.querySelector('[data-studio-action="missing.delete"]')?.matches('[aria-disabled="true"], :disabled, [data-disabled]')`,
+      `document.querySelector('[data-studio-action="local.worktree-session.delete-session"]')?.checkVisibility()`,
     );
-    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-action="delete"]')`), false);
-    await b.click(`[data-studio-more="${session}"]`);
-    await b.click('button[aria-label="Customize layout"]');
-    await b.click("[data-studio-reset]");
-    assert.equal(await b.evaluate(`document.querySelector('[data-studio-add="${project}"]').disabled`), true);
-    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-default]')`), false);
-    await page.open(url);
-    await openMethods(b, db);
-    await b.wait(`document.querySelector('[data-studio-default="create"]')?.value === 'missing.create'`);
-    await setMethod(b, '[data-studio-default="create"]', "");
-    await page.open(url);
-    await b.wait(`document.querySelector('[data-studio-add="${project}"]')?.matches(':enabled')`);
-    await openMethods(b, db);
-    await b.wait(`document.querySelector('[data-studio-default="delete"]')?.value === 'missing.delete'`);
+    assert.equal(
+      await b.evaluate(
+        `!!document.querySelector('[data-studio-action="delete"],[data-studio-action="missing.delete"]')`,
+      ),
+      false,
+    );
+    await b.click('[data-studio-action="local.worktree-session.delete-session"]');
+    await b.wait(`document.querySelector('[data-delete-target="${session}"]')?.checkVisibility()`);
+    await b.click("[data-delete-cancel]");
     assert.deepEqual(page.server.pageErrors, []);
-  },
-);
-
-test(
-  "A project override is shared with another editor and does not affect a sibling project",
-  { skip: BROWSER_SKIP, timeout: 90000 },
-  async (t) => {
-    const { page, b, url, project, by, session } = await workspace(t, ["Ready"], "Shared Studio settings");
-    const { server, origin } = page;
-    const db = await thingsStore(server.host, ctx);
-    const other = await db.makeWorkspace(
-      { workspace: db.pi, kind: Project.name, name: "Other", input: { folder: server.home }, by },
-      ctx,
-    );
-    writeFileSync(
-      resolve(server.dataDir, "pi.json"),
-      JSON.stringify({
-        kinds: {
-          "local.studio.defaults": {
-            value: { sessions: { createAction: "missing.create", deleteAction: "missing.delete" } },
-          },
-        },
-      }),
-      { mode: 0o600 },
-    );
-    await page.open(url);
-    const picker = `[data-studio-method="${project}"]`;
-    const chooser = `document.querySelector('${picker}')`;
-    const add = `document.querySelector('[data-studio-add="${project}"]')`;
-    await b.wait(`${add}?.disabled`);
-    await openMethods(b, db, project);
-    await b.wait(`${chooser}?.value === ':inherit'`);
-    const reader = await person(server, { name: "Collaborator", in: [project, other], role: "editor" }, ctx);
-    const second = await Browser.start();
-    t.after(() => second.close());
-    await second.size(DESKTOP);
-    const issued = await server.host.root(
-      async (context) =>
-        (await context.get(SignIns, {})).issue(
-          {
-            person: reader.person,
-            name: reader.name,
-            provider: "test",
-            subject: reader.person,
-            label: "second browser",
-            kind: "browser",
-          },
-          context,
-        ),
-      ctx,
-    );
-    await second.open(origin + "/_pi-roam/signed-in");
-    await second.evaluate(
-      `localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)},${JSON.stringify(issued.token)})`,
-    );
-    await second.open(origin + `/w/${db.pi}/${project}?app=local.studio.app`);
-    await second.wait(`${add}?.disabled`);
-    await openMethods(second, db, project);
-    const deletion = `[data-studio-project-delete="${project}"]`;
-    await second.wait(
-      `${chooser}?.disabled && document.querySelector('${deletion}')?.selectedOptions[0]?.textContent.includes('Selected action unavailable')`,
-    );
-    await setMethod(b, picker, "");
-    await second.wait(`${chooser}?.disabled && ${chooser}.value === ''`);
-    await second.open(origin + url);
-    await second.wait(`${add}?.matches(':enabled')`);
-    await second.click(`[data-studio-more="${session}"]`);
-    await second.wait(`!!document.querySelector('[data-studio-action="missing.delete"]')`);
-    await second.open(origin + `/w/${db.pi}/${other}?app=local.studio.app`);
-    await second.wait(`document.querySelector('[data-studio-add="${other}"]')?.disabled`);
-    await second.open(origin + url);
-    await second.wait(`${add}?.matches(':enabled')`);
-    await setMethod(b, picker, ":inherit");
-    await second.wait(`${add}?.disabled`);
-    // Changes from another browser invalidate a pending Standard confirmation.
-    await setMethod(b, deletion, "");
-    await second.click(`[data-studio-more="${session}"]`);
-    await second.wait(`document.querySelector('[data-studio-action="delete"]')?.checkVisibility()`);
-    await second.click('[data-studio-action="delete"]');
-    const dialog = `document.querySelector('[data-studio-delete="${session}"]')`;
-    await second.wait(`${dialog}?.checkVisibility()`);
-    await setMethod(b, deletion, ":inherit");
-    await second.wait(`!${dialog}`);
-    await setMethod(b, deletion, "");
-
-    assert.equal(await second.evaluate(`!!${dialog}`), false);
-    // Hide the override alone, leaving the editor's project Move permission intact.
-    await page.open(url);
-    await openMethods(b, db);
-    await setMethod(b, '[data-studio-default="delete"]', "");
-    const override = (await db.placesIn(project, ctx)).find(
-      (row) => row.kind === "local.studio.project-defaults",
-    );
-    assert.ok(override);
-    await db.setRole(
-      {
-        workspace: project,
-        thing: override.thing,
-        party: { kind: "person", person: reader.person },
-        role: "none",
-        source: { kind: "manual" },
-        by,
-      },
-      ctx,
-    );
-
-    await second.click(`[data-studio-more="${session}"]`);
-    await second.wait(
-      `document.querySelector('[data-studio-action="delete"]')?.matches('[aria-disabled="true"], :disabled, [data-disabled]')`,
-    );
-    assert.ok(await db.workspace(session, ctx));
-    assert.deepEqual(server.pageErrors, []);
   },
 );
 
@@ -493,17 +384,25 @@ test(
       await visible(item);
       await b.click(item);
     };
-    const confirm = "[data-things-confirm-go]";
+    // The sheet grows as the Git probe finishes. Do not click a moving target.
+    const decide = async (id, choice) => {
+      const form = `[data-delete-target="${id}"]`;
+      await visible(form);
+      await b.wait(
+        `document.querySelector('${form}')?.innerText.includes('Only the session can be deleted.')`,
+      );
+      await b.click(`${form} [data-delete-${choice}]`);
+      await absent("[data-delete-session]");
+    };
     await visible("[data-message]");
     await visible(row(second));
     await b.evaluate(
       `document.querySelector('${row(third)}').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`,
     );
-    await pick(third, "delete");
-    await visible(`[data-studio-delete="${third}"]`);
-    await b.wait(`document.querySelector('[data-studio-delete]').innerText.includes('Remove this session')`);
-    await b.click("[data-things-confirm-cancel]");
-    await absent("[data-studio-delete]");
+    await pick(third, "local.worktree-session.delete-session");
+    await visible(`[data-delete-target="${third}"]`);
+    await b.wait(`document.body.innerText.includes('Remove this session')`);
+    await decide(third, "cancel");
     await visible(row(third));
     await b.evaluate(`document.querySelector('${row(third)}').focus()`);
     for (const type of ["keyDown", "keyUp"])
@@ -514,17 +413,15 @@ test(
         modifiers: 8,
         windowsVirtualKeyCode: 121,
       });
-    await pick(third, "delete");
-    await visible(confirm);
-    await b.click(confirm);
+    await pick(third, "local.worktree-session.delete-session");
+    await decide(third, "confirm");
     await absent(row(third));
     await visible(row(session) + "[aria-current]");
     await b.click(row(second));
     await visible(row(second) + "[aria-current]");
     await b.click(menu(second));
-    await pick(second, "delete");
-    await visible(confirm);
-    await b.click(confirm);
+    await pick(second, "local.worktree-session.delete-session");
+    await decide(second, "confirm");
     await absent(row(second));
     await absent(`[data-studio-tab="${second}"]`);
     await visible(row(session) + "[aria-current]");
@@ -540,8 +437,7 @@ test(
     assert.ok(more.width >= 32 && more.height >= 32);
     await b.click(menu(session));
     await pick(session, "archive");
-    await visible(confirm);
-    await b.click(confirm);
+    await b.click("[data-things-confirm-go]");
     await absent(row(session));
     await visible("[data-studio-empty]");
     await visible("[data-studio-archive]");
@@ -617,28 +513,34 @@ test(
                 sidebar: { width, lowerHeight: 35, collapsed: false },
                 sessions: { showBranches: false },
                 layout,
-                activityBar: { order: ["pi.terminals.pane", "pi.files.pane"], hidden: ["pi.vcs.changes"] },
-                icons: { "pi.files.pane": "branch" },
+                activityBar: {
+                  order: ["pi.terminals.pane", "local.explorer.tree"],
+                  hidden: ["local.changes.navigator"],
+                },
+                icons: { "local.explorer.tree": "branch" },
               },
             },
           },
         }),
         { mode: 0o600 },
       );
-    configure(311, { filer: "pi.files.pane", right: ["pi.vcs.changes"] });
+    configure(311, { filer: "local.explorer.tree", right: ["local.changes.navigator"] });
     await page.open(url);
     const width = `document.querySelector('[data-studio-sidebar] [role="separator"][aria-orientation="vertical"]')?.getAttribute('aria-valuenow')`;
     await b.wait(`${width}==='311'`);
     await b.wait(`document.querySelector('[data-studio-tool]')?.dataset.studioTool==='pi.terminals.pane'`);
-    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.vcs.changes"]')`), false);
+    assert.equal(
+      await b.evaluate(`!!document.querySelector('[data-studio-tool="local.changes.navigator"]')`),
+      false,
+    );
     await b.wait(`document.querySelector('[data-studio-lower]')?.style.flexBasis==='35%'`);
     const customize = 'button[aria-label="Customize layout"]';
     await b.click(customize);
     await b.click("[data-studio-disclosure=icons]");
-    const glyph = `document.querySelector('[data-studio-tool="pi.files.pane"] svg').innerHTML`;
-    const selectIcon = (value) => chooseLayout(b, "icon:pi.files.pane", value);
+    const glyph = `document.querySelector('[data-studio-tool="local.explorer.tree"] svg').innerHTML`;
+    const selectIcon = (value) => chooseLayout(b, "icon:local.explorer.tree", value);
     await b.wait(
-      `document.querySelector('[data-studio-picker="icon:pi.files.pane"]')?.textContent.includes('Branch')`,
+      `document.querySelector('[data-studio-picker="icon:local.explorer.tree"]')?.textContent.includes('Branch')`,
     );
     const inherited = JSON.stringify(await b.evaluate(glyph));
     await selectIcon("folder");
@@ -653,13 +555,13 @@ test(
       `document.querySelector('[data-studio-sidebar] [aria-orientation="vertical"][role="separator"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`,
     );
     await b.wait(`${width}==='327'`);
-    configure(277, { right: ["pi.files.pane"] });
+    configure(277, { right: ["local.explorer.tree"] });
     await page.open(url);
     await b.wait(`${width}==='327'`);
     await b.click(customize);
     await b.click("[data-studio-reset]");
     await b.wait(`${width}==='277'`);
-    await b.wait(`!!document.querySelector('[data-studio-assigned="pi.files.pane"]')`);
+    await b.wait(`!!document.querySelector('[data-studio-assigned="local.explorer.tree"]')`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );
@@ -669,12 +571,11 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
     `Floating assignment retains Btw between composer launches (${viewport.width})`,
     { skip: BROWSER_SKIP, timeout: 90000 },
     async (t) => {
-      const btw = stagePlugin(resolve(import.meta.dirname, "../../btw"));
       const { page, b, url } = await workspace(
         t,
         ["main reply", "side reply"],
         "Changes pi.json",
-        [btw],
+        [],
         viewport,
       );
       writeFileSync(
@@ -754,8 +655,7 @@ test(
   "Restoring a visible Btw pane does not focus it; explicit launches still do",
   { skip: BROWSER_SKIP, timeout: 90000 },
   async (t) => {
-    const btw = stagePlugin(resolve(import.meta.dirname, "../../btw"));
-    const { page, b, url } = await workspace(t, ["Ready"], "Changes pi.json", [btw]);
+    const { page, b, url } = await workspace(t, ["Ready"], "Changes pi.json", []);
     writeFileSync(
       resolve(page.server.dataDir, "pi.json"),
       JSON.stringify({
@@ -800,7 +700,7 @@ test(
           "local.studio.defaults": {
             value: {
               layout: {
-                filer: "pi.files.pane",
+                filer: "local.explorer.tree",
                 floating: ["test.floating.launcher"],
                 right: ["pi.debug.session-info"],
               },
@@ -818,7 +718,7 @@ test(
     await page.open(url);
     await visible(launch);
     await visible(filer);
-    await b.click('[data-studio-tool="pi.files.pane"]');
+    await b.click('[data-studio-tool="local.explorer.tree"]');
     await b.wait(`document.querySelector('${filer}').hidden`);
     await b.click('[data-studio-tool="pi.debug.session-info"]');
     await visible(info);
@@ -870,18 +770,16 @@ test(
     for (const name of ["alpha.txt", "beta.txt", "gamma.txt"])
       writeFileSync(resolve(page.server.home, name), name);
     const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
-    const filer = '[data-studio-filer="pi.files.pane"]';
+    const filer = '[data-studio-filer="local.explorer.tree"]';
     const tabs = '[data-studio-sheet="tabs"]';
     const openFile = async (name) => {
       await b.click(filer);
-      const file = `[data-files-entry="${name}"]`;
+      const file = `[data-explorer] button[title$="/${name}"]`;
       await visible(file);
       await b.click(file);
-      await visible("[data-files-pane-file]");
+      await visible('[data-resource="file"]');
       await b.wait(`!!document.querySelector('[data-studio-sidebar][hidden]')`);
-      await b.wait(
-        `document.querySelector('[data-files-pane-file]')?.dataset.filesPaneFile.endsWith('${name}')`,
-      );
+      await b.wait(`!!document.querySelector('[data-resource="file"] [title$="/${name}"]')`);
     };
     await page.open(url);
     await visible(filer);
@@ -914,7 +812,10 @@ test(
     await b.wait(`document.querySelector('[data-message]')?.textContent.includes('mobile draft')`);
     await b.click('[data-studio-sheet="views"]');
     await visible('[data-studio-tool="pi.terminals.pane"]');
-    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.files.pane"]')`), false);
+    assert.equal(
+      await b.evaluate(`!!document.querySelector('[data-studio-tool="local.explorer.tree"]')`),
+      false,
+    );
     await b.click('[data-studio-tool="pi.terminals.pane"]');
     await visible("[data-terminals-new]");
     await b.click(tabs);
@@ -964,7 +865,7 @@ test(
 );
 
 test(
-  "Phone uses the configured Filer and activity bar, not a hardcoded Files drawer",
+  "Phone uses Explorer even with a legacy Filer and respects shortcut choices",
   { skip: BROWSER_SKIP, timeout: 90000 },
   async (t) => {
     const { page, b, url } = await workspace(t, ["ok"], "Changes pi.json", [], { ...PHONE, width: 320 });
@@ -975,7 +876,7 @@ test(
           "local.studio.defaults": {
             value: {
               layout: { filer: "pi.terminals.pane" },
-              activityBar: { order: ["pi.debug.session-info"], hidden: ["pi.vcs.changes"] },
+              activityBar: { order: ["pi.debug.session-info"], hidden: ["local.changes.navigator"] },
             },
           },
         },
@@ -983,30 +884,29 @@ test(
       { mode: 0o600 },
     );
     await page.open(url);
-    const drawer = '[data-studio-filer="pi.terminals.pane"]';
+    const drawer = '[data-studio-filer="local.explorer.tree"]';
     await b.click(drawer);
-    await b.wait(
-      `document.querySelector('[data-studio-drawer-view] [data-terminals-new]')?.checkVisibility()`,
-    );
+    await b.wait(`document.querySelector('[data-studio-drawer-view] [data-explorer]')?.checkVisibility()`);
     await b.click("[data-studio-toggle]");
     await b.wait(`document.querySelector('[data-studio-global-settings]')?.checkVisibility()`);
     await b.click("[data-studio-toggle]");
     await b.click('[data-studio-sheet="views"]');
-    await b.wait(`document.querySelector('[data-studio-tool="pi.files.pane"]')?.checkVisibility()`);
+    await b.wait(`document.querySelector('[data-studio-tool="pi.terminals.pane"]')?.checkVisibility()`);
     assert.equal(
       await b.evaluate(`document.querySelector('[data-studio-tool]').dataset.studioTool`),
       "pi.debug.session-info",
     );
     assert.equal(
-      await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.terminals.pane"]')`),
+      await b.evaluate(
+        `!!document.querySelector('[data-studio-tool="local.explorer.tree"],[data-studio-tool="local.changes.navigator"]')`,
+      ),
       false,
     );
-    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.vcs.changes"]')`), false);
     // The sheet slides up and resizes as the session's things load.
     await b.wait(`(()=>{const row=document.querySelector('[data-studio-disclosure=more]');
       const box=row?.getBoundingClientRect();return box && row.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)) && !row.closest('[data-studio-list]').getAnimations().length})()`);
     await b.click("[data-studio-disclosure=more]");
-    await b.wait(`document.querySelector('[data-studio-tool="pi.vcs.changes"]')?.checkVisibility()`);
+    await b.wait(`document.querySelector('[data-studio-tool="local.changes.navigator"]')?.checkVisibility()`);
     await b.escape();
     await b.wait(`!document.querySelector('[data-studio-list="views"]')`);
     await b.click('[data-studio-sheet="views"]');
@@ -1055,7 +955,7 @@ test(
     await b.click("[data-studio-reset]");
     await b.wait(`!!document.querySelector('${drawer}')`);
     await b.click("[data-studio-disclosure=shortcuts]");
-    await b.wait(`document.querySelector('[aria-label="Move down: Files"]')?.checkVisibility()`);
+    await b.wait(`document.querySelector('[aria-label="Move down: Explorer"]')?.checkVisibility()`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );

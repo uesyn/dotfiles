@@ -30,7 +30,7 @@ export function StudioDefaults({ pi, children }: { pi: WorkspaceId; children: Re
   const row = listed.kind === "ready" ? listed.rows[0] : undefined;
   const held = useThing(Defaults, pi, row && idOf(Defaults, row), ["preferences"]);
   // A broken store can leave its consumers loading indefinitely. Give layout defaults
-  // a head start, then show the shell; session actions still require a live value.
+  // a head start, then show the shell. Session actions are independent of the store.
   const loading = listed.kind === "loading" || (!!row && held.kind === "loading");
   const [slow, setSlow] = useState(false);
   useEffect(() => {

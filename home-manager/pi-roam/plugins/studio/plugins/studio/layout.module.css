@@ -816,17 +816,3 @@
     padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   }
 }
-
-.methodSettings label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 8px 0;
-}
-.methodSettings select {
-  max-width: 100%;
-  font: inherit;
-  text-overflow: ellipsis;
-}
