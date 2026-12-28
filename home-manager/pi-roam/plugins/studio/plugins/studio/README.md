@@ -55,7 +55,7 @@ contributes a session drawer button and a session title, without replacing
 Studio's own row instead.
 
 - **Sessions** opens the project and session drawer, including Archive,
-  project settings, **Customize layout** and Global settings.
+  project settings and Global settings.
 - **Session title** lists open sessions. Use ↑/↓ to reorder, × to close.
 
 The second row belongs to the session. It uses Elanor tabs and icon
@@ -101,7 +101,8 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   Drag their divider or focus it and use Up/Down. Double-click or Home
   resets the height. Click the lower title or its shortcut to fold it.
   The ratio is saved in this browser; folding is per session. An empty editor shows only Sessions.
-- Open **Customize layout** from the activity bar chevron. **Filer** offers
+- Open your account in the top bar and select **Studio** under
+  **Your preferences**. **Filer** offers
   Explorer under Sessions, or **Off**. Use **Add tab** and × for Center,
   Upper right, Lower right, Bottom and Floating. A single-tab menu view can be assigned
   once; the arrow in the picker names the previous section. Adding a Center
@@ -115,7 +116,7 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   allowed. Singletons already open are not duplicated. Files open as previews
   next to Chat or other open files. Double-click a preview tab to keep it.
 - **Floating panel** opens a separate tab group over the workspace.
-  Assign a view in Customize layout, then launch it from the activity
+  Assign a view in Your preferences → Studio, then launch it from the activity
   bar or its plugin. Use **+** inside the panel to add more tabs. Escape, the
   down arrow or a backdrop click hides the panel without closing its tabs.
   Restore it with the toolbar button, **Toggle floating panel** command or a
@@ -137,7 +138,7 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   Click the branch to refresh. Studio reads Pi's VCS stack for the active
   session's main conversation on open or location change. The session list
   shows last-seen branches for sessions visited on this page, not live
-  background queries. Hide these labels under **Customize layout**.
+  background queries. Hide these labels under **Your preferences → Studio**.
 
 ## Session actions
 
@@ -192,10 +193,14 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
   `icons` maps view IDs to `folder`, `branch`, `chat` or `columns`, independently
   of shortcut visibility. **View icons → Default** inherits the configured icon
   for that view; **Original icon** uses the plugin's own icon instead.
-- Personal choices in this browser override Global, then Studio falls back to
+- Pi Roam stores layout assignments, shortcuts, icons and branch labels per person
+  (`uesyn.studio.preferences`), shared across browsers. Older browser-only choices
+  for these settings are ignored, not imported. Sidebar width, collapse and divider
+  position stay local to the device. Personal choices override Global, then Studio falls back to
   built-in defaults. Layout overrides apply per zone (including empty lists).
   Personal assignments win over conflicting Global placements. Icons override per view.
-  **Customize layout → Reset Studio preferences** clears these overrides, not
+  **Your preferences → Studio → Reset Studio preferences** clears the shared overrides
+  and this browser’s sidebar settings, not
   session tabs, splits, or folds. The usual Center opening rule still applies.
 
 ## Hosting and persistence

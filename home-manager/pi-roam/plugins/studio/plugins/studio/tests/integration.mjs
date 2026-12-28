@@ -3,6 +3,8 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
+import { PersonalSettings } from "../defaults.ts";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { Things, makeThing } from "@earendil-works/pi-roam/v1/server";
@@ -15,10 +17,11 @@ import {
   TEST_MODEL_PROVIDER,
   openPage,
   owner,
+  person,
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { chooseLayout, closeLayout } from "./fixtures/settings.mjs";
+import { chooseLayout, closeLayout, openLayout } from "./fixtures/settings.mjs";
 
 import { studioRoot } from "./fixtures/studio.mjs";
 
@@ -181,8 +184,7 @@ test(
     await b.click(bottom);
     await visible(`[data-terminal="${terminal}"]`);
     await output();
-    const customize = '[aria-label="Customize layout"]';
-    await b.click(customize);
+    await openLayout(b);
     await chooseLayout(b, "filer", "");
     await closeLayout(b);
     const right = '[data-studio-edge="right"]';
@@ -478,6 +480,44 @@ test(
 );
 
 test(
+  "Studio preferences work outside a session and sync only for the signed-in person",
+  { skip: BROWSER_SKIP, timeout: 75000 },
+  async (t) => {
+    const page = await openPage({ plugins: [studioRoot], viewport: DESKTOP, as: owner }, ctx);
+    t.after(() => page.close(ctx));
+    const b = page.browser;
+    await page.open("/?modal=pi.chrome.me/studio");
+    const checked = (on) =>
+      b.wait(`document.querySelector('[data-studio-branches]')?.getAttribute('aria-checked') === '${on}'`);
+    await checked(true);
+    await b.click("[data-studio-branches]");
+    await checked(false);
+    const key = PersonalSettings.name;
+    const read = (client) =>
+      client.root(async (c) => (await c.get(MyPreferences, { key })).current.value.value, ctx);
+    const other = await person(page.server, { name: "Reader" }, ctx);
+    assert.deepEqual(await read(await page.server.client(other, ctx)), {});
+    const second = await page.server.client(page.as, ctx);
+    assert.deepEqual(await read(second), { sessions: { showBranches: false } });
+    for (const viewport of [DESKTOP, PHONE]) {
+      await b.size(viewport);
+      for (const scheme of ["light", "dark"]) {
+        await b.colorScheme(scheme);
+        await b.wait(
+          `document.querySelector('[data-studio-branches]')?.checkVisibility() && document.documentElement.scrollWidth <= innerWidth`,
+        );
+      }
+    }
+    await second.root(
+      async (c) => (await c.get(MyPreferences, { key })).set({ version: PersonalSettings.version, value: {} }, c),
+      ctx,
+    );
+    await checked(true);
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
   "Studio reads pi.json defaults, preserves personal choices and resets them",
   { skip: BROWSER_SKIP, timeout: 120000 },
   async (t) => {
@@ -514,8 +554,7 @@ test(
       false,
     );
     await b.wait(`document.querySelector('[data-studio-lower]')?.style.flexBasis==='35%'`);
-    const customize = 'button[aria-label="Customize layout"]';
-    await b.click(customize);
+    await openLayout(b);
     await b.click("[data-studio-disclosure=icons]");
     const glyph = `document.querySelector('[data-studio-tool="uesyn.explorer.tree"] svg').innerHTML`;
     const selectIcon = (value) => chooseLayout(b, "icon:uesyn.explorer.tree", value);
@@ -538,7 +577,7 @@ test(
     configure(277, { right: ["uesyn.explorer.tree"] });
     await page.open(url);
     await b.wait(`${width}==='327'`);
-    await b.click(customize);
+    await openLayout(b);
     await b.click("[data-studio-reset]");
     await b.wait(`${width}==='277'`);
     await b.wait(`!!document.querySelector('[data-studio-assigned="uesyn.explorer.tree"]')`);
@@ -944,8 +983,7 @@ test(
     await b.evaluate(`document.querySelector('[data-title-bar-slot="end"]').style.minWidth=''`);
     // Personal overrides can be changed on a phone without touching
     // the desktop-only split and floating destinations.
-    await b.click("[data-studio-toggle]");
-    await b.click('button[aria-label="Customize layout"]');
+    await openLayout(b);
     await chooseLayout(b, "filer", "");
     await b.wait(`!document.querySelector('[data-studio-filer]')`);
     await b.click("[data-studio-reset]");
@@ -982,7 +1020,7 @@ test(
       ),
       false,
     );
-    await b.click('[aria-label="Customize layout"]');
+    await openLayout(b);
     await visible('[data-studio-assigned="uesyn.btw.pane"]');
     await closeLayout(b);
     await b.call("Emulation.setEmulatedMedia", {

@@ -14,7 +14,7 @@ import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import { useState, useLayoutEffect, useRef, useEffect } from "react";
 import { messages } from "./plugin.ts";
 import styles from "./layout.module.css";
-import { slots, useDefaults } from "./preferences.tsx";
+import { slots, useBranches, useDefaults } from "./preferences.tsx";
 export function useShell() {
   const row = useTitleRow();
   const shell = useRef<HTMLDivElement>(null);
@@ -92,9 +92,7 @@ const snapshot = web.pageSlot<string>("branch", { initial: "" });
 
 export function BranchLabel({ session }: { session: SessionId }) {
   const [branch] = usePageSlot(snapshot, session);
-  const [personal] = usePageSlot(slots.showBranches);
-  const { sessions } = useDefaults();
-  const enabled = personal ?? sessions?.showBranches ?? true;
+  const enabled = useBranches();
   return enabled && branch ? (
     <small className={styles.branch} title={branch}>
       <CallSplitIcon />

@@ -23,7 +23,6 @@ import styles from "./mobile.module.css";
 
 export type Drawer = {
   button: HTMLDivElement | null;
-  customize: HTMLDivElement | null;
   shown: boolean;
   show: (visible: boolean) => void;
 };

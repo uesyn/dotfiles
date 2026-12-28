@@ -1,23 +1,14 @@
-import { Button, IconButton } from "@earendil-works/elanor-react";
-import { slots, glyphs, useDefaults, useIcons, useReset } from "./preferences.tsx";
+import type { SessionPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { IconButton } from "@earendil-works/elanor-react";
+import { usePersonal, useDefaults, useIcons } from "./preferences.tsx";
 import {
   createPortal,
-  usePageSlot,
   useMessageText,
   useMessages,
   ExpandMoreIcon,
   ExpandLessIcon,
   ChoiceRow,
-  SettingsIcon,
-  ArrowUpwardIcon,
-  ArrowDownwardIcon,
-  RowSheet,
   RowList,
-  PickRow,
-  SwitchRow,
-  ActionRow,
-  CloseIcon,
-  ChatBubbleIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import { groupOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
 
@@ -27,7 +18,7 @@ import { messages } from "./plugin.ts";
 
 import type { Side } from "./lower.tsx";
 import type { Placement, Edge } from "./placement.ts";
-import { explorer, changes, terminal, zones, moveTool, type Zone } from "./view-preferences.ts";
+import { explorer, changes, terminal, stockNavigation } from "./view-preferences.ts";
 
 import styles from "./tools.module.css";
 
@@ -69,17 +60,22 @@ export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" | "above
     </svg>
   );
 }
+export function useTools(parts: readonly SessionPart[]) {
+  const { decorate } = useIcons();
+  const entries = parts.filter((p): p is Side => p.slot === "side" && !stockNavigation(p.part)).map(decorate);
+  const menu = entries.filter((p) => p.opens === "menu");
+  return { entries, menu, singles: menu.filter((p) => p.tabs === "one") };
+}
 export function useShortcuts(menu: Side[]) {
   const { activityBar } = useDefaults();
   const entries = [...menu];
-  const [hidden, hide] = usePageSlot(slots.hidden);
-  const [order, sort] = usePageSlot(slots.order);
+  const { hidden, order } = usePersonal().activityBar ?? {};
   const omit = hidden ?? activityBar?.hidden ?? [];
   const sequence = order ?? activityBar?.order ?? [explorer, changes, terminal];
   const rank = (part: string) => (sequence.includes(part) ? sequence.indexOf(part) : sequence.length);
   entries.sort((a, b) => rank(a.part) - rank(b.part));
   const visible = entries.filter((e) => !omit.includes(e.part));
-  return { entries, visible, omit, hide, sequence, sort };
+  return { entries, visible, omit, sequence };
 }
 
 // A native details summary isn't a reliable tap target inside a swipeable phone drawer.
@@ -108,10 +104,8 @@ export function Actions({
   edit,
   placement,
   embedded,
-  revealSidebar,
   sidebarVisible,
   openTool,
-  phone,
 }: Targets & {
   shortcuts: ReturnType<typeof useShortcuts>;
   layout: Layout;
@@ -119,44 +113,13 @@ export function Actions({
   placement: Placement;
   embedded: Side | undefined;
   openTool: (p: Side) => void;
-  phone: boolean;
 }) {
   const text = useMessageText();
   const { t } = useMessages(messages);
-  const { sessions } = useDefaults();
-  const [branchChoice, setBranches] = usePageSlot(slots.showBranches);
-  const branches = branchChoice ?? sessions?.showBranches ?? true;
-  const { entries, visible, omit, hide, sequence, sort } = shortcuts;
-  const icons = useIcons();
-  const reset = useReset();
-  const [customizing, setCustomizing] = useState(false);
-  const filers = entries.filter((p) => p.part === explorer);
-  const { left, chooseLeft, closed, setClosed, options, plans, assign } = placement;
+  const { visible } = shortcuts;
+  const { closed, setClosed } = placement;
   const areas = regions(layout.tree);
   if (!rail) return null;
-  function edgeName(edge: Zone) {
-    return t(
-      (
-        {
-          floating: "floatingView",
-          right: "rightView",
-          bottom: "bottomView",
-          center: "centerView",
-          below: "rightLower",
-        } as const
-      )[edge],
-    );
-  }
-  function move(i: number, step: number) {
-    sort(
-      moveTool(
-        sequence,
-        entries.map((e) => e.part),
-        i,
-        step,
-      ),
-    );
-  }
   function panel(edge: Edge | "floating") {
     const available = edge === "floating" ? !!layout.floating : areas[edge].length > 0;
     const name = t(edge);
@@ -175,7 +138,7 @@ export function Actions({
       </IconButton>
     );
   }
-  function tool(p: (typeof entries)[number]) {
+  function tool(p: (typeof visible)[number]) {
     const name = text(p.title);
     const current = p.tabs === "one" ? find(layout, p) : undefined;
     const group = current && groupOf(layout.tree, current.pane);
@@ -211,181 +174,8 @@ export function Actions({
   }
   return (
     <>
-      {createPortal(
-        <>
-          {!phone && <div className={styles.tools}>{visible.map((p) => tool(p))}</div>}
-          {phone ? (
-            <Button hierarchy="tertiary" aria-label={t("tools")} onClick={() => setCustomizing(true)}>
-              {t("tools")}
-            </Button>
-          ) : (
-            <IconButton
-              data-studio-show-branches={String(branches)}
-              aria-label={t("tools")}
-              title={t("tools")}
-              onClick={() => setCustomizing(true)}
-            >
-              <ExpandMoreIcon />
-            </IconButton>
-          )}
-        </>,
-        rail,
-      )}
-      {customizing && (
-        <RowSheet
-          Icon={SettingsIcon}
-          title={t("tools")}
-          line={null}
-          data={{ "data-studio-layout": "" }}
-          onClose={() => setCustomizing(false)}
-        >
-          {() => (
-            <>
-              <RowList>
-                <PickRow
-                  label={t("lower")}
-                  data={{ "data-studio-picker": "filer" }}
-                  value={left}
-                  description={
-                    !phone && filers.some((p) => p.part === left) && !embedded ? t("nativeTab") : undefined
-                  }
-                  options={[
-                    { value: "", label: t("off") },
-                    ...filers.map((p) => ({ value: p.part, label: text(p.title) })),
-                  ]}
-                  onPick={(value) => {
-                    chooseLeft(value);
-                    if (value && !phone) revealSidebar();
-                  }}
-                />
-              </RowList>
-              {!phone && (
-                <>
-                  {zones.map((edge) => {
-                    const { targets, automatic } = plans[edge];
-                    const available = options.filter((p) => !targets.includes(p));
-                    return (
-                      <section key={edge} aria-label={edgeName(edge)}>
-                        <RowList>
-                          <PickRow
-                            data={{ "data-studio-picker": edge }}
-                            label={edgeName(edge)}
-                            value=""
-                            placeholder={`+ ${t("addTab")}`}
-                            options={available.map((p) => {
-                              const other = zones.find((z) => z !== edge && plans[z].targets.includes(p));
-                              return {
-                                value: p.part,
-                                label: text(p.title) + (other ? ` ← ${edgeName(other)}` : ""),
-                              };
-                            })}
-                            onPick={available.length ? (part) => assign(edge, part, true) : undefined}
-                          />
-                        </RowList>
-                        <div className={styles.chips}>
-                          {edge === "center" && (
-                            <span>
-                              <ChatBubbleIcon />
-                              {t("chat")}
-                            </span>
-                          )}
-                          {targets.map((p) => (
-                            <span key={p.part} data-studio-assigned={p.part}>
-                              <p.icon />
-                              {text(p.title)}
-                              {automatic ? (
-                                <small>{t("native")}</small>
-                              ) : (
-                                <IconButton
-                                  aria-label={`${t("removeTab")}: ${text(p.title)}`}
-                                  onClick={() => assign(edge, p.part, false)}
-                                >
-                                  <CloseIcon />
-                                </IconButton>
-                              )}
-                            </span>
-                          ))}
-                        </div>
-                      </section>
-                    );
-                  })}
-                  <p className={styles.hint}>{t("multi")}</p>
-                </>
-              )}
-              <Disclosure name="shortcuts" label={t("shortcuts")}>
-                {entries.map((p, i) => {
-                  const name = text(p.title);
-                  return (
-                    <div className={styles.reorder} key={p.part}>
-                      <RowList>
-                        <SwitchRow
-                          label={name}
-                          checked={!omit.includes(p.part)}
-                          onChange={(on) => hide(on ? omit.filter((x) => x !== p.part) : [...omit, p.part])}
-                        />
-                      </RowList>
-                      <IconButton
-                        aria-label={`${t("moveUp")}: ${name}`}
-                        disabled={!i}
-                        onClick={() => move(i, -1)}
-                      >
-                        <ArrowUpwardIcon />
-                      </IconButton>
-                      <IconButton
-                        aria-label={`${t("moveDown")}: ${name}`}
-                        disabled={i === entries.length - 1}
-                        onClick={() => move(i, 1)}
-                      >
-                        <ArrowDownwardIcon />
-                      </IconButton>
-                    </div>
-                  );
-                })}
-              </Disclosure>
-              <RowList>
-                <SwitchRow
-                  label={t("branches")}
-                  checked={branches}
-                  data={{ "data-studio-branches": "" }}
-                  onChange={setBranches}
-                />
-              </RowList>
-              <Disclosure name="icons" label={t("icons")}>
-                <RowList>
-                  {entries.map((p) => (
-                    <PickRow
-                      key={p.part}
-                      data={{ "data-studio-picker": `icon:${p.part}` }}
-                      label={
-                        <span className={styles.iconName}>
-                          <p.icon />
-                          {text(p.title)}
-                        </span>
-                      }
-                      value={icons.choice(p.part)}
-                      onPick={(value) => icons.set(p.part, value)}
-                      options={[
-                        {
-                          value: "",
-                          label:
-                            t("auto") + (icons.defaults?.[p.part] ? ` (${t(icons.defaults[p.part]!)})` : ""),
-                        },
-                        { value: "native", label: t("nativeIcon") },
-                        ...Object.keys(glyphs).map((k) => ({ value: k, label: t(k as keyof typeof glyphs) })),
-                      ]}
-                    />
-                  ))}
-                </RowList>
-              </Disclosure>
-              <RowList>
-                <ActionRow label={t("reset")} data={{ "data-studio-reset": "" }} onChoose={reset} />
-              </RowList>
-            </>
-          )}
-        </RowSheet>
-      )}
-      {!phone &&
-        panels &&
+      {createPortal(<div className={styles.tools}>{visible.map((p) => tool(p))}</div>, rail)}
+      {panels &&
         createPortal(
           <>
             {panel("floating")}

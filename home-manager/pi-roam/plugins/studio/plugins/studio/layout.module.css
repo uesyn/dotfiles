@@ -471,13 +471,9 @@
   display: flex;
   align-items: center;
   flex: none;
-  justify-content: space-evenly;
-  gap: var(--semantic-dimension-space-padding-x-small);
+  justify-content: center;
   padding: var(--semantic-dimension-space-padding-x-small);
   border-block-start: var(--semantic-dimension-border-width-default) solid var(--edge);
-}
-.drawerFooter > div:empty {
-  display: none;
 }
 .mobileView,
 .mobileFiler {

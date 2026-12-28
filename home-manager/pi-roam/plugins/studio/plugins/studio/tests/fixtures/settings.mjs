@@ -1,3 +1,9 @@
+export async function openLayout(b) {
+  await b.click("[data-account]");
+  await b.click('[data-me-section="studio"]');
+  await b.wait(`document.querySelector('[data-studio-layout]')?.checkVisibility()`);
+}
+
 // Exercise the same picker as a person, including the nested sheet on phones.
 export async function chooseLayout(b, key, value) {
   const row = `[data-studio-picker="${key}"]`;

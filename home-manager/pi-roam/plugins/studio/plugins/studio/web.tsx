@@ -50,6 +50,8 @@ import styles from "./layout.module.css";
 import mobileStyles from "./mobile.module.css";
 
 import { slots, StudioDefaults, useDefaults } from "./preferences.tsx";
+import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
+import { StudioPreferences } from "./settings.tsx";
 import { Defaults } from "./defaults.ts";
 
 const web = plugin("uesyn.studio");
@@ -83,6 +85,12 @@ export default defineFacet((host, self) => {
     icon: StudioMark,
     views: [],
     configuration: true,
+  });
+  preferenceSection(self, {
+    name: "studio",
+    title: messages.message("title"),
+    icon: StudioMark,
+    component: StudioPreferences,
   });
   appView(self, {
     id: Studio,
@@ -157,7 +165,6 @@ function Shell({
   const [personal, fold] = usePageSlot(slots.collapsed);
   const { sidebar } = useDefaults();
   const folded = personal ?? sidebar?.collapsed ?? false;
-  const [customize, setCustomize] = useState<HTMLDivElement | null>(null);
   const [drawerButton, setDrawerButton] = useState<HTMLDivElement | null>(null);
   const [drawer, setDrawer] = useState<"sessions" | "filer" | null>(session ? null : "sessions");
   const showMobileList = (show: boolean) => setDrawer(show ? "sessions" : null);
@@ -363,12 +370,7 @@ function Shell({
             }}
             active={path.map((step) => step.workspace)}
           />
-          {phone && (
-            <div className={styles.drawerFooter}>
-              <div ref={setCustomize} />
-              {settings}
-            </div>
-          )}
+          {phone && settings && <div className={styles.drawerFooter}>{settings}</div>}
         </div>
         <div
           className={phone ? styles.mobileFiler : styles.lowerSlot}
@@ -413,7 +415,6 @@ function Shell({
                 phone
                   ? {
                       button: drawerButton,
-                      customize,
                       shown: drawer === "filer",
                       show: (show) => setDrawer(show ? "filer" : null),
                     }

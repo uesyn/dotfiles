@@ -17,7 +17,7 @@ import {
   testModelProvider,
   thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { chooseLayout, closeLayout } from "./fixtures/settings.mjs";
+import { chooseLayout, closeLayout, openLayout } from "./fixtures/settings.mjs";
 
 import { studioRoot as root } from "./fixtures/studio.mjs";
 const app = "?app=uesyn.studio.app";
@@ -173,7 +173,6 @@ for (const git of [true, false]) {
       const handle = lower + ' [role="separator"]';
       const lowerBody = "[data-studio-lower-body]";
       const scroller = lowerBody + " [data-threads-tree]";
-      const customize = '[aria-label="Customize layout"]';
       await wait(lower + ' [data-explorer] button[title$="/source-0.txt"]');
       await wait('[data-studio-edge="right"]:disabled');
       const original = await b.box(lower);
@@ -196,7 +195,7 @@ for (const git of [true, false]) {
       await wait(lower);
       await b.click("[data-pane-close]");
       await b.wait(`!document.querySelector('[data-pane-close]')`);
-      await b.click(customize);
+      await openLayout(b);
       if (git) {
         await chooseLayout(b, "center", "pi.debug.session-info");
         await chooseLayout(b, "below", "uesyn.changes.navigator");
@@ -222,7 +221,7 @@ for (const git of [true, false]) {
         await b.wait(
           `document.querySelector('[data-message]').textContent.includes('studio draft') || document.querySelector('[data-message]').value?.includes('studio draft')`,
         );
-        await b.click(customize);
+        await openLayout(b);
         await chooseLayout(b, "filer", "");
         await closeLayout(b);
         await b.click(changesButton);
@@ -258,7 +257,7 @@ for (const git of [true, false]) {
           `document.querySelector('${upper}')?.getBoundingClientRect().height>${full.height * 0.85}`,
         );
         await b.click('[data-pane-close="side:uesyn.explorer.tree"]');
-        await b.click(customize);
+        await openLayout(b);
         await b.click('[data-studio-assigned="uesyn.changes.navigator"] button');
         await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       }
@@ -313,7 +312,7 @@ for (const git of [true, false]) {
       await b.click('[data-pane-close="side:pi.debug.session-info"]');
       await b.click('[data-pane-close="side:uesyn.explorer.tree"]');
       await b.wait(`!document.querySelector('[data-pane-close]')`);
-      await b.click(customize);
+      await openLayout(b);
       await b.click('[data-studio-assigned="uesyn.changes.navigator"] button');
       await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       await closeLayout(b);
@@ -460,7 +459,7 @@ for (const git of [true, false]) {
         await b.click(`[data-studio-close]:not([data-studio-close="${id}"])`);
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 1`);
       }
-      await b.click('[aria-label="Customize layout"]');
+      await openLayout(b);
       await wait("[data-studio-layout]");
       await b.click("[data-studio-disclosure=shortcuts]");
       await b.click('[aria-label="Move down: Explorer"]');
@@ -482,7 +481,7 @@ for (const git of [true, false]) {
       await b.wait(
         `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() !== true`,
       );
-      await b.click(customize);
+      await openLayout(b);
       await b.wait(`document.querySelector('[data-studio-picker="filer"]')?.textContent.includes('Off')`);
       await closeLayout(b);
       if (git) {

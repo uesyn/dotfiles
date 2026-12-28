@@ -1,7 +1,5 @@
-import { arr, str, bool, idOf, nullable, num, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { bool, idOf, nullable, num, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
-  type PageSlot,
-  type SlotValue,
   CallSplitIcon,
   ChatBubbleIcon,
   FolderIcon,
@@ -9,14 +7,23 @@ import {
   plugin,
   slotOf,
   useHost,
-  usePageSlot,
+  useHeld,
   useThing,
   useThings,
 } from "@earendil-works/pi-roam/v1/web";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Defaults, type Preferences } from "./defaults.ts";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
+import { PersonalSettings, type Personal, Defaults, type Preferences } from "./defaults.ts";
 import type { Side } from "./lower.tsx";
 
+const Choices = createContext<Personal>({});
+export function usePersonal() {
+  return useContext(Choices);
+}
+export function useBranches() {
+  const defaults = useDefaults();
+  return usePersonal().sessions?.showBranches ?? defaults.sessions?.showBranches ?? true;
+}
 const Context = createContext<Preferences | undefined>({});
 export function useDefaultsReady() {
   return useContext(Context) !== undefined;
@@ -26,12 +33,20 @@ export function useDefaults() {
 }
 
 export function StudioDefaults({ pi, children }: { pi: WorkspaceId; children: ReactNode }) {
+  // usePreference returns its default during loading. Don't open inherited
+  // center tabs before we know the person's overrides.
+  const current = useHeld(MyPreferences, { key: PersonalSettings.name }, ["current"]);
+  const personal =
+    current.kind === "ready"
+      ? readPreferenceValue(PersonalSettings, current.held.data.current)
+      : PersonalSettings.default;
   const listed = useThings(pi, { kind: Defaults, from: "here" });
   const row = listed.kind === "ready" ? listed.rows[0] : undefined;
   const held = useThing(Defaults, pi, row && idOf(Defaults, row), ["preferences"]);
   // A broken store can leave its consumers loading indefinitely. Give layout defaults
   // a head start, then show the shell. Session actions are independent of the store.
-  const loading = listed.kind === "loading" || (!!row && held.kind === "loading");
+  const loading =
+    current.kind === "loading" || listed.kind === "loading" || (!!row && held.kind === "loading");
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!loading) return;
@@ -40,65 +55,35 @@ export function StudioDefaults({ pi, children }: { pi: WorkspaceId; children: Re
   }, [loading]);
   const saved = held.kind === "ready" ? held.held.data.preferences : undefined;
   if (loading && !slow) return null;
-  return <Context.Provider value={saved}>{children}</Context.Provider>;
+  return (
+    <Choices.Provider value={personal}>
+      <Context.Provider value={current.kind === "ready" ? saved : undefined}>{children}</Context.Provider>
+    </Choices.Provider>
+  );
 }
 
-// null means no personal choice,
-// distinct from an explicit false, empty array or Off (empty string).
+// Only device geometry stays local.
 const web = plugin("uesyn.studio");
-const resets: Array<(host: ReturnType<typeof useHost>) => void> = [];
-function preference<T extends SlotValue>(slot: PageSlot<T>) {
-  resets.push((host) => slotOf(host, slot).remove());
-  return slot;
-}
-function toggle(name: string) {
-  return preference(
-    web.pageSlot<boolean | null>(name, {
-      initial: null,
-      stored: { version: 1, schema: nullable(bool()) },
-    }),
-  );
-}
 function size(name: string) {
-  return preference(
-    web.pageSlot<number | null>(name, {
-      initial: null,
-      stored: { version: 1, schema: nullable(num()) },
-    }),
-  );
-}
-function list(name: string) {
-  return preference(
-    web.pageSlot<string[] | null>(name, {
-      initial: null,
-      stored: { version: 1, schema: nullable(arr(str())) },
-    }),
-  );
+  return web.pageSlot<number | null>(name, {
+    initial: null,
+    stored: { version: 1, schema: nullable(num()) },
+  });
 }
 export const slots = {
   width: size("width"),
-  collapsed: toggle("collapsed"),
+  collapsed: web.pageSlot<boolean | null>("collapsed", {
+    initial: null,
+    stored: { version: 1, schema: nullable(bool()) },
+  }),
   lowerHeight: size("lower-height"),
-  showBranches: toggle("branch-labels"),
-  filer: preference(
-    web.pageSlot<string | null>("lower-view", {
-      initial: null,
-      stored: { version: 1, schema: nullable(str()) },
-    }),
-  ),
-  center: list("center-view"),
-  right: list("right-view"),
-  below: list("right-lower"),
-  floating: list("floating-view"),
-  bottom: list("bottom-view"),
-  hidden: list("hidden-tools"),
-  order: list("tool-order"),
-  icons: list("tool-icons"),
 };
 export function useReset() {
   const host = useHost();
   return () => {
-    for (const reset of resets) reset(host);
+    slotOf(host, slots.width).remove();
+    slotOf(host, slots.collapsed).remove();
+    slotOf(host, slots.lowerHeight).remove();
   };
 }
 export const glyphs = {
@@ -109,16 +94,9 @@ export const glyphs = {
 };
 export function useIcons() {
   const { icons } = useDefaults();
-  const [local, save] = usePageSlot(slots.icons);
+  const local = usePersonal().icons;
   function choice(part: string) {
-    return local?.find((x) => x.startsWith(part + ":"))?.slice(part.length + 1) ?? "";
-  }
-  function set(part: string, value: string) {
-    save((old) => {
-      const remaining = (old ?? []).filter((x) => !x.startsWith(part + ":"));
-      if (value) remaining.push(part + ":" + value);
-      return remaining.length ? remaining : null;
-    });
+    return local?.[part] ?? "";
   }
   function decorate(p: Side): Side {
     const custom = choice(p.part) || icons?.[p.part];
@@ -126,5 +104,5 @@ export function useIcons() {
     const icon = Object.entries(glyphs).find(([key]) => key === custom)?.[1] ?? p.icon;
     return icon === p.icon ? p : { ...p, icon };
   }
-  return { choice, set, decorate, defaults: icons };
+  return { choice, decorate, defaults: icons };
 }

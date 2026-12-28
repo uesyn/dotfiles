@@ -6,6 +6,7 @@
   "icon": "code",
   "requires": [
     "pi.coding",
+    "pi.preferences",
     "pi.layout",
     "pi.things",
     "pi.subagents",

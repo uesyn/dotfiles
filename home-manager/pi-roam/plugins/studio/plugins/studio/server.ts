@@ -1,6 +1,7 @@
 import { defineFacet, method } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { Defaults, fields, Preferences } from "./defaults.ts";
+import { Preferences as PersonPreferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { PersonalSettings, Defaults, fields, Preferences } from "./defaults.ts";
 import { studio } from "./plugin.ts";
 
 const saved = studio.document("preferences", {
@@ -15,7 +16,8 @@ const store = studio.local("defaults-store", {
   params: {},
   members: { preferences: Preferences, update: method(Preferences) },
 });
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+  self.contribute(PersonPreferences, [PersonalSettings]);
   host.serve(store, (_, self) => {
     const preferences = self.document(saved);
     return {

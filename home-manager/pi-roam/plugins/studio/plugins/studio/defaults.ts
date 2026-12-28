@@ -44,6 +44,20 @@ function optionalFields<T extends Record<string, Schema>>(group: T) {
 }
 export const Preferences = optionalFields(fields);
 export type Preferences = Static<typeof Preferences>;
+// A move can touch multiple zones. Save all overrides together, without
+// materializing inherited defaults or device-specific dimensions.
+const personal = optionalFields({
+  layout: fields.layout,
+  activityBar: fields.activityBar,
+  sessions: fields.sessions,
+  icons: map(oneOf("native", "folder", "branch", "chat", "columns")),
+});
+export type Personal = Static<typeof personal>;
+export const PersonalSettings = studio.preference<Personal>("preferences", {
+  version: 1,
+  schema: personal,
+  default: {},
+});
 export const Defaults = studio.thing("defaults", {
   version: 1,
   seed: { name: "Studio defaults", input: {} },

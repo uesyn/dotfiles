@@ -9,6 +9,7 @@ lib.fileset.toSource {
     ./defaults.ts
     ./server.ts
     ./preferences.tsx
+    ./settings.tsx
     ./sessions.tsx
     ./session-menu.tsx
     ./web.tsx

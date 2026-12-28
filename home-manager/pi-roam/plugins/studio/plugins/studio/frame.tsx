@@ -66,8 +66,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useIcons, useDefaultsReady } from "./preferences.tsx";
-import { Actions, useShortcuts, type Targets } from "./tools.tsx";
+import { useDefaultsReady } from "./preferences.tsx";
+import { Actions, useTools, useShortcuts, type Targets } from "./tools.tsx";
 import {
   type GroupTarget,
   chat,
@@ -81,7 +81,7 @@ import {
 } from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
 import { zones } from "./view-preferences.ts";
-import { files, explorer, vcs, changes, stockNavigation } from "./view-preferences.ts";
+import { files, explorer, vcs, changes } from "./view-preferences.ts";
 import { usePlacement } from "./placement.ts";
 import type { Drawer } from "./mobile.tsx";
 import { Views } from "./views.tsx";
@@ -131,10 +131,7 @@ function Area({
   const { drawer } = targets;
   const phone = !!drawer;
   const text = useMessageText();
-  const { decorate } = useIcons();
-  const entries = parts.filter((p): p is Side => p.slot === "side" && !stockNavigation(p.part)).map(decorate);
-  const menu = entries.filter((p) => p.opens === "menu");
-  const singles = menu.filter((p) => p.tabs === "one");
+  const { entries, menu, singles } = useTools(parts);
   const placement = usePlacement(singles, session);
   const shortcuts = useShortcuts(menu);
   const { plans, left, closed, setClosed } = placement;
@@ -289,17 +286,17 @@ function Area({
               </PaneShown>,
               targets.lower,
             )}
-          <Actions
-            {...targets}
-            rail={drawer ? drawer.customize : targets.rail}
-            phone={phone}
-            layout={layout}
-            edit={edit}
-            shortcuts={shortcuts}
-            placement={placement}
-            embedded={embedded}
-            openTool={(p) => launch(p)}
-          />
+          {!phone && (
+            <Actions
+              {...targets}
+              layout={layout}
+              edit={edit}
+              shortcuts={shortcuts}
+              placement={placement}
+              embedded={embedded}
+              openTool={(p) => launch(p)}
+            />
+          )}
           {!phone &&
             embedded &&
             targets.lower &&

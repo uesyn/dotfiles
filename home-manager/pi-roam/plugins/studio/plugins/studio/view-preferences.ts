@@ -11,7 +11,7 @@ export function stockNavigation(part: string | null) {
 }
 export const terminal = "pi.terminals.pane";
 const btw = "uesyn.btw.pane";
-type PersonalLayout = Record<Zone, string[] | null> & { filer: string | null };
+type PersonalLayout = Partial<Record<Zone, string[] | null> & { filer: string | null }>;
 
 // Resolve singleton ownership by source first and by zone only within a source.
 // A personal empty list suppresses that zone's defaults, not other zones.
@@ -30,16 +30,16 @@ export function resolveLayout(
   let left = "";
   if (personal.filer && claim(explorer)) left = explorer;
   for (const zone of zones) choices[zone] = personal[zone]?.filter(claim) ?? [];
-  if (personal.filer === null && layout?.filer && claim(explorer)) left = explorer;
+  if (personal.filer == null && layout?.filer && claim(explorer)) left = explorer;
   for (const zone of zones) {
-    if (personal[zone] === null) choices[zone] = layout?.[zone]?.filter(claim) ?? [];
+    if (personal[zone] == null) choices[zone] = layout?.[zone]?.filter(claim) ?? [];
   }
   // Suggestions are resolved against live menu contributions, never written to storage.
   // Claim every explicit assignment first, including those of temporarily missing views.
   const free = (id: string) => mounted.includes(id) && !used.has(id);
-  if (personal.filer === null && layout?.filer === undefined && free(explorer)) left = explorer;
-  if (personal.right === null && layout?.right === undefined && free(changes)) choices.right.push(changes);
-  if (personal.floating === null && layout?.floating === undefined && free(btw)) choices.floating.push(btw);
+  if (personal.filer == null && layout?.filer === undefined && free(explorer)) left = explorer;
+  if (personal.right == null && layout?.right === undefined && free(changes)) choices.right.push(changes);
+  if (personal.floating == null && layout?.floating === undefined && free(btw)) choices.floating.push(btw);
   return { left, choices };
 }
 
