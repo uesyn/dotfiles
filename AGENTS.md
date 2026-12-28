@@ -82,6 +82,17 @@ stays out of the store tree Pi loads.
 - A theme is one file in `home-manager/pi/themes/`, and its file name must
   equal the theme `name` because Pi hot-reloads by that path. See its README.
 
+## Pi Roam plugin UI
+
+- Follow `pi:page` ("The look: Elanor, tokens, Max's specs"). Use Pi Roam's
+  public `/v1/web` kit for settings rows, sheets and menus, and host-provided
+  Elanor controls for ordinary interactions. Don't bundle another Elanor.
+- Keep app-specific layout in scoped CSS modules beside the view. Use Elanor
+  semantic tokens. Don't target another plugin's DOM or replace shared chrome
+  for a change that belongs to one app.
+- Check desktop and narrow layouts, light and dark, on an isolated test host.
+  Don't exercise settings or session mutations against the running Pi.
+
 ## nono
 
 - The profile comes from `home-manager/nono/default.nix` and renders to
