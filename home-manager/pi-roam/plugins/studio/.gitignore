@@ -1,0 +1,5 @@
+/node_modules/
+/review-sdk/generated/
+/*.tgz
+
+result

@@ -1,25 +1,60 @@
 {
-  "name": "pi-studio",
-  "private": true,
-  "type": "module",
+  "name": "pi-roam-studio",
   "version": "0.1.0",
-  "scripts": {
-    "test": "node --import @earendil-works/pi-roam/v1/testing/register --test tests/*.mjs",
-    "typecheck": "tsc --noEmit"
-  },
-  "peerDependencies": {
-    "@earendil-works/pi-roam": "^1.12.0"
-  },
-  "devDependencies": {
-    "@earendil-works/pi-roam": "1.12.0",
-    "@types/node": "^26",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "typescript": "^5.9.3"
-  },
-  "description": "A session workspace with a project list, session tabs and native panes.",
+  "description": "Studio workspace, file exploration, review, private questions and worktree sessions for Pi Roam.",
+  "license": "Apache-2.0",
   "keywords": [
     "pi-roam-plugin"
   ],
-  "license": "Apache-2.0"
+  "type": "module",
+  "chord": {
+    "plugins": [
+      "plugins/studio",
+      "plugins/explorer",
+      "plugins/changes",
+      "plugins/viewers",
+      "plugins/threads",
+      "plugins/btw",
+      "plugins/worktree-session",
+      "plugins/studio-worktree-session"
+    ]
+  },
+  "files": [
+    "plugins/*/plugin.json",
+    "plugins/*/*.ts",
+    "plugins/*/*.tsx",
+    "plugins/*/*.css",
+    "plugins/*/*.md",
+    "review-sdk/*.ts",
+    "review-sdk/*.tsx",
+    "review-sdk/*.css",
+    "review-sdk/generated/",
+    "docs/"
+  ],
+  "exports": {
+    "./contract.web": "./review-sdk/contract.web.ts",
+    "./annotations": "./review-sdk/annotations.ts",
+    "./threads/contract": "./plugins/threads/contract.ts",
+    "./threads/contract.web": "./plugins/threads/contract.web.ts",
+    "./threads/contract.server": "./plugins/threads/contract.server.ts"
+  },
+  "scripts": {
+    "prepare": "node review-sdk/prepare-pdf.mjs",
+    "test": "node --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 tests/*.test.mjs plugins/*/test/*.test.ts plugins/*/tests/*.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "@types/node": "^26",
+    "@types/react": "^19",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@types/react-dom": "^19",
+    "pdfjs-dist": "6.5.438"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  },
+  "engines": {
+    "node": ">=26.15.1"
+  }
 }

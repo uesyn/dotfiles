@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+const root = join(import.meta.dirname, "..");
+const json = (file) => JSON.parse(readFileSync(join(root, file), "utf8"));
+
+test("the archive includes each plugin, SDK entry point and local PDF decoder", () => {
+  const [archive] = JSON.parse(
+    execFileSync("npm", ["pack", "--dry-run", "--offline", "--ignore-scripts", "--json"], { cwd: root }),
+  );
+  const paths = new Set(archive.files.map(({ path }) => path));
+  const pkg = json("package.json");
+  const names = new Set();
+  for (const dir of pkg.chord.plugins) {
+    const file = `${dir}/plugin.json`;
+    assert.ok(paths.has(file), file);
+    const { name } = json(file);
+    assert.equal(name, `local.${dir.split("/").at(-1)}`);
+    names.add(name);
+  }
+  assert.equal(names.size, 8);
+  for (const path of Object.values(pkg.exports)) assert.ok(paths.has(path.slice(2)), path);
+  for (const file of ["pdf.mjs", "pdf.worker.mjs", "jbig2.mjs", "openjpeg.mjs", "LICENSE"]) {
+    assert.ok(paths.has(`review-sdk/generated/${file}`), file);
+  }
+  for (const path of paths) assert.doesNotMatch(path, /(^|\/)(tests?|node_modules)\//);
+});

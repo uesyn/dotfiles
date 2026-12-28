@@ -104,6 +104,9 @@
           piEnvDaemons = self.packages.${system}.pi-env-daemons;
         };
         pi-roam-unwrapped = self.packages.${system}.pi-roam.unwrapped;
+        pi-roam-studio =
+          nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi-roam/plugins/studio/package.nix
+            { };
         pi-roam-gondolin-machine =
           nixpkgs.legacyPackages.${system}.callPackage
             ./home-manager/pi-roam/plugins/gondolin-machine/package.nix

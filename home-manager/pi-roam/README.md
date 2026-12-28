@@ -76,7 +76,7 @@ validate the Nix Store layout or native Gondolin helper execution.
 
 ## ちょっと質問 plugin
 
-`plugins/btw/` provides `local.btw`, installed in the shared plugin root when
+`plugins/studio/plugins/btw/` provides `local.btw`, installed in the shared plugin root when
 Pi Roam is enabled. See its README for usage, model costs, and read-access
 limitations. Stop Pi Roam before switching. If a Pi already has a source or
 Pi-specific copy of `local.btw`, remove it before switching: a Pi-specific copy
@@ -85,9 +85,9 @@ the shared-root installation has not yet been verified end-to-end.
 
 ## Studio app
 
-Home Manager installs [Studio](plugins/studio/README.md) (`local.studio`)
+Home Manager installs [Studio](plugins/studio/plugins/studio/README.md) (`local.studio`)
 without changing the Start app. Set `dotfiles.pi-roam.studio.enable = false;`
-to omit Studio and its [Worktree Session adapter](plugins/studio-worktree-session/web.ts).
+to omit Studio and its [Worktree Session adapter](plugins/studio/plugins/studio-worktree-session/web.ts).
 The adapter makes Worktree Session available under **Global settings → Studio defaults**
 for project creation and active-session deletion independently. Global settings
 are shared; project admins can override either with **New here → Studio session defaults**
@@ -101,10 +101,38 @@ Session Dock has been retired. Remove any `dotfiles.pi-roam.session-dock`
 or `dotfiles.pi-roam.view-shortcuts` declarations before switching. Stop Pi
 Roam first. Home Manager drops the managed link and policy; remove separately
 installed copies yourself. Coding uses its own native panes and commands.
-`settings.nix` declares [Studio defaults](plugins/studio/README.md#studio-defaults)
+`settings.nix` declares [Studio defaults](plugins/studio/plugins/studio/README.md#studio-defaults)
 under `kinds."local.studio.defaults".value` when Studio is enabled. Use
 **Customize layout → Reset Studio preferences** to drop personal overrides.
 Worktree Session contributes project actions instead of replacing `StartComposer`.
+
+### Studio Suite distribution
+
+`nix build .#pi-roam-studio` assembles [Studio Suite](plugins/studio/README.md)
+from the same runtime sources as the individual installations. The result is one
+ready-to-load repository, not a meta-plugin. Its `chord.plugins` names eight
+separate directories. Studio does not require the companions; the current
+session's menu contributions determine the preferred views. Home Manager still
+sets this workstation's session methods, panel sizes and Session info placement;
+these are not shipped as part of the suite. The GitHub and machine plugins are
+separate installations.
+
+```sh
+suite=$(nix build .#pi-roam-studio --no-link --print-out-paths)
+npm pack "$suite" --offline --ignore-scripts
+```
+
+For a manual install, unpack the tarball with `--strip-components=1` into an
+empty plugin repository as described in the suite README. For Home Manager,
+set `dotfiles.pi-roam.studio.suite = true;` with Studio and Review Workbench
+both enabled. The default is **false**, keeping existing plugin paths stable.
+Stop Pi Roam and back up its data before changing installation mode in either
+direction. Never install the archive alongside the Home Manager plugins.
+
+For isolated Chromium checks, export `STUDIO_SUITE` as the absolute path to the
+build result or the extracted archive. With the usual browser test setup run
+`plugins/studio/tests/integration.mjs` from the suite root (test name `Studio Suite`) and
+`plugins/viewers/tests/workflow.mjs` (test name `review: studio`).
 
 ## GitHub read-only plugin
 
@@ -127,13 +155,13 @@ that directory).
 
 ## Review plugins
 
-[Review Workbench](plugins/review-workbench/README.md) installs Explorer, Review changes, Viewers
+[Review Workbench](plugins/studio/docs/review-workbench.md) installs Explorer, Review changes, Viewers
 and Threads as a single `pi-roam-review-workbench` package. Set `dotfiles.pi-roam.review-workbench.enable = false`
 to omit it or use Pi Roam’s Plugins page to toggle individual plugins. Studio is independent.
 
 ## Threads plugin
 
-`plugins/review-workbench/threads/` provides `local.threads` in the shared plugin root
+`plugins/studio/plugins/threads/` provides `local.threads` in the shared plugin root
 by default. See its README for usage, dependencies, data handling
 and limitations. Stop Pi Roam before switching. If a Pi already has a source
 or Pi-specific copy of `local.code-threads` or `local.threads`, back up its
@@ -145,7 +173,7 @@ saved thread data.
 
 ## Worktree sessions
 
-Home Manager installs [local.worktree-session](plugins/worktree-session/README.md) without
+Home Manager installs [local.worktree-session](plugins/studio/plugins/worktree-session/README.md) without
 patching Coding or Sessions. In the project menu select
 **New session with worktree…**, then choose a project, machine and
 folder. **New worktree** creates a branch and checkout from HEAD or a local
@@ -156,7 +184,7 @@ Standard **Archive** and **Delete…** never remove a checkout or branch.
 For a combined operation, use the session's `⋯` → **Delete with worktree…**.
 Git cleanup is opt-in and blocked if another session or visible archive uses
 the folder. Removing the checkout discards uncommitted and ignored files.
-Branch deletion is a separate opt-in for verified merged branches. See the [safety limits](plugins/worktree-session/README.md#delete-a-session-with-its-worktree).
+Branch deletion is a separate opt-in for verified merged branches. See the [safety limits](plugins/studio/plugins/worktree-session/README.md#delete-a-session-with-its-worktree).
 
 Old `.pi-…` folders are neither migrated nor removed. Use `git worktree list`
 to find them and the normal Change location command to keep using them.
@@ -173,7 +201,7 @@ include the browser test, set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   ln -s "$deps/node_modules" "$tmp/node_modules"
-  cp -r home-manager/pi-roam/plugins/worktree-session "$tmp/"
+  cp -r home-manager/pi-roam/plugins/studio/plugins/worktree-session "$tmp/"
   cd "$tmp/worktree-session"
   node --import @earendil-works/pi-roam/v1/testing/register --test test/*.test.ts
 )

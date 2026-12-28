@@ -1,5 +1,15 @@
 {
   "extends": "@earendil-works/pi-roam/tsconfig.plugin.json",
-  "compilerOptions": { "resolveJsonModule": true, "skipLibCheck": true, "noEmit": true },
-  "include": ["*.ts", "*.tsx"]
+  "compilerOptions": {
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": [
+    "plugins/*/*.ts",
+    "plugins/*/*.tsx",
+    "plugins/*/test/*.ts",
+    "plugins/viewers/tests/probe.tsx",
+    "review-sdk/*.ts",
+    "review-sdk/*.tsx"
+  ]
 }
