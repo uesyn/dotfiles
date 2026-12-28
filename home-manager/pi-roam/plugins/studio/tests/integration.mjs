@@ -938,6 +938,18 @@ test(
     await b.click(`[data-studio-close-view="${term}"]`);
     await b.wait(`!document.querySelector('[data-studio-open-view="${term}"]')`);
     await b.escape();
+    await b.size({ ...PHONE, width: 320 });
+    await openFile("beta.txt");
+    const closePreview = "[data-temporary] [data-studio-close-view]";
+    await visible(closePreview);
+    const rect = await b.box(closePreview);
+    assert.ok(rect.width >= 44 && rect.height >= 44 && rect.x + rect.width <= (await b.box(tabs)).x + 1);
+    await b.click(closePreview);
+    await visible("[data-message]");
+    await b.size({ ...PHONE, width: 430 });
+    await b.click("[data-studio-shortcut] ~ [data-studio-close-view]");
+    await b.wait(`document.querySelectorAll('[data-studio-shortcut]').length === 1`);
+    await visible("[data-message]");
     await b.size({ ...DESKTOP, width: 844, height: 390 });
     await visible("[data-studio]:not([data-phone])");
     await b.size({ ...PHONE, width: 1024, height: 768 });

@@ -497,6 +497,7 @@
   opacity: 0.4;
 }
 .strip {
+  container-type: inline-size;
   min-width: 0;
   flex: 1;
   display: flex;
@@ -509,6 +510,7 @@
   flex: none;
   min-width: 0;
   max-width: 100%;
+  box-sizing: border-box;
   border-inline-start: 1px solid var(--edge);
 }
 .rail.phoneRail .shortcut button:first-child,
@@ -526,6 +528,11 @@
 .rail.phoneRail .shortcut svg {
   width: 16px;
   height: 16px;
+}
+@container (width < 180px) {
+  .shortcut[data-temporary] button:first-child svg {
+    display: none;
+  }
 }
 .shortcut[data-temporary] .label {
   font-style: italic;

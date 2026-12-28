@@ -82,6 +82,7 @@ The second row belongs to the session:
 - **Pinned views** stay on the scrolling strip in pin order. An unpinned
   view appears in italics only while selected. Tap its pin or double-tap its
   title to pin it. This also keeps a file preview from being replaced.
+  Tap × on a pinned or temporary tab to close the view directly.
 - **Open tabs** counts all open views except Chat and the drawer. It lists
   pins first, then other views by recent use. Select, pin, unpin or close
   views here. Unpinning leaves a regular tab open; it never turns it back

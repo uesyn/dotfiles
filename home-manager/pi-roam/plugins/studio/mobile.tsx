@@ -155,6 +155,18 @@ export function MobileNavigation({
       </button>
     );
   }
+  function closeButton(p: Pane) {
+    return (
+      <button
+        type="button"
+        data-studio-close-view={p.pane}
+        aria-label={typeof p.title === "string" ? `${t("close")}: ${p.title}` : t("close")}
+        onClick={() => edit((l) => close(l, [p.pane]))}
+      >
+        <CloseIcon />
+      </button>
+    );
+  }
   function row(p: Pane, fixed: boolean, dismiss: () => void) {
     return (
       <div key={p.pane} className={styles.mobileRow} data-active={p === active || undefined}>
@@ -172,14 +184,7 @@ export function MobileNavigation({
           {pending(p.pane) && <small>{t("preview")}</small>}
         </button>
         {pinButton(p.pane, fixed)}
-        <button
-          type="button"
-          data-studio-close-view={p.pane}
-          aria-label={t("close")}
-          onClick={() => edit((l) => close(l, [p.pane]))}
-        >
-          <CloseIcon />
-        </button>
+        {closeButton(p)}
       </div>
     );
   }
@@ -227,6 +232,7 @@ export function MobileNavigation({
                   <span className={styles.label}>{p.title}</span>
                 </button>
                 {transient && pinButton(p.pane, false)}
+                {closeButton(p)}
               </div>
             );
           })}
