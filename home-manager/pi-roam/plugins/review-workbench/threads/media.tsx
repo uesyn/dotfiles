@@ -1,3 +1,4 @@
+import { Checkbox } from "@earendil-works/elanor-react";
 import { lastName, parentPath, type FolderPath } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
@@ -40,7 +41,9 @@ export function SelectionForm({
 			options={(locked) =>
 				text && (
 					<label className={styles.attach}>
-						<input type="checkbox" disabled={locked} checked={attach} onChange={(e) => setAttach(e.target.checked)} />{" "}
+						<Checkbox.Root disabled={locked} checked={attach} onCheckedChange={setAttach}>
+							<Checkbox.Indicator />
+						</Checkbox.Root>{" "}
 						{t("includeText")} {text}
 					</label>
 				)

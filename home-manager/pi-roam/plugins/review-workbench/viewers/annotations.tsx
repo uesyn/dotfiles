@@ -1,3 +1,4 @@
+import { Button } from "@earendil-works/elanor-react";
 import {
 	Component,
 	memo,
@@ -41,7 +42,7 @@ class Boundary extends Component<{ children: ReactNode; label: string; cancel?: 
 	render() {
 		return this.state.failed ? (
 			<small role="alert">
-				{this.props.label} unavailable{this.props.cancel && <button onClick={this.props.cancel}>Cancel</button>}
+				{this.props.label} unavailable{this.props.cancel && <Button density="compact" onClick={this.props.cancel}>Cancel</Button>}
 			</small>
 		) : (
 			this.props.children

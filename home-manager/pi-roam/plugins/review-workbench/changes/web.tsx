@@ -1,4 +1,4 @@
-import { Button } from "@earendil-works/elanor-react";
+import { Button, Checkbox } from "@earendil-works/elanor-react";
 import { collect, defineFacet, type FolderPath, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
@@ -49,15 +49,15 @@ function Viewed({
 	const [viewed, mark] = usePageSlot(viewedFiles, progressKey(session, machine, root, range));
 	return (
 		<label>
-			<input
-				type="checkbox"
+			<Checkbox.Root
 				data-review-viewed=""
 				checked={viewed.includes(path)}
-				onChange={(event) => {
-					const on = event.target.checked;
+				onCheckedChange={(on) => {
 					mark((old) => (on ? [...new Set([...old, path])] : old.filter((p) => p !== path)));
 				}}
-			/>{" "}
+			>
+				<Checkbox.Indicator />
+			</Checkbox.Root>{" "}
 			Viewed
 		</label>
 	);

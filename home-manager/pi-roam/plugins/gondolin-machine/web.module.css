@@ -93,29 +93,19 @@
 	font: var(--semantic-typography-ui-primary);
 }
 
-.networkPolicy, .policyGroup { display: grid; gap: 0.75rem; min-width: 0; }
-.policyGroup { border: 1px solid var(--border-color, #888); border-radius: 0.5rem; padding: 0.75rem; margin: 0.75rem 0; }
-.policyChild { display: grid; gap: 0.5rem; min-width: 0; }
-.conditionRow, .policyActions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
-.conditionRow label { display: grid; gap: 0.25rem; min-width: 0; }
-.policyPreview { display: grid; gap: 0.75rem; border-top: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary); padding-top: var(--semantic-dimension-space-padding-medium); }
+.networkPolicy, .policyGroup { display: grid; gap: var(--semantic-dimension-space-padding-large); min-width: 0; }
+.policyGroup { border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary); border-radius: var(--semantic-dimension-space-padding-medium); padding: var(--semantic-dimension-space-padding-large); margin: var(--semantic-dimension-space-padding-large) 0; }
+.policyChild { display: grid; gap: var(--semantic-dimension-space-padding-medium); min-width: 0; }
+.conditionRow, .policyActions { display: flex; flex-wrap: wrap; gap: var(--semantic-dimension-space-padding-medium); align-items: end; }
+.conditionRow label { display: grid; gap: var(--semantic-dimension-space-padding-x-small); min-width: 0; }
+.policyPreview { display: grid; gap: var(--semantic-dimension-space-padding-large); border-top: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary); padding-top: var(--semantic-dimension-space-padding-medium); }
 .policyPreview h4 { margin: 0; }
-.policyError { color: var(--semantic-color-text-danger, #b33); margin: 0; }
-.policyList { margin: 0; padding-inline-start: 1.5rem; }
-.policyList li + li { margin-top: 0.4rem; }
-.networkPolicy input, .networkPolicy select { min-width: 0; max-width: 100%; color: var(--semantic-color-text-primary); background: var(--semantic-color-background-canvas); }
-.networkPolicy button {
-	cursor: pointer;
-	color: var(--semantic-color-text-primary);
-	background: var(--semantic-color-background-fill-secondary);
-	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small);
-	padding: var(--semantic-dimension-space-padding-small);
-	font: var(--semantic-typography-ui-secondary);
-}
-.networkPolicy button:disabled { cursor: not-allowed; opacity: 0.55; }
+.policyError { color: var(--semantic-color-text-negative); margin: 0; }
+.policyList { margin: 0; padding-inline-start: var(--semantic-dimension-space-padding-xx-large); }
+.policyList li + li { margin-top: var(--semantic-dimension-space-padding-small); }
+.conditionValue, .networkPolicy select { min-width: 0; max-width: 100%; color: var(--semantic-color-text-primary); background: var(--semantic-color-background-canvas); }
 .networkPolicy label { font: var(--semantic-typography-ui-secondary); }
-.networkPolicy input, .networkPolicy select {
+.conditionValue, .networkPolicy select {
 	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-small);
 	padding: var(--semantic-dimension-space-padding-small);

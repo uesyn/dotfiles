@@ -152,15 +152,15 @@ function GroupEditor({ group, disabled, onChange, label, depth = 1 }: { group: G
 					</select></label>}
 					{child.field === "protocol" ? <label>Protocol <select value={child.value} onChange={(e) => replace(index, { ...child, value: e.target.value })}><option value="http">HTTP</option><option value="https">HTTPS</option></select></label> : child.field === "method" ? <>
 						<label>Method <select value={METHODS.includes(String(child.value)) ? child.value : "custom"} onChange={(e) => replace(index, { ...child, value: e.target.value === "custom" ? "" : e.target.value })}>{METHODS.map(method => <option key={method} value={method}>{method}</option>)}<option value="custom">Custom</option></select></label>
-						{!METHODS.includes(String(child.value)) && <label>Custom method <input value={child.value} onChange={(e) => replace(index, { ...child, value: e.target.value })} /></label>}
-					</> : <label>{fieldLabels[child.field]} value <input type={child.field === "port" ? "number" : "text"} min={child.field === "port" ? 1 : undefined} max={child.field === "port" ? 65535 : undefined} maxLength={child.field === "port" ? undefined : 4096} value={child.value} placeholder={child.field === "host" ? "api.example.com" : child.field === "path" ? "/api" : undefined} onChange={(e) => replace(index, { ...child, value: child.field === "port" ? Number(e.target.value) : e.target.value })} /></label>}
+						{!METHODS.includes(String(child.value)) && <label>Custom method <Input value={String(child.value)} onValueChange={value => replace(index, { ...child, value })} /></label>}
+					</> : <label>{fieldLabels[child.field]} value <input className={styles.conditionValue} type={child.field === "port" ? "number" : "text"} min={child.field === "port" ? 1 : undefined} max={child.field === "port" ? 65535 : undefined} maxLength={child.field === "port" ? undefined : 4096} value={child.value} placeholder={child.field === "host" ? "api.example.com" : child.field === "path" ? "/api" : undefined} onChange={(e) => replace(index, { ...child, value: child.field === "port" ? Number(e.target.value) : e.target.value })} /></label>}
 				</div>}
 			{child.type === "condition" && policyError({ defaultAction: "deny", rules: [{ action: "allow", condition: { type: "group", operator: "and", children: [child] } }] }) && <p className={styles.policyError}>Check {fieldLabels[child.field]}: {policyError({ defaultAction: "deny", rules: [{ action: "allow", condition: { type: "group", operator: "and", children: [child] } }] })}</p>}
-			<button type="button" onClick={() => onChange({ ...group, children: group.children.filter((_, i) => i !== index) })}>Remove {child.type} {index + 1}</button>
+			<Button type="button" hierarchy="secondary" density="compact" onClick={() => onChange({ ...group, children: group.children.filter((_, i) => i !== index) })}>Remove {child.type} {index + 1}</Button>
 		</div>)}
 		<div className={styles.policyActions}>
-			<button type="button" disabled={group.children.length >= 32} onClick={() => onChange({ ...group, children: [...group.children, newCondition()] })}>Add condition</button>
-			<button type="button" disabled={depth >= 4 || group.children.length >= 32} onClick={() => onChange({ ...group, children: [...group.children, newGroup()] })}>Add group</button>
+			<Button type="button" hierarchy="secondary" density="compact" disabled={group.children.length >= 32} onClick={() => onChange({ ...group, children: [...group.children, newCondition()] })}>Add condition</Button>
+			<Button type="button" hierarchy="secondary" density="compact" disabled={depth >= 4 || group.children.length >= 32} onClick={() => onChange({ ...group, children: [...group.children, newGroup()] })}>Add group</Button>
 		</div>
 	</fieldset>;
 }
@@ -190,10 +190,10 @@ export function NetworkPolicyPreview({ policy, saved }: { policy: Policy; saved:
 	const current = result?.signature === signature ? result : undefined;
 	return <section className={styles.policyPreview} aria-label="Test network policy">
 		<h4>Test policy</h4><p className={styles.description}>Tests {saved ? "saved" : "draft"} rules locally; no request is sent. DNS resolution, internal IP blocks and actual connection success are not tested. This does not predict how a server interprets paths or replaces its authorization.</p>
-		<div className={styles.conditionRow}><label>Method <input value={method} onChange={e => setMethod(e.target.value)} placeholder="GET" /></label><label>URL <input type="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://api.example.com/path" /></label><button type="button" onClick={() => {
+		<div className={styles.conditionRow}><label>Method <Input value={method} onValueChange={setMethod} placeholder="GET" /></label><label>URL <Input type="url" value={url} onValueChange={setUrl} placeholder="https://api.example.com/path" /></label><Button type="button" hierarchy="secondary" density="compact" onClick={() => {
 			try { setResult({ signature, decision: previewDecision(policy, url, method) }); }
 			catch (error) { setResult({ signature, error: error instanceof Error ? error.message : "Cannot evaluate policy" }); }
-		}}>Evaluate</button></div>
+		}}>Evaluate</Button></div>
 		{current?.error && <p className={styles.policyError} role="alert">{current.error}</p>}
 		{current?.decision && <div role="status"><strong>{current.decision.action.toUpperCase()}</strong>{" — "}{current.decision.reason === "rule" && current.decision.ruleIndex !== undefined ? `Matched rule ${current.decision.ruleIndex + 1}${policy.rules[current.decision.ruleIndex]?.name ? ` — ${policy.rules[current.decision.ruleIndex].name}` : ""}` : current.decision.reason === "default" ? "No rule matched; default action applied." : "Invalid or ambiguous request; denied."}</div>}
 	</section>;
@@ -213,11 +213,11 @@ export function NetworkPolicyEditor({ policy, disabled, onChange }: { policy: Po
 		{policy.rules.map((rule, index) => <fieldset className={styles.card} disabled={disabled} key={index}>
 			<legend className={styles.cardTitle}>Rule {index + 1} · {rule.action.toUpperCase()}{rule.name ? ` · ${rule.name}` : ""}</legend>
 			<div className={styles.conditionRow}><label>Action <select value={rule.action} onChange={(e) => updateRule(index, { ...rule, action: e.target.value as "allow" | "deny" })}><option value="allow">Allow</option><option value="deny">Deny</option></select></label>
-			<label>Rule name (optional) <input value={rule.name ?? ""} maxLength={100} onChange={e => { const {name: _, ...rest} = rule; updateRule(index, e.target.value ? { ...rest, name: e.target.value } : rest); }} /></label></div>
+			<label>Rule name (optional) <Input value={rule.name ?? ""} maxLength={100} onValueChange={name => { const {name: _, ...rest} = rule; updateRule(index, name ? { ...rest, name } : rest); }} /></label></div>
 			<details open><summary>Edit conditions</summary><GroupEditor group={rule.condition} label="When" disabled={disabled} onChange={(condition) => updateRule(index, { ...rule, condition })} /></details>
-			<div className={styles.policyActions}><button type="button" disabled={index === 0} onClick={() => move(index, -1)}>Move rule {index + 1} up</button><button type="button" disabled={index === policy.rules.length - 1} onClick={() => move(index, 1)}>Move rule {index + 1} down</button><button type="button" disabled={policy.rules.length >= 256} onClick={() => onChange({ ...policy, rules: [...policy.rules.slice(0, index + 1), structuredClone(rule), ...policy.rules.slice(index + 1)] })}>Duplicate rule {index + 1}</button><button type="button" onClick={() => onChange({ ...policy, rules: policy.rules.filter((_, i) => i !== index) })}>Remove rule {index + 1}</button></div>
+			<div className={styles.policyActions}><Button type="button" hierarchy="secondary" density="compact" disabled={index === 0} onClick={() => move(index, -1)}>Move rule {index + 1} up</Button><Button type="button" hierarchy="secondary" density="compact" disabled={index === policy.rules.length - 1} onClick={() => move(index, 1)}>Move rule {index + 1} down</Button><Button type="button" hierarchy="secondary" density="compact" disabled={policy.rules.length >= 256} onClick={() => onChange({ ...policy, rules: [...policy.rules.slice(0, index + 1), structuredClone(rule), ...policy.rules.slice(index + 1)] })}>Duplicate rule {index + 1}</Button><Button type="button" hierarchy="secondary" density="compact" onClick={() => onChange({ ...policy, rules: policy.rules.filter((_, i) => i !== index) })}>Remove rule {index + 1}</Button></div>
 		</fieldset>)}
-		<button type="button" disabled={disabled || policy.rules.length >= 256} onClick={() => onChange({ ...policy, rules: [...policy.rules, { action: "allow", condition: newGroup() }] })}>Add rule</button>
+		<Button type="button" hierarchy="secondary" density="compact" disabled={disabled || policy.rules.length >= 256} onClick={() => onChange({ ...policy, rules: [...policy.rules, { action: "allow", condition: newGroup() }] })}>Add rule</Button>
 		{error && <p className={styles.policyError} role="alert">{error}</p>}
 		<p><strong>{policy.defaultAction.toUpperCase()}</strong> all other requests.</p>
 		<NetworkPolicyPreview policy={policy} saved={false} />
