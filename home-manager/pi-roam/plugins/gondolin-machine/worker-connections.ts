@@ -17,7 +17,7 @@ import type { GondolinTarget } from "./target-contract.ts";
 
 /** Stable namespace shared with the server's RemoteExecutionEnv. */
 export function filesOf(machine: GondolinMachineId): string {
-	return `gondolin.machine:${machine}`;
+	return `uesyn.gondolin-machine:${machine}`;
 }
 export type TargetLookup = (
 	machine: GondolinMachineId,

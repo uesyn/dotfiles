@@ -1,4 +1,4 @@
-import { arr, bool, idOf, nullable, num, str, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { arr, str, bool, idOf, nullable, num, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
   type PageSlot,
   type SlotValue,
@@ -38,17 +38,14 @@ export function StudioDefaults({ pi, children }: { pi: WorkspaceId; children: Re
     const timer = setTimeout(() => setSlow(true), 3000);
     return () => clearTimeout(timer);
   }, [loading]);
+  const saved = held.kind === "ready" ? held.held.data.preferences : undefined;
   if (loading && !slow) return null;
-  return (
-    <Context.Provider value={held.kind === "ready" ? held.held.data.preferences : undefined}>
-      {children}
-    </Context.Provider>
-  );
+  return <Context.Provider value={saved}>{children}</Context.Provider>;
 }
 
-// Preserve the existing v1 keys and values. null means no personal choice,
+// null means no personal choice,
 // distinct from an explicit false, empty array or Off (empty string).
-const web = plugin("local.studio");
+const web = plugin("uesyn.studio");
 const resets: Array<(host: ReturnType<typeof useHost>) => void> = [];
 function preference<T extends SlotValue>(slot: PageSlot<T>) {
   resets.push((host) => slotOf(host, slot).remove());
@@ -78,22 +75,6 @@ function list(name: string) {
     }),
   );
 }
-function panel(name: string) {
-  return preference(
-    web.pageSlot<string[] | null>(name, {
-      initial: null,
-      stored: {
-        version: 1,
-        parse(value) {
-          if (typeof value === "string") return value ? [value] : [];
-          return Array.isArray(value) && value.every((v) => typeof v === "string")
-            ? [...new Set<string>(value)]
-            : undefined;
-        },
-      },
-    }),
-  );
-}
 export const slots = {
   width: size("width"),
   collapsed: toggle("collapsed"),
@@ -105,11 +86,11 @@ export const slots = {
       stored: { version: 1, schema: nullable(str()) },
     }),
   ),
-  center: panel("center-view"),
-  right: panel("right-view"),
-  below: panel("right-lower"),
-  floating: panel("floating-view"),
-  bottom: panel("bottom-view"),
+  center: list("center-view"),
+  right: list("right-view"),
+  below: list("right-lower"),
+  floating: list("floating-view"),
+  bottom: list("bottom-view"),
   hidden: list("hidden-tools"),
   order: list("tool-order"),
   icons: list("tool-icons"),

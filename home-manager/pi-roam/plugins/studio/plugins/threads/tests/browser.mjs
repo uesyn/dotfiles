@@ -49,7 +49,7 @@ test(
 		const h = await testHarness(server, { plugins: [root], location: { machine, folder: server.home } }, context);
 		t.after(() => h.close(context));
 		const { session } = h;
-		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
+		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
 		const nested = '[data-threads-tree] button[title$="/nested"]';
 		await b.wait(`!!document.querySelector('${nested}')`);
 		assert.equal(await b.evaluate(`document.body.innerText.includes("example.pdf")`), false);
@@ -153,8 +153,8 @@ test(
 		assert.ok(data === saved);
 		let picture;
 		// Drive the tool call through a scripted model, not a live provider.
-		const code = `image((await tools.local__threads__tools__region({thread:"${thread}"})).image);
- await tools.local__threads__tools__reply({comment:"${thread}",body:"Crop received"})`;
+		const code = `image((await tools.uesyn__threads__tools__region({thread:"${thread}"})).image);
+ await tools.uesyn__threads__tools__reply({comment:"${thread}",body:"Crop received"})`;
 		h.respond([
 			fauxAssistantMessage(fauxToolCall("codemode", { code }), { stopReason: "toolUse" }),
 			({ messages }) => {
@@ -177,7 +177,7 @@ test(
 		assert.equal(await b.evaluate(`document.querySelector("${canvas}")===null`), true);
 		const path = join(server.home, "example.png");
 		await writeFile(path, Buffer.from(png, "base64"));
-		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
+		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
 		await b.wait(`document.body.innerText.includes("example.png")`);
 		await b.evaluate(
 			`[...document.querySelectorAll("*")].find(e=>e.childElementCount===0 && e.textContent==="example.png").click()`,
@@ -222,7 +222,7 @@ test("Expand context across layouts, preserve drafts and reject changed diffs", 
 	);
 	const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
 	t.after(() => h.close(context));
-	await ui.open(`/w/${pi}/${h.session}/-/~side/local.changes.navigator`);
+	await ui.open(`/w/${pi}/${h.session}/-/~side/uesyn.changes.navigator`);
 	await b.click('[data-review-file="demo.txt"]');
 	const line = (n) => `[data-vcs-line="new:${n}"]`;
 	const shown = (selector) => `!!document.querySelector('${selector}')`;
@@ -291,7 +291,7 @@ test(
 		const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
 		t.after(() => h.close(context));
 		const { session } = h;
-		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
+		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
 		const tree = "[data-threads-tree]";
 		const row = (name) => `${tree} [role=treeitem][title$="/${name}"]`;
 		const shown = (selector) => `!!document.querySelector('${selector}')`;
@@ -323,7 +323,7 @@ test(
 		// Without Viewers, Explorer opens the standard Files pane. The Inbox
 		// commands must bind the current session even before it has been opened.
 		await b.click("[data-files-viewers]");
-		await b.click('[data-files-viewer="local.threads.source"]');
+		await b.click('[data-files-viewer="uesyn.threads.source"]');
 		const line = (n) => `[data-vcs-line="new:${n}"]`;
 		await b.wait(shown(line(4)));
 		const r = await b.box(line(4));
@@ -341,7 +341,7 @@ test(
 		assert.equal(draft.anchor.line, 2);
 		assert.equal(draft.anchor.endLine, 4);
 		assert.deepEqual(draft.anchor.quote, ["two", "three", "four"]);
-		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
+		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
 		await b.wait(shown(row("nested")));
 		await b.click(row("nested"));
 		await b.wait(shown(row("a.txt")));
@@ -413,7 +413,7 @@ test(
 				context,
 			);
 		}
-		await ui.open(`/w/${pi}/${session}/-/~side/local.explorer.tree`);
+		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
 		await b.click("[data-threads-filter]");
 		const has = (name, count) =>
 			`!!document.querySelector('[data-threads-tree] [title$="/${name}"] [data-threads-count="${count}"]')`;

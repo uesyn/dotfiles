@@ -1,5 +1,10 @@
 # Pi Roam
 
+The `uesyn.` plugins use fresh storage. Back up before replacing old versions.
+See the [Studio Suite upgrade notes](plugins/studio/README.md#installation).
+Register any existing machines again; old environment IDs are not reused.
+Disconnect old GitHub connections before switching. Recreate them as `uesyn.github.connection` in project settings.
+
 `pi-src` tracks `earendil-works/pi`'s `main` branch at the commit in
 `flake.lock`. `unwrapped.nix` runs the upstream local release build for Roam
 and its workspace dependencies (including the TypeScript pi-env client).
@@ -62,7 +67,7 @@ default, and no host mounts are configured. The plugin is not a production
 security boundary. See the plugin's README for limitations.
 
 Stop VMs and Pi Roam before switching. If a Pi already has a source for
-`gondolin.machine`, remove that source through Pi Roam before switching to this
+`uesyn.gondolin-machine`, remove that source through Pi Roam before switching to this
 copy; verify its data is backed up and the expected plugin is loaded before
 starting VMs. The source switch and preservation of existing machines still
 need verification. Disabling Pi Roam removes the shared plugin link, not Pi
@@ -76,16 +81,16 @@ validate the Nix Store layout or native Gondolin helper execution.
 
 ## ちょっと質問 plugin
 
-`plugins/studio/plugins/btw/` provides `local.btw`, installed in the shared plugin root when
+`plugins/studio/plugins/btw/` provides `uesyn.btw`, installed in the shared plugin root when
 Pi Roam is enabled. See its README for usage, model costs, and read-access
 limitations. Stop Pi Roam before switching. If a Pi already has a source or
-Pi-specific copy of `local.btw`, remove it before switching: a Pi-specific copy
+Pi-specific copy of `uesyn.btw`, remove it before switching: a Pi-specific copy
 takes precedence over the shared one. Verify the loaded copy after switching;
 the shared-root installation has not yet been verified end-to-end.
 
 ## Studio app
 
-Home Manager installs [Studio](plugins/studio/plugins/studio/README.md) (`local.studio`)
+Home Manager installs [Studio](plugins/studio/plugins/studio/README.md) (`uesyn.studio`)
 without changing the Start app. Set `dotfiles.pi-roam.studio.enable = false;`
 to omit Studio. Studio requires Explorer, Changes, Viewers, Threads, Btw and
 Worktree Session, whether installed separately or as a suite. Studio uses Worktree Session for both the project **+** and session deletion.
@@ -99,7 +104,7 @@ or `dotfiles.pi-roam.view-shortcuts` declarations before switching. Stop Pi
 Roam first. Home Manager drops the managed link and policy; remove separately
 installed copies yourself. Coding uses its own native panes and commands.
 `settings.nix` declares [Studio defaults](plugins/studio/plugins/studio/README.md#studio-defaults)
-under `kinds."local.studio.defaults".value` when Studio is enabled. Use
+under `kinds."uesyn.studio.defaults".value` when Studio is enabled. Use
 **Customize layout → Reset Studio preferences** to drop personal overrides.
 Worktree Session contributes project actions instead of replacing `StartComposer`.
 
@@ -131,13 +136,13 @@ build result or the extracted archive. With the usual browser test setup run
 
 ## GitHub read-only plugin
 
-`plugins/github-read/` provides the `local.github` Pi Roam plugin. Home
+`plugins/github-read/` provides the `uesyn.github` Pi Roam plugin. Home
 Manager installs it in the shared plugin root when Pi Roam is enabled. See its
 README for connection setup, PAT permissions, access boundaries and limitations.
 The plugin has no bundled runtime dependencies; Pi Roam supplies its SDK.
 
 Stop Pi Roam before switching. If a Pi already has a source or a Pi-specific
-copy of `local.github`, back up its data and remove that source or copy before
+copy of `uesyn.github`, back up its data and remove that source or copy before
 switching; a Pi-specific copy takes precedence over the shared one. Verify
 which copy is loaded and that existing connections still work afterwards. This
 migration and the Nix-built plugin have not yet been verified end-to-end.
@@ -152,23 +157,21 @@ that directory).
 
 [Review Workbench](plugins/studio/docs/review-workbench.md) installs Explorer, Review changes, Viewers
 and Threads as a single `pi-roam-review-workbench` package. Set `dotfiles.pi-roam.review-workbench.enable = false`
-to omit it or use Pi Roam’s Plugins page to toggle individual plugins. Studio is independent.
+to omit it when Studio is also disabled.
 
 ## Threads plugin
 
-`plugins/studio/plugins/threads/` provides `local.threads` in the shared plugin root
+`plugins/studio/plugins/threads/` provides `uesyn.threads` in the shared plugin root
 by default. See its README for usage, dependencies, data handling
 and limitations. Stop Pi Roam before switching. If a Pi already has a source
-or Pi-specific copy of `local.code-threads` or `local.threads`, back up its
-data and remove that source or copy before switching. Never load both names:
-Threads reuses the old tables, transcript entry kind and tool switches. The
-Home Manager switch replaces the old shared link. Verify the loaded copy and
-existing threads afterwards. Disabling Pi Roam removes the shared link, not
-saved thread data.
+or Pi-specific copy of `local.code-threads` or `uesyn.threads`, back up its
+data and remove that source or copy before switching. Threads uses new tables,
+transcript entries and tool switches. Review permissions after switching.
+Removing the plugin link does not delete saved thread data.
 
 ## Worktree sessions
 
-Home Manager installs [local.worktree-session](plugins/studio/plugins/worktree-session/README.md) without
+Home Manager installs [uesyn.worktree-session](plugins/studio/plugins/worktree-session/README.md) without
 patching Coding or Sessions. In the project menu select
 **New session with worktree…**, then choose a project, machine and
 folder. **New worktree** creates a branch and checkout from HEAD or a local

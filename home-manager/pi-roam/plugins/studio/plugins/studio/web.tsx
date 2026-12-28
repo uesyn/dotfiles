@@ -50,9 +50,9 @@ import styles from "./layout.module.css";
 import mobileStyles from "./mobile.module.css";
 
 import { slots, StudioDefaults, useDefaults } from "./preferences.tsx";
-import { Defaults, ProjectDefaults } from "./defaults.ts";
+import { Defaults } from "./defaults.ts";
 
-const web = plugin("local.studio");
+const web = plugin("uesyn.studio");
 const last = web.pageSlot<WorkspaceId | null>("last", {
   initial: null,
   stored: { version: 1, schema: nullable(WorkspaceId) },
@@ -78,12 +78,6 @@ export default defineFacet((host, self) => {
     },
   });
   self.contribute(Translations, messages.translations);
-  thingPage(self, ProjectDefaults, {
-    title: messages.message("methodSettings"),
-    icon: StudioMark,
-    views: [],
-    configuration: true,
-  });
   thingPage(self, Defaults, {
     title: messages.message("defaultsTitle"),
     icon: StudioMark,
@@ -291,7 +285,7 @@ function Shell({
           <StudioMark />
         </div>
       )}
-      {offer ? <TitleBarItem id="local.studio.sessions">{toggleButton}</TitleBarItem> : toggleButton}
+      {offer ? <TitleBarItem id="uesyn.studio.sessions">{toggleButton}</TitleBarItem> : toggleButton}
       {phone && (
         <>
           <Sheet

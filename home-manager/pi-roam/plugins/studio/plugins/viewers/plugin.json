@@ -1,5 +1,5 @@
 {
-  "name": "local.viewers",
+  "name": "uesyn.viewers",
   "version": "0.1.0",
   "title": "Viewers",
   "description": "Open files and revision comparisons in independent session tabs.",

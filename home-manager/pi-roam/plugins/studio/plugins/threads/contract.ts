@@ -23,7 +23,6 @@ import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { LocationInput, toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { RepoPath, VcsRange } from "@earendil-works/pi-roam/v1/vcs";
 import { MEDIA_BYTES_MAX, REGION_SCALE } from "../../review-sdk/media.ts";
-import { persisted } from "./legacy.ts";
 import { vcsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations.
@@ -33,7 +32,7 @@ export { messages } from "./messages.ts";
 export const CommentId = str<CommentId>({ min: 1, max: 64, pattern: "^[0-9a-f-]+$" });
 
 /** A comment's id (see `CommentId`). */
-export type CommentId = Brand<string, "local.threads.comment">;
+export type CommentId = Brand<string, "uesyn.threads.comment">;
 
 /** The side of a diff a comment is on: the old text (removed lines and context) or the new one (added and context). */
 export const Side = oneOf("old", "new");
@@ -221,7 +220,7 @@ export type ReviewCommentsData = {
 };
 
 /** A person's review comments in a session's transcript (see `ReviewCommentsData`). */
-export const ReviewComments = persisted.entry<ReviewCommentsData>("comments");
+export const ReviewComments = vcsPlugin.entry<ReviewCommentsData>("comments");
 
 /** The review tools' switches, in the order Settings shows them: each the last part of its tool's name. */
 export const REVIEW_SWITCHES = ["comments", "comment", "reply", "resolve", "region"] as const;
@@ -230,8 +229,8 @@ export const REVIEW_SWITCHES = ["comments", "comment", "reply", "resolve", "regi
  * The persisted review permissions: one switch per tool, seeded in Pi with every tool on; Use gives the agents those
  * switched on (`toolSwitches`).
  */
-export const ReviewToolsKind = persisted.thing("tools", toolSwitches(REVIEW_SWITCHES, "Threads tools"));
+export const ReviewToolsKind = vcsPlugin.thing("switches", toolSwitches(REVIEW_SWITCHES, "Threads tools"));
 
-/** The review API has a new namespace but still checks the original tool switches. */
+/** Keep review actions separate from the switch management tools. */
 export const REVIEW_TOOL_ID = vcsPlugin.id("tools");
 export const REVIEW_TOOLS = agentKind(REVIEW_TOOL_ID);

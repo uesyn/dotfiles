@@ -2,7 +2,7 @@ import type { Links } from "@earendil-works/pi-roam/v1/web";
 import type { RailAction } from "@earendil-works/pi-roam/v1/web/coding";
 import { type ArchivedRow, type Context, plugin } from "@earendil-works/pi-roam/v1";
 
-export const studio = plugin("local.studio");
+export const studio = plugin("uesyn.studio");
 export const Studio = studio.app("app");
 // Archived sessions are not rail rows. Plugins must opt in to this separate contract.
 export type SessionAction<Row> = Pick<RailAction, "id" | "order" | "title" | "icon"> & {
@@ -87,9 +87,6 @@ export const messages = studio.messages({
     sessions: "Sessions",
     global: "Global",
     create: "New session",
-    readMethods: "Read Studio session defaults",
-    editMethods: "Edit Studio session defaults",
-    methodSettings: "Studio session defaults",
     unavailableDelete: "Worktree Session unavailable",
     missing: "Worktree Session unavailable",
     empty: "Open a session or use + next to a project to start one.",
@@ -175,9 +172,6 @@ export const messages = studio.messages({
     sessions: "セッション",
     global: "グローバル",
     create: "新規セッション",
-    readMethods: "Studio のセッション既定値を表示",
-    editMethods: "Studio のセッション既定値を変更",
-    methodSettings: "Studio のセッション管理",
     unavailableDelete: "Worktree Session は利用できません",
     missing: "Worktree Session は利用できません",
     empty: "セッションを開くか、プロジェクトの横の ＋ で新規作成します。",

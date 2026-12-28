@@ -1,6 +1,6 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "local.threads",
+	"name": "uesyn.threads",
 	"version": "0.1.0",
 	"title": "Threads",
 	"description": "Contextual conversations with agents on source files, Git diffs, images and PDF documents.",

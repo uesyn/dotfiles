@@ -19,7 +19,7 @@ it('opens the Gondolin settings page in Chromium', { skip: BROWSER_SKIP, timeout
  try {
   page = await openPage({plugins:[copy], as:owner, viewport:DESKTOP},context);
   const things=await thingsStore(page.server.host,context);
-  const machine=await things.make({kind:GondolinMachine.name,name:'Browser test Gondolin',workspace:things.pi,input:DEFAULT_CONFIG,by:{kind:'plugin',plugin:ids.plugin('gondolin.machine')}},context);
+  const machine=await things.make({kind:GondolinMachine.name,name:'Browser test Gondolin',workspace:things.pi,input:DEFAULT_CONFIG,by:{kind:'plugin',plugin:ids.plugin('uesyn.gondolin-machine')}},context);
   await page.open(`/at/w/${things.pi}/t/${machine}/settings`);
   const waitFor = (expression: string) => page!.browser.wait(expression);
   await waitFor('document.body.innerText.includes("Start VM") && document.body.innerText.includes("Shared folders")');

@@ -27,9 +27,11 @@ mkdir -p ~/.config/pi/plugins/studio-suite
 tar xzf pi-roam-studio-0.1.0.tgz --strip-components=1 -C ~/.config/pi/plugins/studio-suite
 ```
 
-Review plugin switches and permissions after changing sources. The directory
-paths change, not the plugin IDs. Open Studio in the app switcher. Remove the retired
-`local.studio-worktree-session` adapter if upgrading separate installations.
+The seven plugin IDs are `uesyn.<directory>` in either installation mode.
+When upgrading from `local.*`, remove old copies first. This is a clean start:
+old settings, review data, tool switches and browser layouts are not imported
+or erased. Review permissions and select Studio again as the default app if
+needed. Use `uesyn.studio.app` for links and `uesyn.studio.defaults` for policy.
 Project **+** always opens Worktree Session, including its explicit Local
 option. Session deletion uses the Worktree Session confirmation. By default it
 keeps the checkout and branch. Archived sessions cannot remove Git resources.

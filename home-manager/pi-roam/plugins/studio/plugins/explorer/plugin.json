@@ -1,5 +1,5 @@
 {
-  "name": "local.explorer",
+  "name": "uesyn.explorer",
   "version": "0.1.0",
   "title": "Explorer",
   "description": "Browse a session tree without replacing it with the file.",

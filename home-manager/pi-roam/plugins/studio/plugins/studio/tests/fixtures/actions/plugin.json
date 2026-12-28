@@ -4,5 +4,5 @@
   "title": "Test actions",
   "description": "Session menu test actions.",
   "icon": "code",
-  "requires": ["local.studio", "pi.coding", "pi.sessions"]
+  "requires": ["uesyn.studio", "pi.coding", "pi.sessions"]
 }

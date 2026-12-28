@@ -1,5 +1,5 @@
 {
-  "name": "local.studio",
+  "name": "uesyn.studio",
   "version": "0.1.0",
   "title": "Studio",
   "description": "A session workspace with a project list, session tabs and native panes.",
@@ -11,11 +11,11 @@
     "pi.subagents",
     "pi.sessions",
     "pi.transcript",
-    "local.explorer",
-    "local.changes",
-    "local.viewers",
-    "local.threads",
-    "local.btw",
-    "local.worktree-session"
+    "uesyn.explorer",
+    "uesyn.changes",
+    "uesyn.viewers",
+    "uesyn.threads",
+    "uesyn.btw",
+    "uesyn.worktree-session"
   ]
 }

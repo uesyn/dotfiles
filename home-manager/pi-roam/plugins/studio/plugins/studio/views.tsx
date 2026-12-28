@@ -75,7 +75,7 @@ type Props = SessionPartProps & {
   add: (item: Side | ThingId, group: GroupTarget) => void;
   children: ReactNode;
 };
-const toggleFloating = { id: "local.studio.toggle-floating", title: messages.message("floating") };
+const toggleFloating = { id: "uesyn.studio.toggle-floating", title: messages.message("floating") };
 // A modal scope intentionally skips the app's handlers. Keep the toggle
 // available inside it without exposing commands of the layout underneath.
 function FloatingCommands({ hide }: { hide: () => void }) {

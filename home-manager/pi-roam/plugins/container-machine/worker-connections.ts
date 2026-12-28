@@ -18,7 +18,7 @@ import type { ContainerTarget } from "./target-contract.ts";
 
 /** Stable namespace shared with the server's RemoteExecutionEnv. */
 export function filesOf(machine: ContainerMachineId): string {
-	return `container.machine:${machine}`;
+	return `uesyn.container-machine:${machine}`;
 }
 export type TargetLookup = (
 	machine: ContainerMachineId,

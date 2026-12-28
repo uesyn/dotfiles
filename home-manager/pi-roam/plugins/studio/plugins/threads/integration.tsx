@@ -25,7 +25,7 @@ export function ThreadIndex({ session, machine, folder, hidden, children }: File
 	);
 }
 
-const jump = plugin("local.threads").pageSlot<string>("jump", { initial: "" });
+const jump = plugin("uesyn.threads").pageSlot<string>("jump", { initial: "" });
 export function Inbox({ session }: { session: SessionId }) {
 	const side = useSessionSide();
 	const [, target] = usePageSlot(jump, JSON.stringify([side?.area, session]));

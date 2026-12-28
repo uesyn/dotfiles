@@ -13,7 +13,7 @@ test(
     const b = page.browser;
     const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
     const absent = (selector) => b.wait(`!document.querySelector('${selector}')`);
-    await page.open("/?app=local.studio.app");
+    await page.open("/?app=uesyn.studio.app");
     await visible("[data-title-bar] [data-studio-toggle]");
     await visible("[data-title-bar] [data-account]");
     assert.equal(await b.evaluate(`document.querySelectorAll('[data-studio-toggle]').length`), 1);

@@ -1,6 +1,6 @@
 {
   "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-  "name": "gondolin.machine",
+  "name": "uesyn.gondolin-machine",
   "version": "0.1.0",
   "title": "Gondolin machines",
   "description": "Local Gondolin virtual machines for Pi Roam sessions.",

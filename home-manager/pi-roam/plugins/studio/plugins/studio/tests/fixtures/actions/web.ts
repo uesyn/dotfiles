@@ -4,7 +4,7 @@ import { CodingRailActions, type RailAction } from "@earendil-works/pi-roam/v1/w
 
 import type { ArchiveAction } from "../../../plugin.ts";
 
-const archiveActions = plugin("local.studio").registry<readonly ArchiveAction[], readonly ArchiveAction[]>(
+const archiveActions = plugin("uesyn.studio").registry<readonly ArchiveAction[], readonly ArchiveAction[]>(
   "archive-actions",
   { version: 1 },
 );

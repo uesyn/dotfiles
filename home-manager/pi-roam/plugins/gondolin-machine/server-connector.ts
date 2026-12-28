@@ -17,7 +17,7 @@ import { gondolinTransport } from "./src/transport.js";
 
 /** The server and all workers must use this identical filesystem namespace. */
 export function gondolinFilesOf(machine: GondolinMachineId): string {
-	return `gondolin.machine:${machine}`;
+	return `uesyn.gondolin-machine:${machine}`;
 }
 
 /** Settings must be read from the server's authoritative store, never a worker. */

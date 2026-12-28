@@ -30,7 +30,7 @@ import { LoadSlots, useLoad } from "./load.ts";
 import "./tree.css";
 
 // pi.files keeps its own preference private. Store ours per person/device through the public page API.
-const ShowHidden = plugin("local.explorer").pageSlot("show-hidden", {
+const ShowHidden = plugin("uesyn.explorer").pageSlot("show-hidden", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
 });

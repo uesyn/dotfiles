@@ -39,10 +39,10 @@ in
   config = lib.mkIf cfg.enable {
     xdg.configFile."pi/server/default/pi.json".source = json.generate "pi.json" cfg.settings;
     home.packages = [ (pkgs.callPackage ./package.nix { piSrc = inputs.pi-src; }) ];
-    xdg.configFile."pi/plugins/container.machine".source =
+    xdg.configFile."pi/plugins/uesyn.container-machine".source =
       pkgs.callPackage ./plugins/container-machine/package.nix
         { };
-    xdg.configFile."pi/plugins/gondolin.machine".source =
+    xdg.configFile."pi/plugins/uesyn.gondolin-machine".source =
       pkgs.callPackage ./plugins/gondolin-machine/package.nix
         { };
     assertions = [
@@ -58,16 +58,16 @@ in
     xdg.configFile."pi/plugins/studio-suite" = lib.mkIf suite {
       source = pkgs.callPackage ./plugins/studio/package.nix { };
     };
-    xdg.configFile."pi/plugins/local.btw" = lib.mkIf (!suite) {
+    xdg.configFile."pi/plugins/uesyn.btw" = lib.mkIf (!suite) {
       source = pkgs.callPackage ./plugins/studio/plugins/btw/package.nix { };
     };
-    xdg.configFile."pi/plugins/local.studio" = lib.mkIf (cfg.studio.enable && !suite) {
+    xdg.configFile."pi/plugins/uesyn.studio" = lib.mkIf (cfg.studio.enable && !suite) {
       source = pkgs.callPackage ./plugins/studio/plugins/studio/package.nix { };
     };
-    xdg.configFile."pi/plugins/local.worktree-session" = lib.mkIf (!suite) {
+    xdg.configFile."pi/plugins/uesyn.worktree-session" = lib.mkIf (!suite) {
       source = pkgs.callPackage ./plugins/studio/plugins/worktree-session/package.nix { };
     };
-    xdg.configFile."pi/plugins/local.github".source =
+    xdg.configFile."pi/plugins/uesyn.github".source =
       pkgs.callPackage ./plugins/github-read/package.nix
         { };
   };

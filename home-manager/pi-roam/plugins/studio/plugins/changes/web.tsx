@@ -24,7 +24,7 @@ import { messages } from "./plugin.ts";
 import styles from "./changes.module.css";
 
 // Page-only progress. The working tree and a committed comparison never share a check mark.
-const viewedFiles = plugin("local.changes").pageSlot<string[]>("viewed", { initial: [] });
+const viewedFiles = plugin("uesyn.changes").pageSlot<string[]>("viewed", { initial: [] });
 function progressKey(session: SessionId, machine: MachineId, root: FolderPath, range: VcsRange) {
 	return JSON.stringify([session, machine, root, range.from, range.to]);
 }
@@ -63,7 +63,7 @@ function Viewed({
 	);
 }
 
-const token = plugin("local.changes").sidePart<ConversationKey | undefined>("navigator");
+const token = plugin("uesyn.changes").sidePart<ConversationKey | undefined>("navigator");
 function Changes({ session, conversation, route }: SidePartProps<ConversationKey | undefined>) {
 	const selected = route.value ?? conversation;
 	const where = useConversationLocation(session, selected);
@@ -227,7 +227,7 @@ function Listing({ session, api, at, stack, range, folder }: Repo & { range: Vcs
 }
 export default defineFacet((_host, self) => {
 	collect(self, ViewerExtensions, [
-		{ id: "local.changes.progress", accepts: (r) => r.kind === "diff", toolbar: Progress },
+		{ id: "uesyn.changes.progress", accepts: (r) => r.kind === "diff", toolbar: Progress },
 	]);
 	self.contribute(Translations, messages.translations);
 	self.contribute(SessionParts, [

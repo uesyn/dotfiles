@@ -51,7 +51,7 @@ async function workspace(t, script, ownServer, plugins = [], viewport = DESKTOP,
     { workspace: project, kind: SessionWorkspace.name, name: "Review workspace", input: {}, by },
     ctx,
   );
-  return { page, b, by, session, project, url: `/w/${db.pi}/${project}/${session}?app=local.studio.app` };
+  return { page, b, by, session, project, url: `/w/${db.pi}/${project}/${session}?app=uesyn.studio.app` };
 }
 test("Global sessions precede projects and fold independently", { skip: BROWSER_SKIP }, async (t) => {
   const { page, b, by, session, url } = await workspace(t, ["ok"]);
@@ -133,12 +133,12 @@ test(
     await b.click("[data-studio-add-view]");
     // Explicitly add Explorer beside Chat despite its Filer default. Closing
     // that tab restores the sidebar without creating two Explorer views.
-    const pickFiles = '[data-studio-pick="local.explorer.tree"]';
+    const pickFiles = '[data-studio-pick="uesyn.explorer.tree"]';
     await visible(pickFiles);
     await b.click(pickFiles);
-    await visible('[data-pane-tab="side:local.explorer.tree"]');
+    await visible('[data-pane-tab="side:uesyn.explorer.tree"]');
     await absent("[data-studio-lower]");
-    await b.click('[data-pane-close="side:local.explorer.tree"]');
+    await b.click('[data-pane-close="side:uesyn.explorer.tree"]');
     await visible("[data-studio-lower]");
     await b.click("[data-studio-add-view]");
     const doc = `[data-studio-thing="${thing}"]`;
@@ -187,8 +187,8 @@ test(
     await closeLayout(b);
     const right = '[data-studio-edge="right"]';
     await visible(right + ":disabled");
-    await b.click('[data-studio-tool="local.explorer.tree"]');
-    const files = '[data-pane-body][data-pane="side:local.explorer.tree"]';
+    await b.click('[data-studio-tool="uesyn.explorer.tree"]');
+    const files = '[data-pane-body][data-pane="side:uesyn.explorer.tree"]';
     await visible(files);
     await visible('[data-explorer] button[title$="/note-0.txt"]');
     const divider = '[data-pane-divider][aria-orientation="vertical"]';
@@ -211,8 +211,8 @@ test(
     await visible('[data-studio-sheet="views"]');
     await absent("[data-studio-filer]");
     await b.click('[data-studio-sheet="views"]');
-    await b.click('[data-studio-tool="local.explorer.tree"]');
-    await visible('[data-studio-mobile-view="side:local.explorer.tree"]');
+    await b.click('[data-studio-tool="uesyn.explorer.tree"]');
+    await visible('[data-studio-mobile-view="side:uesyn.explorer.tree"]');
     await b.click("[data-studio-back]");
     await visible("[data-message]");
     await draft();
@@ -301,17 +301,17 @@ test(
       "settings",
       "test.actions.live",
       "archive",
-      "local.worktree-session.delete-session",
+      "uesyn.worktree-session.delete-session",
     ]);
     await db.setArchived({ parent: project, workspace: id, archived: true }, ctx);
     await b.click("[data-studio-archive]");
     await check("test.actions.archived", [
       "restore",
       "test.actions.archived",
-      "local.worktree-session.delete-session",
+      "uesyn.worktree-session.delete-session",
     ]);
     await b.click(menu);
-    await b.click('[data-studio-action="local.worktree-session.delete-session"]');
+    await b.click('[data-studio-action="uesyn.worktree-session.delete-session"]');
     await b.wait(`document.querySelector('[data-delete-target="${id}"]')?.checkVisibility()`);
     assert.equal(
       await b.evaluate(`!!document.querySelector('[data-delete-tree],[data-delete-branch]')`),
@@ -324,45 +324,25 @@ test(
   },
 );
 
-test(
-  "Legacy creation and deletion choices cannot bypass Worktree Session",
-  { skip: BROWSER_SKIP, timeout: 90000 },
-  async (t) => {
-    const { page, b, url, session, project } = await workspace(t, ["Ready"], "Changes pi.json");
-    writeFileSync(
-      resolve(page.server.dataDir, "pi.json"),
-      JSON.stringify({
-        kinds: {
-          "local.studio.defaults": {
-            value: { sessions: { createAction: "missing.create", deleteAction: "missing.delete" } },
-          },
-        },
-      }),
-      { mode: 0o600 },
-    );
-    await page.open(url);
-    const add = `[data-studio-add="${project}"]`;
-    await b.wait(`document.querySelector('${add}')?.title === 'New session with worktree…'`);
-    await b.click(add);
-    await b.wait(`!!document.querySelector('[data-worktrees-start]')`);
-    await b.escape();
-    await b.wait(`!document.querySelector('[data-worktrees-start]')`);
-    await b.click(`[data-studio-more="${session}"]`);
-    await b.wait(
-      `document.querySelector('[data-studio-action="local.worktree-session.delete-session"]')?.checkVisibility()`,
-    );
-    assert.equal(
-      await b.evaluate(
-        `!!document.querySelector('[data-studio-action="delete"],[data-studio-action="missing.delete"]')`,
-      ),
-      false,
-    );
-    await b.click('[data-studio-action="local.worktree-session.delete-session"]');
-    await b.wait(`document.querySelector('[data-delete-target="${session}"]')?.checkVisibility()`);
-    await b.click("[data-delete-cancel]");
-    assert.deepEqual(page.server.pageErrors, []);
-  },
-);
+test("Creation and deletion both use Worktree Session", { skip: BROWSER_SKIP, timeout: 90000 }, async (t) => {
+  const { page, b, url, session, project } = await workspace(t, ["Ready"]);
+  await page.open(url);
+  const add = `[data-studio-add="${project}"]`;
+  await b.wait(`document.querySelector('${add}')?.title === 'New session with worktree…'`);
+  await b.click(add);
+  await b.wait(`!!document.querySelector('[data-worktrees-start]')`);
+  await b.escape();
+  await b.wait(`!document.querySelector('[data-worktrees-start]')`);
+  await b.click(`[data-studio-more="${session}"]`);
+  await b.wait(
+    `document.querySelector('[data-studio-action="uesyn.worktree-session.delete-session"]')?.checkVisibility()`,
+  );
+  assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-action="delete"]')`), false);
+  await b.click('[data-studio-action="uesyn.worktree-session.delete-session"]');
+  await b.wait(`document.querySelector('[data-delete-target="${session}"]')?.checkVisibility()`);
+  await b.click("[data-delete-cancel]");
+  assert.deepEqual(page.server.pageErrors, []);
+});
 
 test(
   "Session menu targets its row, confirms deletion and works on a phone",
@@ -399,7 +379,7 @@ test(
     await b.evaluate(
       `document.querySelector('${row(third)}').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`,
     );
-    await pick(third, "local.worktree-session.delete-session");
+    await pick(third, "uesyn.worktree-session.delete-session");
     await visible(`[data-delete-target="${third}"]`);
     await b.wait(`document.body.innerText.includes('Remove this session')`);
     await decide(third, "cancel");
@@ -413,14 +393,14 @@ test(
         modifiers: 8,
         windowsVirtualKeyCode: 121,
       });
-    await pick(third, "local.worktree-session.delete-session");
+    await pick(third, "uesyn.worktree-session.delete-session");
     await decide(third, "confirm");
     await absent(row(third));
     await visible(row(session) + "[aria-current]");
     await b.click(row(second));
     await visible(row(second) + "[aria-current]");
     await b.click(menu(second));
-    await pick(second, "local.worktree-session.delete-session");
+    await pick(second, "uesyn.worktree-session.delete-session");
     await decide(second, "confirm");
     await absent(row(second));
     await absent(`[data-studio-tab="${second}"]`);
@@ -508,39 +488,39 @@ test(
         file,
         JSON.stringify({
           kinds: {
-            "local.studio.defaults": {
+            "uesyn.studio.defaults": {
               value: {
                 sidebar: { width, lowerHeight: 35, collapsed: false },
                 sessions: { showBranches: false },
                 layout,
                 activityBar: {
-                  order: ["pi.terminals.pane", "local.explorer.tree"],
-                  hidden: ["local.changes.navigator"],
+                  order: ["pi.terminals.pane", "uesyn.explorer.tree"],
+                  hidden: ["uesyn.changes.navigator"],
                 },
-                icons: { "local.explorer.tree": "branch" },
+                icons: { "uesyn.explorer.tree": "branch" },
               },
             },
           },
         }),
         { mode: 0o600 },
       );
-    configure(311, { filer: "local.explorer.tree", right: ["local.changes.navigator"] });
+    configure(311, { filer: "uesyn.explorer.tree", right: ["uesyn.changes.navigator"] });
     await page.open(url);
     const width = `document.querySelector('[data-studio-sidebar] [role="separator"][aria-orientation="vertical"]')?.getAttribute('aria-valuenow')`;
     await b.wait(`${width}==='311'`);
     await b.wait(`document.querySelector('[data-studio-tool]')?.dataset.studioTool==='pi.terminals.pane'`);
     assert.equal(
-      await b.evaluate(`!!document.querySelector('[data-studio-tool="local.changes.navigator"]')`),
+      await b.evaluate(`!!document.querySelector('[data-studio-tool="uesyn.changes.navigator"]')`),
       false,
     );
     await b.wait(`document.querySelector('[data-studio-lower]')?.style.flexBasis==='35%'`);
     const customize = 'button[aria-label="Customize layout"]';
     await b.click(customize);
     await b.click("[data-studio-disclosure=icons]");
-    const glyph = `document.querySelector('[data-studio-tool="local.explorer.tree"] svg').innerHTML`;
-    const selectIcon = (value) => chooseLayout(b, "icon:local.explorer.tree", value);
+    const glyph = `document.querySelector('[data-studio-tool="uesyn.explorer.tree"] svg').innerHTML`;
+    const selectIcon = (value) => chooseLayout(b, "icon:uesyn.explorer.tree", value);
     await b.wait(
-      `document.querySelector('[data-studio-picker="icon:local.explorer.tree"]')?.textContent.includes('Branch')`,
+      `document.querySelector('[data-studio-picker="icon:uesyn.explorer.tree"]')?.textContent.includes('Branch')`,
     );
     const inherited = JSON.stringify(await b.evaluate(glyph));
     await selectIcon("folder");
@@ -555,13 +535,13 @@ test(
       `document.querySelector('[data-studio-sidebar] [aria-orientation="vertical"][role="separator"]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`,
     );
     await b.wait(`${width}==='327'`);
-    configure(277, { right: ["local.explorer.tree"] });
+    configure(277, { right: ["uesyn.explorer.tree"] });
     await page.open(url);
     await b.wait(`${width}==='327'`);
     await b.click(customize);
     await b.click("[data-studio-reset]");
     await b.wait(`${width}==='277'`);
-    await b.wait(`!!document.querySelector('[data-studio-assigned="local.explorer.tree"]')`);
+    await b.wait(`!!document.querySelector('[data-studio-assigned="uesyn.explorer.tree"]')`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );
@@ -581,7 +561,7 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
       writeFileSync(
         resolve(page.server.dataDir, "pi.json"),
         JSON.stringify({
-          kinds: { "local.studio.defaults": { value: { layout: { floating: ["local.btw.pane"] } } } },
+          kinds: { "uesyn.studio.defaults": { value: { layout: { floating: ["uesyn.btw.pane"] } } } },
         }),
         { mode: 0o600 },
       );
@@ -644,7 +624,7 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
         );
         await b.click('[data-pane-close="side:pi.debug.session-info"]');
         await b.wait('document.body.innerText.includes("side reply")');
-        await b.click('[data-pane-close="side:local.btw.pane"]');
+        await b.click('[data-pane-close="side:uesyn.btw.pane"]');
         await b.wait(`!!document.querySelector('[data-studio-edge="floating"]:disabled')`);
       }
       assert.deepEqual(page.server.pageErrors, []);
@@ -659,7 +639,7 @@ test(
     writeFileSync(
       resolve(page.server.dataDir, "pi.json"),
       JSON.stringify({
-        kinds: { "local.studio.defaults": { value: { layout: { right: ["local.btw.pane"] } } } },
+        kinds: { "uesyn.studio.defaults": { value: { layout: { right: ["uesyn.btw.pane"] } } } },
       }),
       { mode: 0o600 },
     );
@@ -697,10 +677,10 @@ test(
       resolve(page.server.dataDir, "pi.json"),
       JSON.stringify({
         kinds: {
-          "local.studio.defaults": {
+          "uesyn.studio.defaults": {
             value: {
               layout: {
-                filer: "local.explorer.tree",
+                filer: "uesyn.explorer.tree",
                 floating: ["test.floating.launcher"],
                 right: ["pi.debug.session-info"],
               },
@@ -718,7 +698,7 @@ test(
     await page.open(url);
     await visible(launch);
     await visible(filer);
-    await b.click('[data-studio-tool="local.explorer.tree"]');
+    await b.click('[data-studio-tool="uesyn.explorer.tree"]');
     await b.wait(`document.querySelector('${filer}').hidden`);
     await b.click('[data-studio-tool="pi.debug.session-info"]');
     await visible(info);
@@ -770,7 +750,7 @@ test(
     for (const name of ["alpha.txt", "beta.txt", "gamma.txt"])
       writeFileSync(resolve(page.server.home, name), name);
     const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
-    const filer = '[data-studio-filer="local.explorer.tree"]';
+    const filer = '[data-studio-filer="uesyn.explorer.tree"]';
     const tabs = '[data-studio-sheet="tabs"]';
     const openFile = async (name) => {
       await b.click(filer);
@@ -813,7 +793,7 @@ test(
     await b.click('[data-studio-sheet="views"]');
     await visible('[data-studio-tool="pi.terminals.pane"]');
     assert.equal(
-      await b.evaluate(`!!document.querySelector('[data-studio-tool="local.explorer.tree"]')`),
+      await b.evaluate(`!!document.querySelector('[data-studio-tool="uesyn.explorer.tree"]')`),
       false,
     );
     await b.click('[data-studio-tool="pi.terminals.pane"]');
@@ -873,10 +853,10 @@ test(
       resolve(page.server.dataDir, "pi.json"),
       JSON.stringify({
         kinds: {
-          "local.studio.defaults": {
+          "uesyn.studio.defaults": {
             value: {
               layout: { filer: "pi.terminals.pane" },
-              activityBar: { order: ["pi.debug.session-info"], hidden: ["local.changes.navigator"] },
+              activityBar: { order: ["pi.debug.session-info"], hidden: ["uesyn.changes.navigator"] },
             },
           },
         },
@@ -884,7 +864,7 @@ test(
       { mode: 0o600 },
     );
     await page.open(url);
-    const drawer = '[data-studio-filer="local.explorer.tree"]';
+    const drawer = '[data-studio-filer="uesyn.explorer.tree"]';
     await b.click(drawer);
     await b.wait(`document.querySelector('[data-studio-drawer-view] [data-explorer]')?.checkVisibility()`);
     await b.click("[data-studio-toggle]");
@@ -898,7 +878,7 @@ test(
     );
     assert.equal(
       await b.evaluate(
-        `!!document.querySelector('[data-studio-tool="local.explorer.tree"],[data-studio-tool="local.changes.navigator"]')`,
+        `!!document.querySelector('[data-studio-tool="uesyn.explorer.tree"],[data-studio-tool="uesyn.changes.navigator"]')`,
       ),
       false,
     );
@@ -906,7 +886,7 @@ test(
     await b.wait(`(()=>{const row=document.querySelector('[data-studio-disclosure=more]');
       const box=row?.getBoundingClientRect();return box && row.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)) && !row.closest('[data-studio-list]').getAnimations().length})()`);
     await b.click("[data-studio-disclosure=more]");
-    await b.wait(`document.querySelector('[data-studio-tool="local.changes.navigator"]')?.checkVisibility()`);
+    await b.wait(`document.querySelector('[data-studio-tool="uesyn.changes.navigator"]')?.checkVisibility()`);
     await b.escape();
     await b.wait(`!document.querySelector('[data-studio-list="views"]')`);
     await b.click('[data-studio-sheet="views"]');
@@ -976,10 +956,10 @@ test(
       resolve(process.env.STUDIO_SUITE),
     );
     const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
-    const lower = '[data-studio-lower="local.explorer.tree"]';
+    const lower = '[data-studio-lower="uesyn.explorer.tree"]';
     await page.open(url);
     await visible(lower);
-    await visible('[data-studio-tool="local.changes.navigator"]');
+    await visible('[data-studio-tool="uesyn.changes.navigator"]');
     assert.equal(
       await b.evaluate(
         `!!document.querySelector('[data-studio-tool="pi.files.pane"],[data-studio-tool="pi.vcs.changes"]')`,
@@ -987,24 +967,24 @@ test(
       false,
     );
     await b.click('[aria-label="Customize layout"]');
-    await visible('[data-studio-assigned="local.btw.pane"]');
+    await visible('[data-studio-assigned="uesyn.btw.pane"]');
     await closeLayout(b);
     await b.call("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-color-scheme", value: "dark" }],
     });
     await b.size(PHONE);
-    await visible('[data-studio-filer="local.explorer.tree"]');
+    await visible('[data-studio-filer="uesyn.explorer.tree"]');
     await b.click('[data-studio-sheet="views"]');
-    await visible('[data-studio-tool="local.changes.navigator"]');
+    await visible('[data-studio-tool="uesyn.changes.navigator"]');
     assert.equal(
       await b.evaluate(
-        `!!document.querySelector('[data-studio-tool="local.explorer.tree"],[data-studio-tool="pi.files.pane"]')`,
+        `!!document.querySelector('[data-studio-tool="uesyn.explorer.tree"],[data-studio-tool="pi.files.pane"]')`,
       ),
       false,
     );
     await b.escape();
     await b.wait(`!document.querySelector('[data-studio-list="views"]')`);
-    await b.click('[data-studio-filer="local.explorer.tree"]');
+    await b.click('[data-studio-filer="uesyn.explorer.tree"]');
     await visible("[data-studio-drawer-view] [data-explorer]");
     assert.deepEqual(page.server.pageErrors, []);
   },

@@ -39,7 +39,7 @@ import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import styles from "./btw.module.css";
 
-const web = plugin("local.btw");
+const web = plugin("uesyn.btw");
 const pane = web.sidePart<undefined>("pane");
 // A launch may precede mounting the pane. Keep only the request, not a DOM
 // reference, and never persist it with the layout.

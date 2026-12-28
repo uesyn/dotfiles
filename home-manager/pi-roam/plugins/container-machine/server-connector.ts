@@ -29,7 +29,7 @@ export async function connectMachine(
 	context: Context,
 ): Promise<MachineConnection> {
 	const connection = new Connection({ command: (signal) => command(target, piEnvDaemons(), signal) });
-	const env = new RemoteExecutionEnv({ connection, id: `container.machine:${machine}`, cwd: target.cwd });
+	const env = new RemoteExecutionEnv({ connection, id: `uesyn.container-machine:${machine}`, cwd: target.cwd });
 	let home: FolderPath;
 	let uploads: string;
 	try {

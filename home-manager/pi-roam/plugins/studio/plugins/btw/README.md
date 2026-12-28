@@ -1,6 +1,6 @@
 # ちょっと質問
 
-Pi Roam 1.12.0. Use the Main composer footer button or open the Btw tab (`local.btw.pane`) in Coding or Studio. Each thread takes a snapshot at first send. Only the standard read registration can execute, in the current working directory. No durable history. Hiding a retained pane keeps its threads; closing the tab discards them. Main must have run on this worker since the plugin loaded.
+Pi Roam 1.12.0. Use the Main composer footer button or open the Btw tab (`uesyn.btw.pane`) in Coding or Studio. Each thread takes a snapshot at first send. Only the standard read registration can execute, in the current working directory. No durable history. Hiding a retained pane keeps its threads; closing the tab discards them. Main must have run on this worker since the plugin loaded.
 
 ## 導入
 

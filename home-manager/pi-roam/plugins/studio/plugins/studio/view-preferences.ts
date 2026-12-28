@@ -2,15 +2,15 @@ import type { Preferences } from "./defaults.ts";
 export const zones = ["center", "right", "below", "bottom", "floating"] as const;
 export type Zone = (typeof zones)[number];
 export const files = "pi.files.pane";
-export const explorer = "local.explorer.tree";
-export const changes = "local.changes.navigator";
+export const explorer = "uesyn.explorer.tree";
+export const changes = "uesyn.changes.navigator";
 export const vcs = "pi.vcs.changes";
 // Only replace the stock navigation panes, not file editors, diffs or their backends.
 export function stockNavigation(part: string | null) {
   return part === files || part === vcs;
 }
 export const terminal = "pi.terminals.pane";
-const btw = "local.btw.pane";
+const btw = "uesyn.btw.pane";
 type PersonalLayout = Record<Zone, string[] | null> & { filer: string | null };
 
 // Resolve singleton ownership by source first and by zone only within a source.

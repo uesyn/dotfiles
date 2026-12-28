@@ -18,8 +18,8 @@ export type FileIndexProps = Scope & {
 	hidden: boolean;
 	children: (counts: ReadonlyMap<string, number> | undefined, error?: string) => ReactNode;
 };
-export const FileIndex = plugin("local.explorer").component<FileIndexProps>("file-index");
-const viewers = plugin("local.viewers");
+export const FileIndex = plugin("uesyn.explorer").component<FileIndexProps>("file-index");
+const viewers = plugin("uesyn.viewers");
 export const Viewer = viewers.sidePart<Resource | undefined>("resource");
 export type RenderProps = {
 	session: SessionId;
@@ -59,7 +59,7 @@ export type ViewerExtension = {
 	toolbar?: ComponentType<RenderProps>;
 	renderer?: ComponentType<RenderProps>;
 };
-export const ViewerExtensions = names("local.viewers").registry<
+export const ViewerExtensions = names("uesyn.viewers").registry<
 	readonly ViewerExtension[],
 	ReadonlyMap<string, TableItem<ViewerExtension>>
 >("extensions", { version: 1 });

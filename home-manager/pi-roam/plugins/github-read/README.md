@@ -25,13 +25,13 @@ GHES requires DNS resolution, HTTPS connectivity, and certificate verification f
 
 ## Code Mode
 
-Use `api("local__github__read")` to inspect arguments. Pass the `thing` of a connection from `pi__things__workspace__things({})` as `connection`. Do not include URLs or tokens in arguments, even for authenticated access.
+Use `api("uesyn__github__read")` to inspect arguments. Pass the `thing` of a connection from `pi__things__workspace__things({})` as `connection`. Do not include URLs or tokens in arguments, even for authenticated access.
 
 ```js
 const rows = await tools.pi__things__workspace__things({});
-const matches = rows.filter(r => r.kind === 'local__github__connection' && r.name === 'Company');
+const matches = rows.filter(r => r.kind === 'uesyn__github__connection' && r.name === 'Company');
 if (matches.length !== 1) throw Error('Check the connection');
-const { data } = await tools.local__github__read__pulls({
+const { data } = await tools.uesyn__github__read__pulls({
   connection: matches[0].thing, owner: 'example', repo: 'service', limit: 5
 });
 return data.map(({ number, title }) => ({ number, title }));

@@ -1,6 +1,6 @@
 {
   "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-  "name": "local.worktree-session",
+  "name": "uesyn.worktree-session",
   "version": "0.1.0",
   "title": "Worktree Session",
   "description": "Start and delete sessions with Git worktrees in a Coding project.",

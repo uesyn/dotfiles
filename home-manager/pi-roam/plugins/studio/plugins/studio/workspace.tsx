@@ -86,7 +86,7 @@ export function useShell() {
 }
 
 // Only read a repository for the current session, never poll every rail row.
-const web = plugin("local.studio");
+const web = plugin("uesyn.studio");
 // Last seen in this page, not a persistent record of private branch names.
 const snapshot = web.pageSlot<string>("branch", { initial: "" });
 

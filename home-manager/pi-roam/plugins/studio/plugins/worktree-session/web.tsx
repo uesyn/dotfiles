@@ -25,7 +25,7 @@ type DeleteProps = {
 	onRemoved?: (() => void) | undefined;
 	onClose: () => void;
 };
-const deleteSheet = plugin("local.worktree-session").component<DeleteProps>("delete-session-sheet");
+const deleteSheet = plugin("uesyn.worktree-session").component<DeleteProps>("delete-session-sheet");
 function DeleteSheet({ name, onClose, ...props }: DeleteProps) {
 	return (
 		<RowSheet Icon={DeleteIcon} title="Delete session" line={name} onClose={onClose}>
@@ -71,7 +71,7 @@ export default defineFacet((_host, self) => {
 	pageHold(self, () => <Sheets channel={channel} />);
 	self.contribute(CodingRailActions, [
 		{
-			id: "local.worktree-session.delete-session",
+			id: "uesyn.worktree-session.delete-session",
 			order: 80,
 			title: messages.message("deleteSession"),
 			icon: CallSplitIcon,
@@ -86,7 +86,7 @@ export default defineFacet((_host, self) => {
 			},
 		},
 		{
-			id: "local.worktree-session.new-session",
+			id: "uesyn.worktree-session.new-session",
 			order: 21,
 			title: messages.message("newSession"),
 			icon: CallSplitIcon,

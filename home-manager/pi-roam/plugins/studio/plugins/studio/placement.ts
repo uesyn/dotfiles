@@ -3,7 +3,7 @@ import { slots, useDefaults } from "./preferences.tsx";
 import { bool, type SessionId } from "@earendil-works/pi-roam/v1";
 import { plugin, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import type { Side } from "./lower.tsx";
-const web = plugin("local.studio");
+const web = plugin("uesyn.studio");
 export const edges = ["right", "bottom"] as const;
 export type Edge = (typeof edges)[number];
 const lowerClosed = web.pageSlot<boolean>("lower-closed", {

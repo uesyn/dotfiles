@@ -1,5 +1,5 @@
 import { clip } from "./budget.ts";
-// The agents' review tools, behind code mode in the namespace `local__threads__tools`: the session's comments, a new comment on lines
+// The agents' review tools, behind code mode in the namespace `uesyn__threads__tools`: the session's comments, a new comment on lines
 // of a file, a reply, a resolve. Each call holds `Vcs { session }` as the session's worker, so the server checks the
 // machine rule (Work) where the call reaches a machine.
 
@@ -55,7 +55,7 @@ const ToolComment = obj({
 /** What a new comment or a reply answers: its id. */
 const Made = obj({ comment: CommentId });
 
-/** `local__threads__tools__comments`: the session's comments, the open ones by default. */
+/** `uesyn__threads__tools__comments`: the session's comments, the open ones by default. */
 function commentsTool(session: SessionId) {
 	return defineTool({
 		name: agentTool(REVIEW_TOOL_ID, "comments"),
@@ -93,7 +93,7 @@ function toolComment({ comment, parent, anchor, body, author, authorName, state 
 	};
 }
 
-/** `local__threads__tools__comment`: a new comment on lines of a file, in the repository the calling conversation works in. */
+/** `uesyn__threads__tools__comment`: a new comment on lines of a file, in the repository the calling conversation works in. */
 function commentTool(session: SessionId, locationOf: LocationOf) {
 	return defineTool({
 		name: agentTool(REVIEW_TOOL_ID, "comment"),
@@ -126,13 +126,13 @@ function commentTool(session: SessionId, locationOf: LocationOf) {
 	});
 }
 
-/** `local__threads__tools__reply`: a reply in a comment's thread. */
+/** `uesyn__threads__tools__reply`: a reply in a comment's thread. */
 function replyTool(session: SessionId) {
 	return defineTool({
 		name: agentTool(REVIEW_TOOL_ID, "reply"),
 		description: "Reply in the thread of comment `comment` (any comment of it). Answers { comment }.",
 		parameters: obj({
-			comment: described(CommentId, "A comment of the thread, from local__threads__tools__comments."),
+			comment: described(CommentId, "A comment of the thread, from uesyn__threads__tools__comments."),
 			body: described(CommentBody, "What you say: Markdown."),
 		}),
 		structuredOutputSchema: Made,
@@ -143,7 +143,7 @@ function replyTool(session: SessionId) {
 	});
 }
 
-/** `local__threads__tools__resolve`: resolves a thread, or opens it again. */
+/** `uesyn__threads__tools__resolve`: resolves a thread, or opens it again. */
 function resolveTool(session: SessionId) {
 	return defineTool({
 		name: agentTool(REVIEW_TOOL_ID, "resolve"),
@@ -151,7 +151,7 @@ function resolveTool(session: SessionId) {
 			"Resolve the thread of comment `comment` once it is dealt with (`resolved: false` opens it again). " +
 			"Answers {}.",
 		parameters: obj({
-			comment: described(CommentId, "A comment of the thread, from local__threads__tools__comments."),
+			comment: described(CommentId, "A comment of the thread, from uesyn__threads__tools__comments."),
 			resolved: opt(described(bool(), "false opens the thread again; leave out to resolve.")),
 		}),
 		structuredOutputSchema: obj({}),
@@ -170,7 +170,7 @@ function regionTool(session: SessionId) {
 	return defineTool({
 		name: agentTool(REVIEW_TOOL_ID, "region"),
 		description:
-			"Read a sent image/PDF crop by thread ID. In code mode use image((await tools.local__threads__tools__region({thread})).image).",
+			"Read a sent image/PDF crop by thread ID. In code mode use image((await tools.uesyn__threads__tools__region({thread})).image).",
 		parameters: obj({ thread: CommentId }),
 		structuredOutputSchema: obj({ image: obj({ type: lit("image"), mimeType: lit("image/jpeg"), data: str() }) }),
 		replay: "safe",

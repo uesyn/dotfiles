@@ -31,7 +31,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { ArchiveActions, messages, type SessionAction } from "./plugin.ts";
 import styles from "./layout.module.css";
 
-const worktreeDelete = "local.worktree-session.delete-session";
+const worktreeDelete = "uesyn.worktree-session.delete-session";
 type DeleteTarget = {
   project: WorkspaceId;
   session: WorkspaceId;
@@ -39,7 +39,7 @@ type DeleteTarget = {
   archived: boolean;
   onRemoved: (() => void) | undefined;
 };
-const deleteSheet = plugin("local.worktree-session").component<DeleteTarget & { onClose: () => void }>(
+const deleteSheet = plugin("uesyn.worktree-session").component<DeleteTarget & { onClose: () => void }>(
   "delete-session-sheet",
 );
 const DeleteContext = createContext<((target: DeleteTarget) => void) | undefined>(undefined);

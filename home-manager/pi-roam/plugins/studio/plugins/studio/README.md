@@ -1,7 +1,7 @@
 # Studio
 
 A session-oriented app for Pi Roam 1.12. Install Studio Suite (or all seven plugins separately),
-select **Studio** from the app switcher, or open `/?app=local.studio.app`.
+select **Studio** from the app switcher, or open `/?app=uesyn.studio.app`.
 Studio itself does not change Home, Opens with or the Coding app. On a workspace or
 session URL, replace the `app` query parameter and omit Coding-specific routes.
 
@@ -27,7 +27,7 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   restores and opens the session. Coding rail actions (including Worktree Session
   deletion) are never evaluated for archived sessions.
   To opt in, contribute to Studio's `ArchiveActions` web registry
-  (`local.studio.archive-actions`, version 1). Its `ArchiveAction` entries use
+  (`uesyn.studio.archive-actions`, version 1). Its `ArchiveAction` entries use
   the same fields as `RailAction`, but `appliesTo` and `run` receive the original
   `ArchivedRow`, including `parent` and `archivedAt`. See `tests/fixtures/actions/web.ts`.
   **Delete with worktree…** is the only delete action for active sessions.
@@ -118,7 +118,7 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   down arrow or a backdrop click hides the panel without closing its tabs.
   Restore it with the toolbar button, **Toggle floating panel** command or a
   view's launcher. Closing the last tab removes the panel. Tabs and splits are
-  restored hidden on reload; unsaved view state is not persisted. Dragging
+  restored hidden on reload; unsaved view state is not studio. Dragging
   works within each layout, not between the floating and main layouts.
 - The right and bottom buttons fold or restore **all** groups on that side of
   Chat, without opening or closing tabs or losing split sizes. A button is
@@ -139,19 +139,16 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
 
 ## Session actions
 
-Studio uses Worktree Session's `local.worktree-session.new-session` action and
-`local.worktree-session.delete-session` menu metadata via `CodingRailActions`.
+Studio uses Worktree Session's `uesyn.worktree-session.new-session` action and
+`uesyn.worktree-session.delete-session` menu metadata via `CodingRailActions`.
 Worktree Session exposes the same `delete-session-sheet` used in Coding through
 `Components`. Studio keeps it mounted across row removal and returns to the
 previous tab after a successful deletion. Archived rows skip Git probing.
-No action falls back to built-in creation or deletion. The old provider registry
-and adapter are retired. Stored `sessions.createAction` and `sessions.deleteAction`
-remain readable for compatibility but cannot select an action. This applies to
-both Global and project overrides. `sessions.showBranches` remains a layout setting.
+No action falls back to built-in creation or deletion. `sessions.showBranches` remains a layout setting.
 
 ## Studio defaults
 
-Set `kinds["local.studio.defaults"].value` in the Pi's `pi.json` (see
+Set `kinds["uesyn.studio.defaults"].value` in the Pi's `pi.json` (see
 the Home Manager `settings.nix` example). This is the value, not a whole file:
 
 ```json
@@ -159,15 +156,15 @@ the Home Manager `settings.nix` example). This is the value, not a whole file:
   "sidebar": { "width": 260, "collapsed": false, "lowerHeight": 44 },
   "sessions": { "showBranches": true },
   "layout": {
-    "filer": "local.explorer.tree",
+    "filer": "uesyn.explorer.tree",
     "center": [],
-    "right": ["local.changes.navigator"],
+    "right": ["uesyn.changes.navigator"],
     "below": [],
     "bottom": ["pi.terminals.pane"],
-    "floating": ["local.btw.pane"]
+    "floating": ["uesyn.btw.pane"]
   },
-  "activityBar": { "order": ["local.explorer.tree", "local.changes.navigator"], "hidden": [] },
-  "icons": { "local.changes.navigator": "branch" }
+  "activityBar": { "order": ["uesyn.explorer.tree", "uesyn.changes.navigator"], "hidden": [] },
+  "icons": { "uesyn.changes.navigator": "branch" }
 }
 ```
 
@@ -199,19 +196,6 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
   **Customize layout → Reset Studio preferences** clears these overrides, not
   session tabs, splits, or folds. The usual Center opening rule still applies.
 
-## Upgrading from v1 or v2
-
-Before upgrading, stop Pi and copy its entire data directory. Studio migrates
-`local.studio.preferences` to v3 on access. Existing layout and branch settings
-are preserved. Older code cannot open newer stores. Do not just switch back
-to v1: repair forward, or stop Pi and restore the full pre-upgrade copy with
-the old code. Restoring discards changes made after that copy.
-
-A failed migration may leave the defaults store broken even when Apply reports
-no failed plugins. Check server activation errors. Studio can display a fallback
-layout without defaults. Session actions do not depend on the defaults store. To open
-Coding directly, use `?app=pi.coding.app` on the session URL.
-
 ## Hosting and persistence
 
 `frame.tsx` composes the public Transcript, Composer, session commands,
@@ -239,32 +223,3 @@ From the suite root, install development dependencies with `npm install`, then r
 `npm run typecheck`. Set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` before
 `npm test`. Browser tests stage Studio and its six required plugins outside
 `node_modules` so Pi Roam resolves the host API, not the local development copy.
-
-To test migration, injected failure, forward repair and v1 backup restoration,
-set the browser test variables above and run from this directory with a
-pre-provider Studio revision (here `0d6fb3d`). The test copies both versions into
-temporary folders and calls only the isolated test server's apply API.
-
-```sh
-(
-  set -eu
-  old=$(mktemp -d)
-  trap 'rm -rf "$old"' EXIT
-  git archive 0d6fb3d:home-manager/pi-roam/plugins/studio | tar -x -C "$old"
-  STUDIO_UPGRADE_FROM="$old" node --import @earendil-works/pi-roam/v1/testing/register --test tests/upgrade.mjs
-)
-```
-
-To test v2 → v3 separately, use a v2 checkout (no browser required). This
-checks the stored layout and session actions with `pi.json` removed, reads the
-new settings through the v1 and v2 contracts, and restarts the isolated server.
-
-```sh
-(
-  set -eu
-  old=$(mktemp -d)
-  trap 'rm -rf "$old"' EXIT
-  git archive 1dbd677:home-manager/pi-roam/plugins/studio | tar -x -C "$old"
-  STUDIO_UPGRADE_FROM_V2="$old" node --import @earendil-works/pi-roam/v1/testing/register --test tests/upgrade.mjs
-)
-```

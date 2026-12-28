@@ -11,6 +11,7 @@ import server from "../server.ts";
 import { Connection } from "../contract.ts";
 
 test("owner saves a connection; agents may only read through it until disconnected", async (t) => {
+  assert.equal(Connection.name, "uesyn.github.connection");
   const values = new Map();
   let seq = 0;
   const unsupported = async () => {
@@ -37,7 +38,7 @@ test("owner saves a connection; agents may only read through it until disconnect
     })),
   );
   const k = await kindServer(
-    { name: "local.github", root: process.cwd(), server },
+    { name: "uesyn.github", root: process.cwd(), server },
     Connection,
     context,
     [{ name: "pi.secrets", facet: stub }],

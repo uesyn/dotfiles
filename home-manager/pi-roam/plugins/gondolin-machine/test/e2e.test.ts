@@ -46,7 +46,7 @@ it("starts the plugin on a real test server and reaches a Gondolin machine", { t
 				name: "Gondolin integration test",
 				workspace: things.pi,
 				input: DEFAULT_CONFIG,
-				by: { kind: "plugin", plugin: ids.plugin("gondolin.machine") },
+				by: { kind: "plugin", plugin: ids.plugin("uesyn.gondolin-machine") },
 			},
 			context,
 		);

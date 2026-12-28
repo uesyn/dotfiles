@@ -4,7 +4,7 @@ Viewers が文書を読み、行やページを描画する。Provider は注釈
 
 ## 読み取り専用の最小例
 
-`local.viewers` を `requires` に追加し、web facet で `ViewerExtensions` に登録する。`review-sdk/` は `pi-roam-studio` パッケージ内の共有ソースで、別バンドル間のモジュール変数や React Context の同一性には依存しない。
+`uesyn.viewers` を `requires` に追加し、web facet で `ViewerExtensions` に登録する。`review-sdk/` は `pi-roam-studio` パッケージ内の共有ソースで、別バンドル間のモジュール変数や React Context の同一性には依存しない。
 
 ```tsx
 import { collect, defineFacet } from "@earendil-works/pi-roam/v1";

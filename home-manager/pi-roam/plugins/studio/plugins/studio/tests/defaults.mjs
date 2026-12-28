@@ -9,8 +9,6 @@ test("Studio defaults allow partial settings and unavailable view IDs", () => {
     {},
     { sidebar: { width: 192, lowerHeight: 80 } },
     { sessions: { showBranches: false } },
-    { sessions: { showBranches: false, createAction: "unavailable.action", deleteAction: null } },
-    { sessions: { deleteAction: "" } },
     { layout: { filer: "", bottom: [] } },
     { layout: { filer: null, floating: ["plugin.view"] } },
     { activityBar: { hidden: ["optional.plugin.view"] } },
@@ -66,7 +64,7 @@ test("moving shortcuts preserves unavailable plugin positions and appends unrank
 });
 
 test("live Workbench and Btw suggestions never displace explicit choices", () => {
-  const btw = "local.btw.pane";
+  const btw = "uesyn.btw.pane";
   const all = [files, vcs, explorer, changes, btw];
   const initial = resolveLayout({}, inherit, all);
   assert.equal(initial.left, explorer);

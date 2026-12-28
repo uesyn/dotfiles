@@ -14,7 +14,7 @@ it("discovers a symlinked plugin in the shared root", async () => {
 	try {
 		const root = join(dir, "plugins");
 		await mkdir(root);
-		await symlink(fileURLToPath(new URL("../", import.meta.url)), join(root, "gondolin.machine"), "dir");
+		await symlink(fileURLToPath(new URL("../", import.meta.url)), join(root, "uesyn.gondolin-machine"), "dir");
 		server = await testServer({ sharedRoot: root }, context);
 		const things = await thingsStore(server.host, context);
 		const machine = await things.make(
@@ -23,7 +23,7 @@ it("discovers a symlinked plugin in the shared root", async () => {
 				name: "Gondolin shared root test",
 				workspace: things.pi,
 				input: DEFAULT_CONFIG,
-				by: { kind: "plugin", plugin: ids.plugin("gondolin.machine") },
+				by: { kind: "plugin", plugin: ids.plugin("uesyn.gondolin-machine") },
 			},
 			context,
 		);

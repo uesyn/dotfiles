@@ -38,13 +38,13 @@ async function fixture(t, leaveOut = []) {
 	const run = (fn) => client.root(async (ctx) => fn(await ctx.get(local.Vcs, { session }), ctx), context);
 	return { server, session, run, at: { machine, folder: server.home } };
 }
-test("Threads renames the review API without changing stored identities", () => {
-	assert.equal(local.REVIEW_TOOLS, "local__threads__tools");
-	assert.equal(local.Vcs.name, "local.threads.review");
-	assert.equal(local.ReviewComments.kind, "local.code-threads.comments");
-	assert.equal(local.ReviewToolsKind.name, "local.code-threads.tools");
+test("Threads owns both the review API and its stored identities", () => {
+	assert.equal(local.REVIEW_TOOLS, "uesyn__threads__tools");
+	assert.equal(local.Vcs.name, "uesyn.threads.review");
+	assert.equal(local.ReviewComments.kind, "uesyn.threads.comments");
+	assert.equal(local.ReviewToolsKind.name, "uesyn.threads.switches");
 	// The store contract, not just the individual table names, determines which rows are opened.
-	assert.equal(CommentsStore.name, "local.code-threads.store");
+	assert.equal(CommentsStore.name, "uesyn.threads.store");
 	const tables = [];
 	serveStore(
 		{
@@ -59,7 +59,7 @@ test("Threads renames the review API without changing stored identities", () => 
 		},
 		new Deliveries(),
 	);
-	assert.deepEqual(tables.sort(), ["local.code-threads.comments", "local.code-threads.crops"]);
+	assert.deepEqual(tables.sort(), ["uesyn.threads.comments", "uesyn.threads.crops"]);
 });
 
 test("Threads resolves old-side anchors against the standard Git backend", { timeout: 45000 }, async (t) => {

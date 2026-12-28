@@ -2,7 +2,7 @@
 {
   dotfiles.pi-roam.settings.kinds = {
     "pi.sessions.defaults".value.shared = false;
-    "local.studio.defaults" = lib.mkIf config.dotfiles.pi-roam.studio.enable {
+    "uesyn.studio.defaults" = lib.mkIf config.dotfiles.pi-roam.studio.enable {
       value = {
         sidebar = {
           width = 260;

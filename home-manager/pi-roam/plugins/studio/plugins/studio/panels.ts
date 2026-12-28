@@ -123,7 +123,7 @@ export function parseLayout(value: unknown): Layout | undefined {
   const retired = views.filter((v) => stockNavigation(v.part)).map((v) => v.pane);
   return retired.length ? close(restored, retired) : restored;
 }
-export const layoutSlot = plugin("local.studio").pageSlot<Layout>("layout", {
+export const layoutSlot = plugin("uesyn.studio").pageSlot<Layout>("layout", {
   initial,
   stored: { version: 1, parse: parseLayout },
 });

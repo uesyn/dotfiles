@@ -1,4 +1,4 @@
-// The version control plugin on a session's worker: the agents' review tools in the namespace `local__threads__tools`, given through
+// The version control plugin on a session's worker: the agents' review tools in the namespace `uesyn__threads__tools`, given through
 // the review tools thing in effect, each while its switch is on (`switchedTools`), with the kind's own make, config and
 // switch. A comment is placed where the calling conversation works, read from the open harness at the call.
 

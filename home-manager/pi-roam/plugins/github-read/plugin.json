@@ -1,5 +1,5 @@
 {
-  "name": "local.github",
+  "name": "uesyn.github",
   "version": "0.2.0",
   "requires": ["pi.secrets"],
   "title": "GitHub Read Only",

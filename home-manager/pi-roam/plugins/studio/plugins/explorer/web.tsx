@@ -10,7 +10,7 @@ import { conversationRoute } from "../../review-sdk/conversation.ts";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./plugin.ts";
 
-const token = plugin("local.explorer").sidePart<ConversationKey | undefined>("tree");
+const token = plugin("uesyn.explorer").sidePart<ConversationKey | undefined>("tree");
 function Explorer({ session, conversation, route }: SidePartProps<ConversationKey | undefined>) {
 	const selected = route.value ?? conversation;
 	const location = useConversationLocation(session, selected);

@@ -20,7 +20,7 @@ drafts after restarting. This packaging change does not rename RPCs or tables.
 
 ### Migrating to the Threads review RPC v2
 
-`local.threads.review` no longer provides `stack`, `files` or `patch`. Use the
+`uesyn.threads.review` no longer provides `stack`, `files` or `patch`. Use the
 standard `Vcs` remote for these calls. Import VCS schemas, types and constants
 directly from Pi Roam instead of relying on the Threads contract to re-export them:
 
@@ -69,6 +69,6 @@ the development SDK. Set `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` to run
 them. `npm pack` generates the distribution, including the PDF.js licenses.
 
 External plugins import `pi-roam-studio/contract.web` and `pi-roam-studio/annotations`;
-declare `local.viewers` in `requires` when contributing to `ViewerExtensions`.
+declare `uesyn.viewers` in `requires` when contributing to `ViewerExtensions`.
 See [Annotation API](../plugins/viewers/ANNOTATIONS.md). Importing a contract is not a
 substitute for loading the plugin in Pi Roam.

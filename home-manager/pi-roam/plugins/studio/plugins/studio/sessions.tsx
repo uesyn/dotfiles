@@ -56,7 +56,7 @@ function Create({ place, row }: { place: WorkspaceId; row: RailRow }) {
   const target = useContext(CreationTarget);
   const access = useWorkspace(place, makes);
   const creation = useRegistry(CodingRailActions)?.find(
-    (action) => action.id === "local.worktree-session.new-session" && (action.appliesTo?.(row) ?? true),
+    (action) => action.id === "uesyn.worktree-session.new-session" && (action.appliesTo?.(row) ?? true),
   );
   const action = useAction();
   if (access.kind !== "ready" || !mayMake(access.held.data.makes, SessionWorkspace) || !access.held.can.make)
@@ -392,7 +392,7 @@ function SessionFilters({
 }) {
   const { t } = useMessages(messages);
   const places = useRolePlaces(root, {});
-  const archived = useArchived(root, { screen: "local.studio" });
+  const archived = useArchived(root, { screen: "uesyn.studio" });
   const live = places.kind === "ready" ? places.rows : undefined;
   const loaded = archived.kind === "ready" ? archived.rows : undefined;
   const count = useMemo(() => live?.filter((row) => row.kind === SessionWorkspace.name).length, [live]);

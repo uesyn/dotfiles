@@ -1,5 +1,5 @@
 {
-  "name": "local.changes",
+  "name": "uesyn.changes",
   "version": "0.1.0",
   "title": "Review changes",
   "description": "Browse revision ranges and open individual diffs.",
@@ -8,6 +8,6 @@
     "pi.sessions",
     "pi.transcript",
     "pi.vcs",
-    "local.viewers"
+    "uesyn.viewers"
   ]
 }

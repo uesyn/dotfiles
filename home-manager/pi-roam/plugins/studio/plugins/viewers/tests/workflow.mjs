@@ -49,7 +49,7 @@ for (const mode of [
 					version: "0.1.0",
 					title: "Annotation probe",
 					description: "Test only",
-					requires: ["local.viewers"],
+					requires: ["uesyn.viewers"],
 				}),
 			);
 			// Use the packed manifest for both the dependency and its install path.
@@ -125,7 +125,7 @@ for (const mode of [
 		t.after(() => h.close(ctx));
 		const base = `/w/${pi}/${h.session}`;
 		const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
-		if (mode === "studio") await ui.open(`${base}?app=local.studio.app`);
+		if (mode === "studio") await ui.open(`${base}?app=uesyn.studio.app`);
 		async function show(part) {
 			if (mode !== "studio") return ui.open(`${base}/-/~side/${part}`);
 			const button = `[data-studio-tool="${part}"]`;
@@ -134,13 +134,13 @@ for (const mode of [
 		}
 		if (mode === "studio") {
 			// Workbench should integrate without a manual Filer assignment or pi.json.
-			await visible('[data-studio-lower="local.explorer.tree"]');
-			await visible('[data-studio-tool="local.changes.navigator"]');
+			await visible('[data-studio-lower="uesyn.explorer.tree"]');
+			await visible('[data-studio-tool="uesyn.changes.navigator"]');
 			assert.deepEqual(
 				await b.evaluate(`Array.from(document.querySelectorAll('[data-studio-tool]'), el => el.dataset.studioTool).slice(0, 3)`),
-				["local.explorer.tree", "local.changes.navigator", "pi.terminals.pane"],
+				["uesyn.explorer.tree", "uesyn.changes.navigator", "pi.terminals.pane"],
 			);
-		} else await show("local.explorer.tree");
+		} else await show("uesyn.explorer.tree");
 		if (media) {
 			const pdf = '[data-explorer] button[title$="/sample.pdf"]';
 			await visible(pdf);
@@ -205,7 +205,7 @@ for (const mode of [
 				);
 				const png = await b.evaluate(`document.querySelector('${canvas}').toDataURL().split(',')[1]`);
 				await writeFile(join(folder, "sample.png"), Buffer.from(png, "base64"));
-				await show("local.explorer.tree");
+				await show("uesyn.explorer.tree");
 				const image = '[data-explorer] button[title$="/sample.png"]';
 				await visible(image);
 				await b.click(image);
@@ -308,7 +308,7 @@ for (const mode of [
 			);
 			await visible('[data-resource="file"] [data-vcs-thread]');
 		}
-		await show("local.changes.navigator");
+		await show("uesyn.changes.navigator");
 		if (mode === "without-threads") {
 			const child = `[data-review-file="${nested}"]`;
 			await visible(child);
@@ -318,7 +318,7 @@ for (const mode of [
 			await visible('[data-resource="diff"] [data-vcs-line="new:12"]');
 			await b.reload();
 			await b.wait(`document.querySelector('[data-resource="diff"]')?.innerText.includes('after')`);
-			await show("local.changes.navigator");
+			await show("uesyn.changes.navigator");
 		}
 		const changed = '[data-review-file="example.ts"]';
 		await visible(changed);
