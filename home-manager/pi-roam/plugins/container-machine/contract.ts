@@ -1,4 +1,16 @@
-import { admin, arr, type IdOf, method, nul, obj, oneOf, Server, type Static, str } from "@earendil-works/pi-roam/v1";
+import {
+	admin,
+	arr,
+	type IdOf,
+	method,
+	nul,
+	obj,
+	oneOf,
+	Server,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { messages } from "./messages.ts";
 import { containerPlugin } from "./plugin.ts";
@@ -36,8 +48,9 @@ export const ContainerMachine = containerPlugin.thing("existing", {
 	implements: Machine,
 	version: 1,
 	make: { atLeast: admin, for: "people" },
+	placeAtLeast: admin,
 	input: LocalConfig,
-	state: { config: LocalConfig },
+	state: { config: union([LocalConfig, nul()]) },
 	methods: { configure: method(LocalConfig, nul()) },
 	ticks: {
 		edit: { label: messages.message("tickEdit"), for: "people", gives: ["config", "configure"], atLeast: admin },

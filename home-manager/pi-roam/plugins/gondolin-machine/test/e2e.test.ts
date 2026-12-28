@@ -40,19 +40,19 @@ it("starts the plugin on a real test server and reaches a Gondolin machine", { t
 	try {
 		server = await testServer({ plugins: [copy, TEST_MODEL_PROVIDER] }, context);
 		const things = await thingsStore(server.host, context);
+		const principal = await owner(server, context);
 		const made = await things.make(
 			{
 				kind: GondolinMachine.name,
 				name: "Gondolin integration test",
 				workspace: things.pi,
 				input: DEFAULT_CONFIG,
-				by: { kind: "plugin", plugin: ids.plugin("uesyn.gondolin-machine") },
+				by: { kind: "person", person: principal.person },
 			},
 			context,
 		);
 		// The created kind implements Machine.
 		const machine = made as MachineId;
-		const principal = await owner(server, context);
 		const lifecycle = async (op: "start" | "stop") =>
 			server!.host.root(
 				async (ctx) => {

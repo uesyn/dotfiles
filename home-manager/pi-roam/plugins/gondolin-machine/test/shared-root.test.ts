@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ids, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
+import { owner, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { DEFAULT_CONFIG, GondolinMachine } from "../contract.ts";
 
 it("discovers a symlinked plugin in the shared root", async () => {
@@ -23,7 +23,7 @@ it("discovers a symlinked plugin in the shared root", async () => {
 				name: "Gondolin shared root test",
 				workspace: things.pi,
 				input: DEFAULT_CONFIG,
-				by: { kind: "plugin", plugin: ids.plugin("uesyn.gondolin-machine") },
+				by: { kind: "person", person: (await owner(server, context)).person },
 			},
 			context,
 		);

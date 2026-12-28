@@ -35,13 +35,12 @@ for (const git of [true, false]) {
         ctx,
       );
       t.after(() => page.close(ctx));
-      // Even explicit legacy choices must not restore the stock navigation panes.
       writeFileSync(
         resolve(page.server.dataDir, "pi.json"),
         JSON.stringify({
           kinds: {
             "uesyn.studio.defaults": {
-              value: { layout: { filer: "pi.files.pane", right: [] }, activityBar: { hidden: [] } },
+              value: { layout: { filer: "uesyn.explorer.tree", right: [] }, activityBar: { hidden: [] } },
             },
           },
         }),

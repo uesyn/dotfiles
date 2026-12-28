@@ -9,7 +9,7 @@ import { OneThing, Things, makeWorkspace } from "@earendil-works/pi-roam/v1/serv
 import { Files } from "@earendil-works/pi-roam/v1/files";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { owner, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { owner, person, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Deliveries, reviewKey } from "../send.ts";
 import { CommentsStore, serveStore } from "../store.ts";
 import * as local from "../contract.ts";
@@ -59,7 +59,7 @@ test("Threads owns both the review API and its stored identities", () => {
 		},
 		new Deliveries(),
 	);
-	assert.deepEqual(tables.sort(), ["uesyn.threads.comments", "uesyn.threads.crops"]);
+	assert.deepEqual(tables.sort(), ["uesyn.threads.shared-comments", "uesyn.threads.shared-crops"]);
 });
 
 test("Threads resolves old-side anchors against the standard Git backend", { timeout: 45000 }, async (t) => {
@@ -92,10 +92,11 @@ test("Threads resolves old-side anchors against the standard Git backend", { tim
 			ctx,
 		);
 	});
-	const draft = await server.host.root(
-		async (ctx) => (await ctx.get(CommentsStore, {})).get({ session, comment }, ctx),
+	const [draft] = await server.host.root(
+		async (ctx) => (await ctx.get(CommentsStore, {})).list({ session, includeDrafts: true }, ctx),
 		context,
 	);
+	assert.equal(draft.comment, comment);
 	assert.equal(draft.state, "draft");
 	assert.equal(draft.anchor.side, "old");
 	assert.deepEqual(draft.anchor.quote, ["const a=2;"]);
@@ -131,10 +132,11 @@ test(
 		});
 		const restarted = await server.restart(context);
 		t.after(() => restarted.close(context));
-		const saved = await restarted.host.root(
-			async (ctx) => (await ctx.get(CommentsStore, {})).get({ session, comment }, ctx),
+		const [saved] = await restarted.host.root(
+			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session, includeDrafts: true }, ctx),
 			context,
 		);
+		assert.equal(saved.comment, comment);
 		assert.equal(saved.state, "draft");
 		assert.equal(saved.body, "Check this line");
 		assert.deepEqual(saved.anchor.range, { from: "source", to: "source" });
@@ -199,11 +201,11 @@ test("reopening a review after publication failure never delivers the input twic
 			"s",
 			["a"],
 			async () => {
-				throw new Error("not yours");
+				throw new Error("send permission revoked");
 			},
 			fail,
 		),
-		/not yours/,
+		/send permission revoked/,
 	);
 	await deliveries.send("s", ["b", "a"], submit, async () => {});
 	deliveries.assertIdle("s", "a");
@@ -308,7 +310,7 @@ test("delivery failure releases waiting readers without opening the drafts", asy
 });
 
 test(
-	"saved crops survive restart and a multi-region send; only the owner can preview drafts",
+	"session members share saved crops across restart; only Send publishes them to agents",
 	{ timeout: 45000 },
 	async (t) => {
 		const { server, run, at, session } = await fixture(t);
@@ -337,26 +339,42 @@ test(
 		}
 		const restarted = await server.restart(context);
 		t.after(() => restarted.close(context));
-		const client = await restarted.client(await owner(restarted, context), context);
-		await client.root(async (ctx) => {
-			const review = await ctx.get(local.Vcs, { session });
-			const thread = ids[0];
+		const as = async (role, fn) => {
+			const member = await person(restarted, { name: role, in: [session], role }, context);
+			const client = await restarted.client(member, context);
+			return client.root(async (ctx) => fn(await ctx.get(local.Vcs, { session }), ctx), context);
+		};
+		const thread = ids[0];
+		await as("viewer", async (review, ctx) => {
 			assert.equal((await review.preview({ thread }, ctx)).data, images[0]);
+			assert.deepEqual((await review.list({}, ctx)).page, []);
 			await assert.rejects(review.region({ thread }, ctx));
-			await restarted.host.root(async (root) => {
-				const store = await root.get(CommentsStore, {});
-				await assert.rejects(store.region({ session, thread, viewer: "other" }, root));
-			}, context);
+			await assert.rejects(review.send({ ids }, ctx));
+			await assert.rejects(review.edit({ comment: thread, body: "not allowed" }, ctx));
+			await assert.rejects(review.remove({ comment: thread }, ctx));
+		});
+		await as("editor", async (review, ctx) => {
+			await review.edit({ comment: thread, body: "Edited by a collaborator" }, ctx);
+		});
+		await as("participant", async (review, ctx) => {
+			await assert.rejects(review.edit({ comment: thread, body: "not allowed" }, ctx));
 			await assert.rejects(review.send({ ids: [thread, thread], requestId: "duplicate" }, ctx));
 			await assert.rejects(review.region({ thread }, ctx));
-			await review.send({ ids }, ctx);
+			assert.equal((await review.send({ ids }, ctx)).sent, 2);
+			assert.equal((await review.list({ thread }, ctx)).page[0].body, "Edited by a collaborator");
+			await assert.rejects(review.resolve({ comment: thread, resolved: true }, ctx));
+			await review.reply({ comment: thread, body: "Shared reply" }, ctx);
+		});
+		await as("editor", async (review, ctx) => {
 			for (const [i, id] of ids.entries()) {
 				for (const resolved of [true, false]) {
 					await review.resolve({ comment: id, resolved }, ctx);
 					assert.equal((await review.region({ thread: id }, ctx)).data, images[i]);
 				}
 			}
-		}, context);
+			await review.remove({ comment: thread }, ctx);
+			await assert.rejects(review.preview({ thread }, ctx));
+		});
 		assert.deepEqual(restarted.errors, []);
 	},
 );

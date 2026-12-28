@@ -1,4 +1,4 @@
-// A person's review drafts, delivered to the session's main agent (`Vcs.send`): one input by that person, placed as the
+// A session's review drafts, delivered to the session's main agent (`Vcs.send`): one input by that person, placed as the
 // server through the sessions plugin's `SessionControl` as the plugin's own entry kind (`ReviewComments`). The model
 // reads the person's sender block, then a bounded JSON payload with one item per selection: its file, side and lines,
 // the lines' text and what the person says. Who sent them is the call's principal; Send is held until the input is
@@ -86,7 +86,7 @@ export class Deliveries {
 		const { promise, resolve } = Promise.withResolvers<void>();
 		for (const key of keys) this.#pending.set(key, promise);
 		try {
-			// Revalidate ownership and draft state even on a publication-only retry.
+			// Revalidate access and draft state even on a publication-only retry.
 			await deliver(publishOnly);
 			if (!publishOnly) for (const key of keys) this.#unpublished.set(key, digest);
 			// Only retry the idempotent store write. Never enqueue a second agent input.

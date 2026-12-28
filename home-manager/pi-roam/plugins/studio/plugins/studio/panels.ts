@@ -60,7 +60,6 @@ const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) =
 export function parseLayout(value: unknown): Layout | undefined {
   if (!value || typeof value !== "object") return;
   const { tree: raw, views: stored, focus, folded, lower, center } = value as Layout;
-  const { floating: legacy } = value as { floating?: { tree: unknown; focus: PaneId } };
   const tree = parsePaneTree(raw);
   if (
     !tree ||
@@ -74,19 +73,7 @@ export function parseLayout(value: unknown): Layout | undefined {
     return;
   const ids = new Set(panesOf(tree));
   if (!ids.has(focus)) return;
-  // Older version-1 slots used a second pane tree. Keep each view and its route, not
-  // the old tab order, splits or selection. Never restore an open modal.
-  const dialogs = new Set<PaneId>();
-  if (legacy != null) {
-    const overlay = parsePaneTree(legacy.tree);
-    if (!overlay || !legacy.focus || groupOf(overlay, legacy.focus)?.active !== legacy.focus) return;
-    for (const id of panesOf(overlay)) {
-      if (ids.has(id)) return;
-      dialogs.add(id);
-    }
-  }
   ids.delete(chat);
-  const views: View[] = [];
   const seen = new Set<PaneId>();
   for (const v of stored) {
     if (
@@ -95,6 +82,7 @@ export function parseLayout(value: unknown): Layout | undefined {
       !v.pane ||
       v.pane === chat ||
       seen.has(v.pane) ||
+      stockNavigation(v.part) ||
       (v.dialog !== undefined && v.dialog !== true) ||
       !strings(v.piece) ||
       !(
@@ -106,15 +94,11 @@ export function parseLayout(value: unknown): Layout | undefined {
     )
       return;
     seen.add(v.pane);
-    if (dialogs.delete(v.pane)) views.push({ ...v, dialog: true, back: null });
-    else {
-      if (v.dialog ? ids.has(v.pane) : !ids.delete(v.pane)) return;
-      views.push(v);
-    }
+    if (v.dialog ? ids.has(v.pane) : !ids.delete(v.pane)) return;
   }
-  if (ids.size || dialogs.size) return;
+  if (ids.size) return;
   const { mobile, mobilePins } = value as Layout;
-  const restored = tidy({
+  return tidy({
     ...(strings(mobilePins)
       ? {
           mobilePins: [...new Set(mobilePins)].filter(
@@ -125,14 +109,12 @@ export function parseLayout(value: unknown): Layout | undefined {
     ...(strings(mobile) ? { mobile: [...new Set(mobile)].filter((id) => id === chat || seen.has(id)) } : {}),
     tree,
     activeDialog: null,
-    views,
+    views: stored,
     focus,
     folded,
     center,
     lower: typeof lower === "string" ? lower : null,
   });
-  const retired = views.filter((v) => stockNavigation(v.part)).map((v) => v.pane);
-  return retired.length ? close(restored, retired) : restored;
 }
 export const layoutSlot = plugin("uesyn.studio").pageSlot<Layout>("layout", {
   initial,

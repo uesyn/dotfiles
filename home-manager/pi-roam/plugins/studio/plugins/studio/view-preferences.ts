@@ -28,9 +28,9 @@ export function resolveLayout(
     return true;
   }
   let left = "";
-  if (personal.filer && claim(explorer)) left = explorer;
+  if (personal.filer === explorer && claim(explorer)) left = explorer;
   for (const zone of zones) choices[zone] = personal[zone]?.filter(claim) ?? [];
-  if (personal.filer == null && layout?.filer && claim(explorer)) left = explorer;
+  if (personal.filer == null && layout?.filer === explorer && claim(explorer)) left = explorer;
   for (const zone of zones) {
     if (personal[zone] == null) choices[zone] = layout?.[zone]?.filter(claim) ?? [];
   }

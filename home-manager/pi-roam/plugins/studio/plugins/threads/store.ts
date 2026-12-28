@@ -1,18 +1,15 @@
-// The review store on the server (`CommentsStore`): every session's review comments, keyed by (session, comment). It
-// checks no caller: `Vcs` admits them and decides whose comment a change may touch.
+// The review store on the server (`CommentsStore`): every session's review comments, keyed by (session, comment).
 
 import {
 	and,
-	or,
 	ne,
-	callerKeyOf,
+	bool,
 	arr,
 	Caller,
 	EpochMs,
 	epochNow,
 	epochPlus,
 	eq,
-	evolveTable,
 	type FacetHost,
 	invalid,
 	json,
@@ -27,7 +24,7 @@ import {
 	type Tx,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { Anchor, AnchorV1, Comment, CommentId, CommentState, Snapshot } from "./contract.ts";
+import { Anchor, Comment, CommentId, CommentState, Snapshot } from "./contract.ts";
 import type { Deliveries } from "./send.ts";
 import { messages } from "./messages.ts";
 import { vcsPlugin } from "./plugin.ts";
@@ -38,7 +35,7 @@ export const CommentsStore = vcsPlugin.local("store", {
 	params: {},
 	members: {
 		/** Session `session`'s comments, oldest first. */
-		comments: queries(Comment, { ofSession: obj({ session: SessionId, viewer: str() }) }),
+		comments: queries(Comment, { ofSession: obj({ session: SessionId, includeDrafts: bool() }) }),
 		/**
 		 * A new comment in `session` (a thread's start without `parent`, else a reply on its thread's anchor), its state
 		 * `state`; answers its id. A reply to a comment the session doesn't have is refused.
@@ -57,11 +54,9 @@ export const CommentsStore = vcsPlugin.local("store", {
 			obj({ comment: CommentId }),
 		),
 		/** Session `session`'s comments now, oldest first (index `by_time`: a session's comments, tens). */
-		list: method(obj({ session: SessionId }), arr(Comment)),
-		/** Drafts require the owner's key, supplied only by the person-facing preview RPC. */
-		region: method(obj({ session: SessionId, thread: CommentId, viewer: opt(str()) }), obj({ data: Snapshot })),
-		/** Comment `comment` of `session` as stored, refused when it is gone. */
-		get: method(obj({ session: SessionId, comment: CommentId }), Comment),
+		list: method(obj({ session: SessionId, includeDrafts: bool() }), arr(Comment)),
+		/** Only the person-facing preview RPC includes draft images. */
+		region: method(obj({ session: SessionId, thread: CommentId, includeDrafts: bool() }), obj({ data: Snapshot })),
 		/** Changes what comment `comment` says. */
 		edit: method(obj({ session: SessionId, comment: CommentId, body: str() })),
 		/** Sets the state of `comment`'s whole thread: its start and every reply but drafts. */
@@ -76,15 +71,14 @@ export const CommentsStore = vcsPlugin.local("store", {
 });
 
 /** One row per comment. Index `by_time`: a session's comments in the order they were written. */
-const CommentsV1 = vcsPlugin.table("comments", {
+const Comments = vcsPlugin.table("shared-comments", {
 	version: 1,
 	columns: {
 		session: SessionId,
 		comment: str<CommentId>(),
 		parent: str(),
-		anchor: json(AnchorV1, { version: 1 }),
+		anchor: json(Anchor, { version: 1 }),
 		body: str(),
-		owner: str(),
 		author: json(Caller, { version: 1 }),
 		authorName: str(),
 		at: EpochMs,
@@ -94,13 +88,8 @@ const CommentsV1 = vcsPlugin.table("comments", {
 	indexes: { by_time: ["session", "at"] },
 });
 
-// A v1 line anchor already satisfies v2. Chord validates it on read; no bulk rewrite.
-const Comments = evolveTable(CommentsV1, (table) =>
-	table.json("anchor", json(Anchor, { version: 2, migrate: (old) => old as Anchor })),
-);
-
 // Only the opening comment owns a crop. It follows the draft's lifetime, not a file path.
-const Crops = vcsPlugin.table("crops", {
+const Crops = vcsPlugin.table("shared-crops", {
 	version: 1,
 	columns: { session: SessionId, comment: str<CommentId>(), data: str() },
 	key: ["session", "comment"],
@@ -112,13 +101,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 		const comments = self.table(Comments);
 		const crops = self.table(Crops);
 		// Index `by_time`: the session fixed, then `at`.
-		const ofSession = ({ session, viewer }: { session: SessionId; viewer: string }) =>
+		const ofSession = ({ session, includeDrafts }: { session: SessionId; includeDrafts: boolean }) =>
 			query(Comments)
-				.where((c) =>
-					viewer === ""
-						? eq(c.session, session)
-						: and(eq(c.session, session), or(ne(c.state, "draft"), eq(c.owner, viewer))),
-				)
+				.where((c) => includeDrafts ? eq(c.session, session) : and(eq(c.session, session), ne(c.state, "draft")))
 				.orderBy((c) => c.at, "asc");
 		/** When a comment of `session` written now was written: now, or just after its newest, so the order is kept. */
 		const nextAt = async (tx: Tx, session: SessionId): Promise<EpochMs> => {
@@ -134,8 +119,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 			if (row === undefined) throw noComment(comment);
 			return row;
 		};
+		const visible = ({ session: _session, ...row }: Awaited<ReturnType<typeof stored>>): Comment => row;
 		return {
-			comments: self.queries(comments, { map: ({ session: _session, owner: _owner, ...row }) => row }, { ofSession }),
+			comments: self.queries(comments, { map: visible }, { ofSession }),
 			add: ({ session, parent, anchor, snapshot, body, author, authorName, state }, ctx) =>
 				self.tx(async (tx) => {
 					const comment = uuidv7() as CommentId;
@@ -143,7 +129,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 					let thread = "";
 					if (parent !== undefined) {
 						const start = await stored(tx, session, parent);
-						if (start.state === "draft") throw invalid("args", "Send the draft before replying.");
+						if (start.state === "draft") throw noComment(parent);
 						// A reply joins its thread's start: threads are one level deep.
 						thread = start.parent === "" ? start.comment : start.parent;
 						where = start.anchor;
@@ -154,7 +140,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 					tx.put(comments, {
 						session,
 						comment,
-						owner: callerKeyOf(author),
 						parent: thread,
 						anchor: where,
 						body,
@@ -165,30 +150,21 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 					});
 					return { comment };
 				}, ctx),
-			list: ({ session }, ctx) =>
+			list: (args, ctx) =>
 				self.tx(async (tx) => {
 					const found: Comment[] = [];
-					for await (const { session: _session, owner: _owner, ...row } of tx.rows(
-						comments,
-						ofSession({ session, viewer: "" }),
-					))
-						found.push(row);
+					for await (const row of tx.rows(comments, ofSession(args))) found.push(visible(row));
 					return found;
 				}, ctx),
-			region: ({ session, thread, viewer }, ctx) =>
+			region: ({ session, thread, includeDrafts }, ctx) =>
 				self.tx(async (tx) => {
 					const key = { session, comment: thread };
 					const row = await tx.get(comments, key);
-					if (!row || (row.state === "draft" && viewer !== row.owner) || row.parent || !row.anchor.region)
-						throw noComment(thread);
+					if (!row || row.parent || !row.anchor.region) throw noComment(thread);
+					if (row.state === "draft" && !includeDrafts) throw noComment(thread);
 					const crop = await tx.get(crops, key);
 					if (!crop) throw noComment(thread);
 					return { data: crop.data };
-				}, ctx),
-			get: ({ session, comment }, ctx) =>
-				self.tx(async (tx) => {
-					const { session: _session, owner: _owner, ...row } = await stored(tx, session, comment);
-					return row;
 				}, ctx),
 			edit: ({ session, comment, body }, ctx) =>
 				self.tx(async (tx) => {
@@ -200,11 +176,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 			setThread: ({ session, comment, state }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await stored(tx, session, comment);
+					if (row.state === "draft") throw noComment(comment);
 					const start = row.parent === "" ? row.comment : (row.parent as CommentId);
 					const ids = [start, ...(await repliesOf(tx, session, start))];
 					for (const id of ids) {
 						const each = await tx.get(comments, { session, comment: id });
-						// A person's draft stays theirs: resolving a thread never sends it.
+						// Resolving a thread never sends its drafts.
 						if (each !== undefined && each.state !== "draft") tx.update(comments, { session, comment: id }, { state });
 					}
 					return null;
@@ -244,8 +221,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 			for await (const row of tx.rows(
 				comments,
 				query(Comments).where((c) => and(eq(c.session, session), eq(c.parent, start))),
-			))
+			)) {
 				found.push(row.comment);
+			}
 			return found;
 		}
 	});

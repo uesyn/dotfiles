@@ -10,7 +10,18 @@ The plugin never creates, starts, stops or removes a container. Configure images
 - Linux x86_64 or arm64, `sh`, `uname`, `mkdir`, `cat`, `chmod`, `id`, `stat -c`, `mktemp`, `mv -T`, `rm` and one of `sha256sum`, `shasum` or `openssl` in the container. The cache must be writable and allow execution. The selected user needs access to the working directory. Some Pi tools additionally require bash and a writable home. Minimal/distroless images may not work.
 - Test and normal connections cache the Linux binary as `~/.cache/pi-roam/bin/pi-env-<SHA256>` inside the container. If a private cache cannot be created there, the fallback is `/tmp/pi-roam-cache-<uid>`. A bind-mounted home can persist this file on the host. Every launch verifies the digest and ownership/mode. Missing or damaged binaries are uploaded via `exec -i` to a temporary file, verified, then atomically renamed. No SSH daemon or control port is needed.
 - Different versions coexist so active sessions can still start subprocesses. After disconnecting all sessions, old `pi-env-<SHA256>` files may be removed manually; the next connection restores the required version.
-- Discovery, testing, creation and retargeting require a Pi owner. Work grants access as the selected user, including mounted host files, environment and reachable services. Review inherited permissions before sharing. This is not an isolation boundary against other processes with engine access.
+
+## Permissions
+
+- **Management:** Only Pi owners can create machines, read their configuration,
+  discover and test containers or change a machine’s settings, including its working directory.
+- **Use:** Standard Machine Use and Work grants control access to the assigned
+  environment, including mounted files. Review those grants before sharing.
+- Pi Roam itself handles moving, hiding and removing the Machine entry. These
+  operations require Admin at the place; workspace Admin is not Pi ownership.
+
+## Runtime support
+
 - Docker on Linux tested. Podman and Apple container adapters are experimental; inspect formats and user options may vary by CLI version.
 
 ## Development

@@ -1,5 +1,5 @@
-import { type Context, contribute, defineFacet } from "@earendil-works/pi-roam/v1";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import { callerKeyOf, type Context, contribute, defineFacet, forbidden } from "@earendil-works/pi-roam/v1";
+import { OwnerAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	MachineHosts,
 	machineGone,
@@ -13,6 +13,10 @@ import { gondolinConnector } from "./server-connector.ts";
 import { serveTargets } from "./targets.ts";
 // @ts-expect-error -- the shared JavaScript substrate has no declarations yet
 import { validateNetworkPolicy } from "./src/config.js";
+
+function requireOwner(owner: boolean) {
+	if (!owner) throw forbidden("Only a Pi owner can manage Gondolin machines.");
+}
 
 /** Per-machine, non-secret settings; retired with the thing. */
 export const LocalSettings = gondolinPlugin.thingValue(GondolinMachine, "settings", {
@@ -106,15 +110,17 @@ export default defineFacet((host) => {
 	thingServer(host, GondolinMachine, {
 		values: [LocalSettings],
 		policy: { restrict: {} },
-		implement: ({ thing, self }) => {
+		implement: ({ thing, self, caller }) => {
+			const { owner } = self.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
 			const settings = LocalSettings.at(self, thing);
 			const states = self.registry(VmStates);
 			return {
 				status: machineStatus(self, thing),
 				vmState: () => self.derive([states], ([current]) => current[thing] ?? "stopped"),
-				config: () => settings.value,
+				config: () => self.derive([owner, settings.value], ([allowed, config]) => (allowed ? config : null)),
 				configure: async (config, ctx) => {
 					return serial.run(thing, async () => {
+						requireOwner(owner.value);
 						serial.assertPresent(thing);
 						if (!activeManager) throw new Error("Gondolin manager is unavailable");
 						if (activeManager.state(thing) !== "stopped")
@@ -126,6 +132,7 @@ export default defineFacet((host) => {
 				},
 				start: async (ctx) =>
 					serial.run(thing, async () => {
+						requireOwner(owner.value);
 						serial.assertPresent(thing);
 						if (!activeManager) throw new Error("Gondolin manager is unavailable");
 						const config = await configFor(thing, ctx);
@@ -135,6 +142,7 @@ export default defineFacet((host) => {
 					}),
 				stop: async (ctx) =>
 					serial.run(thing, async () => {
+						requireOwner(owner.value);
 						serial.assertPresent(thing);
 						if (!activeManager) throw new Error("Gondolin manager is unavailable");
 						await activeManager.stop(thing);
@@ -143,8 +151,11 @@ export default defineFacet((host) => {
 					}),
 			};
 		},
-		making: async ({ thing, input }, ctx) => {
+		making: async ({ thing, input, by }, ctx) => {
 			await serial.run(thing, async () => {
+				requireOwner(
+					by.kind === "person" && (await ctx.get(OwnerAccess, { callerKey: callerKeyOf(by) })).owner.value,
+				);
 				validateNetworkPolicy(input.networkPolicy);
 				await LocalSettings.start(thing, input, ctx);
 				serial.markMade(thing);

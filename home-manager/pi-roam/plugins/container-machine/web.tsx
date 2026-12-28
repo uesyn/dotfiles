@@ -45,6 +45,7 @@ function Settings({ held, readOnly }: ThingSettingsProps<typeof ContainerMachine
 	const saved = useWatch(held.can.edit?.config);
 	const action = useAction(held);
 	const edit = held.can.edit;
+	if (saved === null) return <p>Only a Pi owner can manage containers.</p>;
 	if (!saved || !edit) return null;
 	return (
 		<>
@@ -95,7 +96,7 @@ function Form({
 			current = false;
 		};
 	}, [api, runtime, revision, overlap, tested]);
-	if (!owner) return <p>Only a Pi owner can connect containers.</p>;
+	if (!owner) return <p>Only a Pi owner can manage containers.</p>;
 	const selected = items?.find((item) => item.id === id && item.created === created);
 	const change = (next: LocalConfig) => {
 		setConfig(next);

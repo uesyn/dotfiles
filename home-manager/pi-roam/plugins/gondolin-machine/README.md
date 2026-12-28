@@ -6,6 +6,15 @@ The settings screen covers memory, CPUs, ordered HTTP network policy, image, VMM
 
 The test server can create and reach the machine. A testServer/testHarness end-to-end test covers a session agent, Work admission and revocation, and the read tool accessing a real VM. The harness worker runs in the test process; a production separate-worker end-to-end test remains to be completed. Gondolin IPC is a capability reachable by processes allowed to access its socket; Pi Roam admission checks do not provide strong isolation between processes running as the same OS user. The host's other Pi Roam tools and services are outside this VM.
 
+## Permissions
+
+- **Management:** Only Pi owners can create machines, read their configuration,
+  change settings or start and stop a VM, with or without host mounts or a custom image.
+- **Use:** Standard Machine Use and Work grants control access to the assigned
+  environment, including mounted files. Review those grants before sharing.
+- Pi Roam itself handles moving, hiding and removing the Machine entry. These
+  operations require Admin at the place; workspace Admin is not Pi ownership.
+
 ## HTTP(S) policy
 
 Choose the default action, then add ordered allow or deny rules. The first matching
