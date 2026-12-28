@@ -12,7 +12,11 @@
   position: relative;
   box-sizing: border-box;
   isolation: isolate;
-  --row: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
+  --row: var(--semantic-dimension-size-medium);
+  /* Selection belongs to Studio's navigation, not to the hosted panes. */
+  --studio-selection: color-mix(in srgb, var(--accent) 13%, var(--panel));
+  --studio-selection-outline: inset 0 0 0 var(--semantic-dimension-border-width-default)
+    color-mix(in srgb, var(--accent) 22%, transparent);
   display: flex;
   inline-size: 100%;
   block-size: 100%;
@@ -23,8 +27,8 @@
 }
 .mark {
   display: block;
-  width: 22px;
-  height: 22px;
+  inline-size: var(--semantic-dimension-size-icon);
+  block-size: var(--semantic-dimension-size-icon);
   color: var(--accent);
 }
 .tree .name,
@@ -38,7 +42,7 @@
   padding: 0;
   background: none;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--semantic-dimension-radius-medium);
   min-inline-size: 0;
   transition:
     background-color 120ms ease,
@@ -67,16 +71,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: var(--semantic-dimension-space-padding-xx-small);
   min-height: 0;
 }
 .rail {
   background: var(--panel);
   border-inline-end: 1px solid var(--edge);
   flex: none;
-  width: var(--semantic-dimension-space-padding-xxxx-large);
+  width: var(--semantic-dimension-size-large);
   color: var(--muted);
-  padding-bottom: 7px;
+  padding-bottom: var(--semantic-dimension-space-padding-x-small);
 }
 .brand {
   display: grid;
@@ -87,9 +91,13 @@
 }
 .rail [data-icon-button] {
   flex: none;
-  inline-size: var(--row);
-  block-size: var(--row);
+  inline-size: var(--semantic-dimension-size-medium);
+  block-size: var(--semantic-dimension-size-medium);
   position: relative;
+}
+.rail [data-icon-button] svg {
+  inline-size: var(--semantic-dimension-size-icon);
+  block-size: var(--semantic-dimension-size-icon);
 }
 .rail [data-studio-toggle][aria-pressed="true"],
 .rail [data-focused],
@@ -133,7 +141,8 @@
 .heading {
   justify-content: space-between;
   border-bottom: 1px solid var(--edge);
-  padding-inline: 16px 6px;
+  padding-inline: var(--semantic-dimension-space-padding-large)
+    var(--semantic-dimension-space-padding-x-small);
   gap: 4px;
 }
 .heading strong {
@@ -149,7 +158,7 @@
   overscroll-behavior: contain;
   overflow: auto;
   scrollbar-width: thin;
-  padding: 10px 9px;
+  padding: var(--semantic-dimension-space-padding-small);
   font: var(--semantic-typography-ui-secondary);
 }
 .tree ul {
@@ -170,7 +179,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 1px;
-  min-height: 34px;
+  min-height: var(--semantic-dimension-size-medium);
 }
 .project .name {
   display: flex;
@@ -181,7 +190,7 @@
   font-weight: 610;
   flex: 1;
   min-width: 0;
-  padding: 6px 4px;
+  padding: var(--semantic-dimension-space-padding-x-small);
 }
 .name svg {
   color: var(--muted);
@@ -203,10 +212,12 @@
 .tree .session {
   display: flex;
   justify-content: flex-start;
-  gap: 10px;
+  gap: var(--semantic-dimension-space-padding-medium);
   width: 100%;
-  padding: 8px 32px 8px 16px;
-  margin: 2px 0;
+  min-block-size: var(--semantic-dimension-size-medium);
+  padding-block: var(--semantic-dimension-space-padding-x-small);
+  padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-size-medium);
+  margin: var(--semantic-dimension-space-padding-xxx-small) 0;
   font: var(--semantic-typography-ui-secondary);
   color: var(--muted);
   text-align: start;
@@ -216,9 +227,10 @@
   flex: 1;
 }
 .tree .session[aria-current] {
-  background: var(--wash);
+  background: var(--studio-selection);
+  box-shadow: var(--studio-selection-outline);
   color: var(--accent);
-  font-weight: 550;
+  font-weight: 600;
 }
 .time {
   font: var(--semantic-typography-ui-secondary);
@@ -235,6 +247,8 @@
 }
 .session[aria-current] .dot {
   background: currentColor;
+  box-shadow: 0 0 0 var(--semantic-dimension-border-width-large)
+    color-mix(in srgb, currentColor 14%, transparent);
 }
 .session .dot[data-status="working"] {
   background: var(--semantic-color-text-positive);
@@ -270,17 +284,20 @@
   flex: none;
   display: flex;
   align-items: center;
-  height: 100%;
-  border-inline-end: var(--semantic-dimension-border-width-default) solid var(--edge);
+  height: min(
+    var(--semantic-dimension-size-medium),
+    calc(100% - var(--semantic-dimension-space-padding-x-small))
+  );
+  margin-inline-start: var(--semantic-dimension-space-padding-x-small);
+  border-radius: var(--semantic-dimension-radius-medium);
   max-width: min(15rem, 60vw);
   color: var(--muted);
 }
 .tab[data-active],
 .welcome {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: inset 0 var(--semantic-dimension-border-width-default)
-    var(--semantic-color-background-fill-selected);
+  background: var(--studio-selection);
+  color: var(--accent);
+  box-shadow: var(--studio-selection-outline);
 }
 .tab .tabTitle {
   display: flex;
@@ -292,6 +309,9 @@
   block-size: 100%;
   color: inherit;
   font: var(--semantic-typography-ui-secondary);
+}
+.tab[data-active] .tabTitle {
+  font-weight: 600;
 }
 .tab .tabTitle::after {
   content: none;
@@ -422,10 +442,14 @@
 }
 .shell[data-phone] .project .name,
 .shell[data-phone] .tree .session {
-  min-height: var(--semantic-dimension-space-padding-xxxx-large);
+  min-height: var(--semantic-dimension-size-x-large);
   font: var(--semantic-typography-ui-primary);
 }
+.shell[data-phone] .tree {
+  padding: var(--semantic-dimension-space-padding-medium);
+}
 .shell[data-phone] .tree .session {
+  margin-block: var(--semantic-dimension-space-padding-xx-small);
   padding-inline-end: var(--semantic-dimension-size-large);
 }
 .drawerFooter {
@@ -480,7 +504,7 @@
   padding-top: var(--title-row-block-size, 0px);
 }
 .shell[data-row="shared"] {
-  --row: var(--title-row-block-size, 40px);
+  --row: var(--title-row-block-size, var(--semantic-dimension-size-large));
 }
 .grip {
   position: absolute;

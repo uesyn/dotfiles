@@ -40,7 +40,15 @@ export type Targets = {
 };
 export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" | "above" | "below" | "floating" }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
       <rect x="2" y="3" width="16" height="14" rx="2" />
       {(edge === "above" || edge === "below") && (
         <rect x="12" y={edge === "above" ? 3 : 10} width="6" height="7" fill="currentColor" />

@@ -15,12 +15,9 @@
     var(--semantic-color-border-secondary);
   margin-block: var(--semantic-dimension-space-padding-x-small);
 }
-.tools [aria-pressed="true"]::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  block-size: var(--semantic-dimension-size-icon);
-  border-inline-start: var(--semantic-dimension-border-width-focus-ring) solid
+/* Elanor uses ::before for the compact button's hover and touch fill. */
+.tools [aria-pressed="true"] {
+  box-shadow: inset var(--semantic-dimension-border-width-focus-ring) 0
     var(--semantic-color-background-fill-selected);
 }
 .hint {

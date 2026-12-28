@@ -64,13 +64,16 @@
   max-inline-size: min(100%, 12rem);
   min-inline-size: 0;
   box-sizing: border-box;
-  border-inline-end: var(--line) solid var(--edge);
+  border-radius: var(--semantic-dimension-radius-medium);
   color: var(--semantic-color-text-secondary);
 }
 .shortcut[data-current] {
-  background: var(--semantic-color-background-canvas);
-  color: var(--semantic-color-text-primary);
-  box-shadow: inset 0 var(--line) var(--semantic-color-background-fill-selected);
+  background: var(--studio-selection);
+  color: var(--semantic-color-text-link);
+  box-shadow: var(--studio-selection-outline);
+}
+.shortcut[data-current] .tab {
+  font-weight: 600;
 }
 .shortcut .tab {
   display: flex;

@@ -528,10 +528,16 @@ test(
     await absent(row(second));
     await absent(`[data-studio-tab="${second}"]`);
     await visible(row(session) + "[aria-current]");
+    const desktopRow = await b.box(row(session));
     await b.size(PHONE);
     await visible("[data-studio][data-phone]");
     await b.click("[data-studio-toggle]");
     await visible(menu(session));
+    // Compact desktop spacing must not shrink the phone's touch targets.
+    const phoneRow = await b.box(row(session));
+    assert.ok(phoneRow.height > desktopRow.height && phoneRow.height >= 44);
+    const more = await b.box(menu(session));
+    assert.ok(more.width >= 32 && more.height >= 32);
     await b.click(menu(session));
     await pick(session, "archive");
     await visible(confirm);
