@@ -32,6 +32,14 @@
     }@inputs:
     let
       lib = {
+        # The official server's upstream repository is on public GitHub.
+        publicGitHubHost =
+          system:
+          let
+            homepage = nixpkgs.legacyPackages.${system}.github-mcp-server.meta.homepage;
+          in
+          builtins.head (builtins.match "https://([^/]+)/github/github-mcp-server/?" homepage);
+
         forAllSystems = nixpkgs.lib.genAttrs [
           "x86_64-linux"
           "aarch64-linux"
@@ -50,6 +58,7 @@
           modules = [
             self.homeManagerModules.default
             {
+              dotfiles.pi-roam.github-mcp.hosts = [ (lib.publicGitHubHost system) ];
               dotfiles.pi.extensions.confluence-readonly.enable = false;
               dotfiles.pi.extensions.bash-sandbox.enable = false;
               dotfiles.pi.gondolinSandbox = {

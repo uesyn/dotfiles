@@ -1,5 +1,7 @@
 { config, lib, ... }:
 {
+  dotfiles.pi-roam.github-mcp.enable = lib.mkDefault true;
+
   dotfiles.pi-roam.settings.kinds = {
     "pi.sessions.defaults".value.shared = false;
     "uesyn.studio.defaults" = lib.mkIf config.dotfiles.pi-roam.studio.enable {

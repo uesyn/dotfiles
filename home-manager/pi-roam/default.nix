@@ -14,6 +14,8 @@ in
 {
   imports = [
     ./settings.nix
+    ./mcp.nix
+    ./github-mcp.nix
     ./review-workbench.nix
   ];
 

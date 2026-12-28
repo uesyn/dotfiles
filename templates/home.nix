@@ -1,4 +1,4 @@
-{ ... }:
+{ publicGitHubHost, ... }:
 {
   # dotfiles.username = "username";
   # dotfiles.homeDirectory = "/home/username";
@@ -20,19 +20,6 @@
   #   format = "ssh";
   #   enable = true;
   # };
-
-  # dotfiles.gitCredentialOauth.device = false;
-  # dotfiles.gitCredentialOauth.ghHosts = [
-  #   { host = "github.com"; }
-  #   # Add additional GitHub Enterprise hosts. Override the bundled
-  #   # OAuth app with your own by setting the credentials:
-  #   # {
-  #   #   host = "github.example.com";
-  #   #   oauthClientId = "...";
-  #   #   oauthClientSecret = "...";
-  #   #   # oauthRedirectURL = "https://github.example.com/oauth/callback";
-  #   # }
-  # ];
 
   # Inside the nono sandbox, `gh` uses a read-only allowlist
   # (`home-manager/nono/commands/gh.nix`): only the listed subcommands run and
@@ -84,6 +71,33 @@
   # dotfiles.mise.tools = {
   #   node = "lts";
   #   python = [ "3.12" "3.11" ];
+  # };
+
+  # Pi Roam (separate from the Pi coding agent below). Studio needs the
+  # review workbench. Set studio.suite to true for a single plugin bundle.
+  # dotfiles.pi-roam = {
+  #   enable = true;
+  #   review-workbench.enable = true;
+  #   studio.enable = true;
+  #   studio.suite = false;
+  #
+  #   # Default Pi's pi.json. Do not store secrets in Nix settings.
+  #   settings.kinds."pi.sessions.defaults".value.shared = false;
+  #
+  #   # Global servers in the default Pi's mcp.json, shared across sessions.
+  #   # Use a command and args for stdio, or a URL for Streamable HTTP.
+  #   mcp.servers = {
+  #     # docs = { url = docsMcpUrl; };
+  #     # local_tools = { command = localMcpCommand; args = [ "stdio" ]; };
+  #   };
+  #
+  #   # Independent of Git credential helpers. No hosts by default here.
+  #   # Use bare hostnames, not URLs. Sign in with gh for each one.
+  #   github-mcp = {
+  #     enable = true;
+  #     readOnly = true;
+  #     hosts = [ publicGitHubHost ]; # Append enterprise hostnames here.
+  #   };
   # };
 
   # Confluence Cloud read-only Pi tool is enabled by default.

@@ -36,6 +36,26 @@ to disable it. The Pi coding agent and its configuration are separate. Stop
 Pi before switching, then run
 `home-manager switch --flake . --impure -b backup --show-trace`.
 
+## Global MCP servers
+
+Home Manager writes `dotfiles.pi-roam.mcp.servers` to the default Pi's
+`~/.config/pi/server/default/mcp.json`. Declare additional servers there,
+not in the per-session file. Do not put secrets in these options.
+
+Set `dotfiles.pi-roam.github-mcp.hosts` to a list of bare hostnames in
+private Home Manager configuration. Each distinct host gets one read-only
+GitHub MCP server. The default list is empty, including for public GitHub.
+Git's `programs.gh.gitCredentialHelper.hosts` neither adds nor removes MCP
+servers. Hostnames are visible in the Nix store. To keep the list but disable
+all GitHub MCP servers, set `dotfiles.pi-roam.github-mcp.enable = false;`.
+
+Sign in separately with `gh auth login --hostname "$host"` for each host.
+The Pi service needs access to the same CLI config and unlocked keyring.
+On startup each wrapper reads its host's stored token, ignoring token
+environment overrides. Reconnect after changing accounts. All sessions with
+access to the global server use that account; `readOnly` filters MCP tools,
+not the underlying token's permissions.
+
 ## Declarative defaults and UI edits
 
 `settings.nix` sets `dotfiles.pi-roam.settings`. Home Manager generates the

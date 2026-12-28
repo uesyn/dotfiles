@@ -8,11 +8,6 @@ let
   isLinux = pkgs.stdenv.hostPlatform.isLinux;
   git-allow = pkgs.writeShellScriptBin "git-allow" (builtins.readFile ./commands/git-allow);
   git-fixup = pkgs.writeShellScriptBin "git-fixup" (builtins.readFile ./commands/git-fixup);
-  defaultOAuthCredentials = {
-    oauthClientId = "0120e057bd645470c1ed";
-    oauthClientSecret = "18867509d956965542b521a529a79bb883344c90";
-    oauthRedirectURL = "http://localhost/";
-  };
   defaultGitIgnores = [
     ".audit/"
     ".claude/"
@@ -29,78 +24,6 @@ let
     "CRUSH.md"
     ".crush"
   ];
-  gitCredentialOauthOptions = {
-    device = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = "Use device flow for git-credential-oauth";
-    };
-    ghHosts = lib.mkOption {
-      type = lib.types.listOf (
-        lib.types.submodule {
-          options = {
-            host = lib.mkOption {
-              type = lib.types.str;
-              description = "GitHub host (e.g. \"github.com\")";
-            };
-            oauthClientId = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-              description = ''
-                OAuth app client id. When `null` (the default) the bundled
-                default credentials are used. Setting this requires
-                `oauthClientSecret` to be set as well.
-              '';
-            };
-            oauthClientSecret = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-              description = ''
-                OAuth app client secret. When `null` (the default) the bundled
-                default credentials are used. Setting this requires
-                `oauthClientId` to be set as well.
-              '';
-            };
-            oauthRedirectURL = lib.mkOption {
-              type = lib.types.nullOr lib.types.str;
-              default = null;
-              description = ''
-                OAuth redirect URL. When `null` (the default) `http://localhost/`
-                is used. Useful when running behind a reverse proxy or
-                matching a custom OAuth app's registered redirect URL.
-              '';
-            };
-          };
-        }
-      );
-      default = [
-        { host = "github.com"; }
-      ];
-      description = ''
-        GitHub hosts for OAuth credential configuration. `github.com` is
-        included by default with the bundled OAuth app. Override the
-        credentials to use your own OAuth app.
-      '';
-    };
-  };
-  git-host-config = entry: {
-    "https://${entry.host}" = {
-      oauthClientId =
-        if entry.oauthClientId == null then defaultOAuthCredentials.oauthClientId else entry.oauthClientId;
-      oauthClientSecret =
-        if entry.oauthClientSecret == null then
-          defaultOAuthCredentials.oauthClientSecret
-        else
-          entry.oauthClientSecret;
-      oauthRedirectURL =
-        if entry.oauthRedirectURL == null then
-          defaultOAuthCredentials.oauthRedirectURL
-        else
-          entry.oauthRedirectURL;
-    };
-  };
-  oauthDevice = config.dotfiles.gitCredentialOauth.device;
-  oauthHosts = config.dotfiles.gitCredentialOauth.ghHosts;
   # home-manager builds the `programs.git.hooks` linkFarm and points
   # `core.hooksPath` at it; the directory is not exposed as an option, so read
   # it back from the ini it lands in.
@@ -162,22 +85,7 @@ in
     };
   };
 
-  options.dotfiles.gitCredentialOauth = gitCredentialOauthOptions;
-
   config = {
-    assertions = [
-      {
-        assertion = lib.all (
-          entry: (entry.oauthClientId == null) == (entry.oauthClientSecret == null)
-        ) oauthHosts;
-        message = ''
-          dotfiles.gitCredentialOauth.ghHosts: oauthClientId and
-          oauthClientSecret must be set together (or both left as null
-          to use the bundled default credentials) for each host entry.
-        '';
-      }
-    ];
-    # nono: read the git/gh config (git-credential-oauth, gh CLI).
     dotfiles.nono.filesystem.read = [
       "~/.config/git"
       "~/.config/gh"
@@ -209,11 +117,6 @@ in
 
     home.sessionVariables = {
       GIT_EDITOR = "nvim";
-    };
-
-    programs.git-credential-oauth = {
-      enable = true;
-      extraFlags = if oauthDevice then [ "--device" ] else [ ];
     };
 
     programs.git-worktree-switcher.enable = true;
@@ -263,8 +166,7 @@ in
               ""
               "cache --timeout=86400"
             ];
-          }
-          // builtins.foldl' (acc: entry: acc // git-host-config entry) { } oauthHosts;
+          };
 
           pull.ff = "only";
           feature.manyFiles = true;

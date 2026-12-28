@@ -32,6 +32,8 @@
             pkgs = nixpkgs.legacyPackages.${system};
             modules = [
               dotfiles.homeManagerModules.default
+              # Pass the public GitHub host to home.nix without enabling MCP hosts.
+              { _module.args.publicGitHubHost = dotfiles.lib.publicGitHubHost system; }
               { imports = [ ./home.nix ]; }
             ];
           };
