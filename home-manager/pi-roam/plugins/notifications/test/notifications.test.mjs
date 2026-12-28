@@ -1,0 +1,117 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { defaults, preferences, selected, transition, validSubject } from "../policy.ts";
+import { subscription, publicAddress } from "../push.ts";
+import { worker } from "../sw.ts";
+import { runInNewContext } from "node:vm";
+
+test("project selection never includes sessions without projects", () => {
+	const id = randomUUID();
+	assert.equal(selected(defaults, "complete"), false);
+	const prefs = preferences({ all: false, projects: [id, id], failed: false, complete: true });
+	assert.deepEqual(prefs.projects, [id]);
+	assert.equal(selected(prefs, "complete", id), true);
+	assert.equal(selected(prefs, "failed", id), false);
+	assert.equal(selected(prefs, "complete", randomUUID()), false);
+	assert.throws(() => preferences({ ...prefs, projects: ["*"] }));
+	assert.throws(() => preferences({ ...prefs, all: 1 }));
+});
+const main = { id: 1 };
+const answered = { kind: "answered", taskId: 7, first: 41, answer: 42, last: 42, reason: "answer" };
+const text = { type: "text", text: "answer" };
+const entry = (...content) => ({ id: 42, kind: "pi.assistant", model: [{ role: "assistant", content }] });
+
+test("completion uses the run's answer even when the same commit starts another run", async () => {
+	const history = [entry(text), { id: 43, kind: "pi.user" }];
+	for (const entries of [history.slice(0, 1), history]) {
+		const read = async (id) => entries.find((e) => e.id === id);
+		assert.deepEqual(await transition(answered, main, read), { kind: "complete", id: "42" });
+	}
+	const thinking = entry({ type: "thinking", thinking: "done" });
+	assert.equal((await transition(answered, main, async () => thinking)).kind, "complete");
+});
+
+test("no completion for missing, empty, tool, terminated or cut answers", async () => {
+	for (const answer of [undefined, entry(), entry({ type: "text", text: " " }), entry(text, { type: "toolCall" })])
+		assert.equal(await transition(answered, main, async () => answer), undefined);
+	assert.equal(await transition({ ...answered, reason: "terminate" }, main, assert.fail), undefined);
+	assert.equal(await transition({ ...answered, cut: "aborted" }, main, assert.fail), undefined);
+});
+
+test("manual stop and reset are silent; failures are distinct even without new entries", async () => {
+	const failed = { kind: "unanswered", taskId: 8, reason: "model_error", last: 42 };
+	for (const reason of ["aborted", "reset"])
+		assert.equal(await transition({ ...failed, reason }, main, assert.fail), undefined);
+	assert.deepEqual(await transition(failed, main, assert.fail), { kind: "failed", id: "8" });
+	assert.deepEqual(await transition({ ...failed, taskId: 9 }, main, assert.fail), { kind: "failed", id: "9" });
+	for (const conversation of [undefined, { id: 2, owner: { taskId: 3, conversationId: 1 } }]) {
+		assert.equal(await transition(answered, conversation, assert.fail), undefined);
+		assert.equal(await transition(failed, conversation, assert.fail), undefined);
+	}
+});
+test("only known provider origins and exact subscription paths", () => {
+	const keys = { auth: "a".repeat(22), p256dh: "b".repeat(87) };
+	const id = randomUUID();
+	const urls = [
+		"fcm.googleapis.com/fcm/send",
+		"jmt17.google.com/fcm/send",
+		"fcm.googleapis.com/wp",
+		"fcm.googleapis.com/preprod/wp",
+		"web.push.apple.com",
+		"updates.push.services.mozilla.com/wpush/v2",
+	];
+	for (const url of urls) {
+		const endpoint = `https://${url}/${id}`;
+		assert.equal(subscription({ keys, endpoint }).endpoint, endpoint);
+	}
+	for (const url of [
+		"http://fcm.googleapis.com/wp",
+		"https://fcm.googleapis.com:8443/wp",
+		"https://fcm.googleapis.com/wp/..",
+		"https://fcm.googleapis.com/v1",
+		"https://fcm.googleapis.com.example.org/wp",
+		"https://example.org@fcm.googleapis.com/wp",
+		"https://fcm.googleapis.com/wp?",
+	])
+		assert.throws(() => subscription({ keys, endpoint: `${url}/${id}` }));
+	for (const ip of ["127.0.0.1", "169.254.1.1", "192.168.1.1", "::1", "::ffff:10.0.0.1", "fe80::1", "fd00::1"])
+		assert.equal(publicAddress(ip), false);
+});
+test("service worker only renders fixed text and opens a fixed location", async () => {
+	const handlers = {},
+		notes = [],
+		links = [];
+	runInNewContext(worker, {
+		self: {
+			addEventListener: (k, h) => (handlers[k] = h),
+			registration: { showNotification: (title, o) => notes.push(o.body) },
+			clients: { openWindow: (path) => links.push(path) },
+		},
+	});
+	const data = { json: () => ({ type: "update", body: "private", url: "https://example.org" }) };
+	await handlers.push({ data, waitUntil: (p) => p });
+	handlers.notificationclick({ notification: { close() {}, data }, waitUntil: (p) => p });
+	assert.deepEqual(notes, ["An update is available."]);
+	assert.deepEqual(links, ["/"]);
+});
+
+test("VAPID subject is an explicit public contact or empty to disable", () => {
+	for (const value of ["", "https://example.org/contact", "mailto:contact@example.org"])
+		assert.equal(validSubject(value), true);
+	for (const value of [
+		null,
+		3,
+		"https://localhost",
+		"https://192.168.1.1",
+		"https://example.org?a=1",
+		"https://example.org/#fragment",
+		"https://a@example.org",
+		"mailto:",
+		"mailto:a@example.org?subject=X",
+		"mailto:a@b.local",
+		"http://example.org",
+		"https://example.org/\n",
+	])
+		assert.equal(validSubject(value), false);
+});

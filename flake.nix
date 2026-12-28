@@ -59,6 +59,7 @@
             self.homeManagerModules.default
             {
               dotfiles.pi-roam.github-mcp.hosts = [ (lib.publicGitHubHost system) ];
+              dotfiles.pi-roam.notifications.enable = true;
               dotfiles.pi.extensions.confluence-readonly.enable = false;
               dotfiles.pi.extensions.bash-sandbox.enable = false;
               dotfiles.pi.gondolinSandbox = {
@@ -115,6 +116,10 @@
         pi-roam-unwrapped = self.packages.${system}.pi-roam.unwrapped;
         pi-roam-studio =
           nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi-roam/plugins/studio/package.nix
+            { };
+        pi-roam-notifications =
+          nixpkgs.legacyPackages.${system}.callPackage
+            ./home-manager/pi-roam/plugins/notifications/package.nix
             { };
         pi-roam-gondolin-machine =
           nixpkgs.legacyPackages.${system}.callPackage

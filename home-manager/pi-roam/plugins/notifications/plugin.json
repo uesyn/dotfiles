@@ -1,0 +1,8 @@
+{
+	"name": "uesyn.notifications",
+	"version": "0.1.0",
+	"title": "Notifications",
+	"description": "Opt-in Web Push for main conversation replies and failures.",
+	"icon": "notifications",
+	"requires": ["pi.coding", "pi.sessions", "pi.harness", "pi.sign-in", "pi.secrets", "pi.preferences"]
+}
