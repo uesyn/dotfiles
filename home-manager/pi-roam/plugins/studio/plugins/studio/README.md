@@ -59,8 +59,9 @@ Studio's own row instead.
 - **Session title** lists open sessions. Use ↑/↓ to reorder, × to close.
 
 The second row belongs to the session. It uses Elanor tabs and icon
-buttons with the same height tokens as Coding. The session picker, open
-tabs and launcher use Pi Roam's `RowSheet` and `ChoiceRow`. The project
+buttons with a 48px strip and 48px touch targets at default text size.
+Navigation icons are 24px; secondary actions like pin and close are 20px.
+The session picker, open tabs and launcher use Pi Roam's `RowSheet` and `ChoiceRow`. The project
 and Filer drawer stays inside Studio so its two shortcuts remain accessible
 while the drawer is open.
 
@@ -70,7 +71,8 @@ while the drawer is open.
 - **Chat** returns to the conversation without closing any views.
 - **Pinned views** stay on the scrolling strip in pin order. An unpinned
   view appears in italics only while selected. Tap its pin or double-tap its
-  title to pin it. This also keeps a file preview from being replaced.
+  title to pin it. On very narrow strips the pin is only in **Open tabs**;
+  double-tap still works. Pinning keeps a file preview from being replaced.
   Tap × on a pinned or temporary tab to close the view directly.
 - **Open tabs** counts all open views except Chat and the drawer. It lists
   pins first, then other views by recent use. Select, pin, unpin or close

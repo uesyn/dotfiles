@@ -408,9 +408,6 @@
   display: none;
 }
 .shell[data-phone] {
-  --mobile-header: calc(
-    var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small)
-  );
   flex-direction: column;
 }
 .shell[data-phone] .band,
@@ -419,7 +416,7 @@
 }
 .shell[data-phone] .sidebar {
   position: absolute;
-  top: var(--mobile-header);
+  top: var(--studio-mobile-header);
   bottom: 0;
   left: 0;
   width: min(91%, 360px);
@@ -430,19 +427,37 @@
   padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 .shell[data-phone][data-row="below"] :is(.sidebar, .backdrop) {
-  top: calc(var(--mobile-header) + var(--title-row-block-size, 0px));
+  top: calc(var(--studio-mobile-header) + var(--title-row-block-size, 0px));
 }
 .shell[data-phone] .sessions {
   height: auto;
 }
+.shell[data-phone] .heading {
+  height: var(--studio-mobile-header);
+}
+.shell[data-phone] .heading strong {
+  font-size: var(--semantic-typography-ui-primary-font-size);
+}
 .shell[data-phone] .project .add,
-.shell[data-phone] .tree .more {
-  width: var(--semantic-dimension-size-medium);
-  height: var(--semantic-dimension-size-medium);
+.shell[data-phone] .tree [data-studio-more] {
+  width: var(--studio-touch-target);
+  height: var(--studio-touch-target);
+}
+.shell[data-phone] .project .name > svg {
+  width: var(--studio-mobile-aux);
+  height: var(--studio-mobile-aux);
+}
+.shell[data-phone] .tree :is(.add, [data-studio-more]) > svg {
+  width: var(--studio-mobile-icon);
+  height: var(--studio-mobile-icon);
+}
+.shell[data-phone] .switcher :is([data-studio-regular], [data-studio-archive]),
+.shell[data-phone] .drawerFooter button {
+  min-block-size: var(--studio-touch-target);
 }
 .shell[data-phone] .project .name,
 .shell[data-phone] .tree .session {
-  min-height: var(--semantic-dimension-size-x-large);
+  min-height: var(--studio-touch-target);
   font: var(--semantic-typography-ui-primary);
 }
 .shell[data-phone] .tree {
@@ -450,7 +465,7 @@
 }
 .shell[data-phone] .tree .session {
   margin-block: var(--semantic-dimension-space-padding-xx-small);
-  padding-inline-end: var(--semantic-dimension-size-large);
+  padding-inline-end: calc(var(--studio-touch-target) + var(--semantic-dimension-space-padding-x-small));
 }
 .drawerFooter {
   display: flex;
@@ -581,7 +596,7 @@
 }
 .backdrop {
   position: absolute;
-  inset: var(--mobile-header) 0 0;
+  inset: var(--studio-mobile-header) 0 0;
   z-index: 3;
   background: var(--semantic-color-background-scrim-hover);
   border: none;

@@ -412,9 +412,9 @@ test(
     await visible(menu(session));
     // Compact desktop spacing must not shrink the phone's touch targets.
     const phoneRow = await b.box(row(session));
-    assert.ok(phoneRow.height > desktopRow.height && phoneRow.height >= 44);
+    assert.ok(phoneRow.height > desktopRow.height && phoneRow.height >= 48);
     const more = await b.box(menu(session));
-    assert.ok(more.width >= 32 && more.height >= 32);
+    assert.ok(more.width >= 48 && more.height >= 48);
     await b.click(menu(session));
     await pick(session, "archive");
     await b.click("[data-things-confirm-go]");
@@ -766,6 +766,18 @@ test(
     await visible("[data-message]");
     await b.type("[data-message]", "mobile draft");
     await openFile("alpha.txt");
+    for (const [target, icon] of [
+      ["[data-studio-toggle]", 24],
+      [filer, 24],
+      [tabs, 24],
+      ['[data-studio-sheet="views"]', 24],
+      ["[data-temporary] [data-studio-pin]", 20],
+      ["[data-temporary] [data-studio-close-view]", 20],
+    ]) {
+      const rect = await b.box(target);
+      assert.ok(rect.width >= 48 && rect.height >= 48, target);
+      assert.equal((await b.box(`${target} svg`)).width, icon, target);
+    }
     await b.click("[data-temporary] [data-studio-pin]");
     await openFile("beta.txt");
     await openFile("gamma.txt");
@@ -829,7 +841,11 @@ test(
     const closePreview = "[data-temporary] [data-studio-close-view]";
     await visible(closePreview);
     const rect = await b.box(closePreview);
-    assert.ok(rect.width >= 24 && rect.height >= 24 && rect.x + rect.width <= (await b.box(tabs)).x + 1);
+    const label = await b.box("[data-temporary] [data-studio-shortcut]");
+    const back = await b.box("[data-studio-back]");
+    assert.ok(label.width >= 48 && label.x >= back.x + back.width - 1);
+    assert.ok(label.x + label.width <= rect.x + 1);
+    assert.ok(rect.width >= 48 && rect.height >= 48 && rect.x + rect.width <= (await b.box(tabs)).x + 1);
     await b.click(closePreview);
     await visible("[data-message]");
     await b.size({ ...PHONE, width: 430 });
@@ -898,7 +914,7 @@ test(
     await b.wait(`!document.querySelector('[data-things-add-thing]')`);
     const bar = await b.box("[data-title-bar]");
     const strip = await b.box("[data-studio-view-bar]");
-    assert.equal(strip.height, 36);
+    assert.equal(strip.height, 48);
     assert.ok(strip.y >= bar.y + bar.height);
     await b.evaluate(`document.querySelector('[data-title-bar-slot="end"]').style.minWidth='144px'`);
     for (const target of ["[data-studio-toggle]", '[data-studio-sheet="sessions"]']) {
@@ -918,9 +934,9 @@ test(
       assert.ok(
         rect.x >= 0 &&
           rect.x + rect.width <= 320 &&
-          rect.width >= 24 &&
+          rect.width >= 48 &&
           rect.y >= strip.y &&
-          rect.height >= 24 &&
+          rect.height >= 48 &&
           rect.y + rect.height <= strip.y + strip.height,
         JSON.stringify(rect),
       );

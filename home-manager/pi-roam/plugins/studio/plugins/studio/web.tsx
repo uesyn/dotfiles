@@ -321,7 +321,7 @@ function Shell({
   return (
     <div
       ref={shell}
-      className={styles.shell}
+      className={phone ? `${styles.shell} ${mobileStyles.phone}` : styles.shell}
       style={{ "--sidebar": size + "px", "--reserved": Math.max(0, inset) + "px" } as React.CSSProperties}
       data-row={shared ? (inset < 0 ? "below" : "shared") : undefined}
       data-studio=""

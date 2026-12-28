@@ -1,4 +1,14 @@
-/* Match Coding's phone strip. Keep Chat and the tools outside the scroller. */
+/* The toggle and sheet rows can render outside the Studio shell. */
+.phone,
+.toggle,
+.phoneTitle,
+.mobileRow {
+  --studio-touch-target: var(--semantic-dimension-size-x-large);
+  --studio-mobile-header: var(--studio-touch-target);
+  --studio-mobile-icon: var(--semantic-dimension-size-small);
+  --studio-mobile-aux: var(--semantic-dimension-size-icon);
+}
+/* Keep Chat and the tools outside the scroller. */
 .bar {
   --line: var(--semantic-dimension-border-width-default);
   --edge: var(--semantic-color-border-secondary);
@@ -6,15 +16,15 @@
   align-items: center;
   flex: none;
   min-inline-size: 0;
-  block-size: var(--mobile-header);
+  block-size: var(--studio-mobile-header);
   background: var(--semantic-color-background-surface);
   box-shadow: inset 0 calc(-1 * var(--line)) var(--edge);
 }
 .toggle[data-icon-button],
-.bar [data-icon-button],
-.mobileRow [data-icon-button] {
-  min-inline-size: var(--semantic-dimension-size-medium);
-  min-block-size: var(--semantic-dimension-size-medium);
+.bar :is([data-studio-filer], [data-studio-sheet], [data-studio-pin], [data-studio-close-view]),
+.mobileRow > [data-icon-button] {
+  min-block-size: var(--studio-touch-target);
+  min-inline-size: var(--studio-touch-target);
   flex: none;
 }
 .slot {
@@ -32,14 +42,21 @@
   cursor: pointer;
   min-inline-size: 0;
 }
-.phoneTitle svg,
-.tab svg,
-.pin svg {
+.phoneTitle > svg,
+.shortcut .tab > svg,
+.shortcut :is([data-studio-pin], [data-studio-close-view]) > svg,
+.mobileRow > [data-icon-button] > svg {
   flex: none;
-  inline-size: var(--semantic-dimension-size-icon);
-  block-size: var(--semantic-dimension-size-icon);
+  inline-size: var(--studio-mobile-aux);
+  block-size: var(--studio-mobile-aux);
+}
+.toggle[data-icon-button] > svg,
+.bar :is([data-studio-filer], [data-studio-sheet]) > svg {
+  inline-size: var(--studio-mobile-icon);
+  block-size: var(--studio-mobile-icon);
 }
 .tabs {
+  container: studio-tabs / inline-size;
   min-inline-size: 0;
   flex: 1;
 }
@@ -60,8 +77,8 @@
   display: flex;
   flex: none;
   align-items: center;
-  block-size: var(--mobile-header);
-  max-inline-size: min(100%, 12rem);
+  block-size: var(--studio-mobile-header);
+  max-inline-size: min(100%, 16rem);
   min-inline-size: 0;
   box-sizing: border-box;
   border-radius: var(--semantic-dimension-radius-medium);
@@ -79,17 +96,29 @@
   display: flex;
   align-items: center;
   flex: 1 1 auto;
-  min-inline-size: 0;
+  min-inline-size: var(--studio-touch-target);
   block-size: 100%;
   margin: 0;
   padding: 0 var(--semantic-dimension-space-padding-medium);
   gap: var(--semantic-dimension-space-padding-x-small);
-  font: var(--semantic-typography-ui-secondary);
+  font: var(--semantic-typography-ui-primary);
   color: inherit;
   touch-action: manipulation;
 }
 .shortcut .tab:not(:last-child) {
   padding-inline-end: 0;
+}
+/* Reserve space for the name before giving up a direct action. The
+   available width depends on the host bar and the optional Filer. */
+@container studio-tabs (width < 15rem) {
+  .shortcut[data-temporary] .tab > svg {
+    display: none;
+  }
+}
+@container studio-tabs (width < 12rem) {
+  .shortcut[data-temporary] .pin {
+    display: none;
+  }
 }
 .shortcut .tab::after {
   content: none;
@@ -104,11 +133,15 @@
 }
 .count {
   position: absolute;
-  inset-inline-end: 0;
-  inset-block-end: 0;
+  inset-inline-end: var(--semantic-dimension-space-padding-xx-small);
+  inset-block-end: var(--semantic-dimension-space-padding-xx-small);
+  min-inline-size: var(--semantic-dimension-size-x-small);
+  text-align: center;
+  border-radius: var(--semantic-dimension-radius-medium);
   background: var(--semantic-color-background-surface);
   color: var(--semantic-color-text-primary);
   font: var(--semantic-typography-ui-secondary);
+  font-variant-numeric: tabular-nums;
 }
 .mobileRow {
   display: flex;
@@ -119,7 +152,7 @@
   min-inline-size: 0;
   flex: 1;
 }
-.pin[aria-pressed="true"] svg {
+.pin[aria-pressed="true"] > svg {
   fill: currentColor;
   color: var(--semantic-color-text-link);
 }
