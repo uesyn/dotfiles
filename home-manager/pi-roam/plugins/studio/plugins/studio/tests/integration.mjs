@@ -415,6 +415,11 @@ test(
     await decide(second, "confirm");
     await absent(row(second));
     await absent(`[data-studio-tab="${second}"]`);
+    await visible("[data-studio-empty]");
+    await b.wait(`location.pathname.split('/').at(-1) === '${project}'`);
+    assert.equal(await b.evaluate(`navigation.entries().some(entry => entry.url?.includes('/${second}'))`), false);
+    await visible(`[data-studio-tab="${session}"]`);
+    await b.click(row(session));
     await visible(row(session) + "[aria-current]");
     const desktopRow = await b.box(row(session));
     await b.size(PHONE);
