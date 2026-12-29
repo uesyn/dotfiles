@@ -1,21 +1,16 @@
 # Review Workbench
 
 Explorer, Review changes, Viewers and Threads live in Studio Suite's `plugins/`.
-The [suite](../README.md) and the standalone Home Manager build provide the
-same four plugin IDs. Do not load both. New SDK consumers use `pi-roam-studio`;
-the standalone build retains the `pi-roam-review-workbench` package name.
 
 ## Installation
 
-Home Manager installs one shared repository at `~/.config/pi/plugins/review-workbench`
-when Pi Roam is enabled. Set `dotfiles.pi-roam.review-workbench.enable = false` to omit
-it. Use the Plugins page to switch individual plugins on or off. Review
-changes requires Viewers. The other plugins can run independently.
+Home Manager installs [Studio Suite](../README.md) at `~/.config/pi/plugins/studio-suite`.
+Use the Plugins page to switch individual plugins on or off. Review changes
+requires Viewers. Studio requires all four review plugins.
 
-Stop Pi Roam before switching from separate plugin directories. Back up your
-data and avoid installing another copy of these plugin IDs from npm, a folder
-or a Git source alongside the shared repository. The Home Manager switch
-replaces its old four links; check loaded versions and permissions after restarting.
+Stop Pi Roam and back up its data before migrating from separate installations.
+Do not install a second copy of these plugins alongside the suite. Check loaded
+versions and permissions after restarting.
 
 ### Migrating to the Threads review RPC v3
 

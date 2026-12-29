@@ -1,6 +1,6 @@
 # Studio
 
-A session-oriented app for Pi Roam 1.12. Install Studio Suite (or all seven plugins separately),
+A session-oriented app for Pi Roam 1.12. Install Studio Suite,
 select **Studio** from the app switcher, or open `/?app=uesyn.studio.app`.
 Studio itself does not change Home, Opens with or the Coding app. On a workspace or
 session URL, replace the `app` query parameter and omit Coding-specific routes.

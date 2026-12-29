@@ -27,7 +27,7 @@ mkdir -p ~/.config/pi/plugins/studio-suite
 tar xzf pi-roam-studio-0.1.0.tgz --strip-components=1 -C ~/.config/pi/plugins/studio-suite
 ```
 
-The seven plugin IDs are `uesyn.<directory>` in either installation mode.
+The seven plugin IDs are `uesyn.<directory>`.
 When upgrading from `local.*`, remove old copies first. This is a clean start:
 old settings, review data, tool switches and browser layouts are not imported
 or erased. Review permissions and select Studio again as the default app if

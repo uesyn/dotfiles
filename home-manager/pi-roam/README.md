@@ -110,9 +110,9 @@ the shared-root installation has not yet been verified end-to-end.
 ## Studio app
 
 Home Manager installs [Studio](plugins/studio/plugins/studio/README.md) (`uesyn.studio`)
-without changing the Start app. Set `dotfiles.pi-roam.studio.enable = false;`
-to omit Studio. Studio requires Explorer, Changes, Viewers, Threads, Btw and
-Worktree Session, whether installed separately or as a suite. Studio uses Worktree Session for both the project **+** and session deletion.
+as part of Studio Suite without changing the Start app. Use the Pi Roam **Plugins**
+page to manage individual plugins. Studio requires Explorer, Changes, Viewers,
+Threads, Btw and Worktree Session. Studio uses Worktree Session for both the project **+** and session deletion.
 Neither operation needs Global or project method settings. To use Studio at `/`, an owner can select **Preferences → This Pi
 → Start app → Studio** for everyone on this Pi. Explicit `?app=` links and
 workspace **Opens with** settings remain independent. Removing automatic
@@ -123,14 +123,14 @@ or `dotfiles.pi-roam.view-shortcuts` declarations before switching. Stop Pi
 Roam first. Home Manager drops the managed link and policy; remove separately
 installed copies yourself. Coding uses its own native panes and commands.
 `settings.nix` declares [Studio defaults](plugins/studio/plugins/studio/README.md#studio-defaults)
-under `kinds."uesyn.studio.defaults".value` when Studio is enabled. Use
+under `kinds."uesyn.studio.defaults".value`. Use
 **Customize layout → Reset Studio preferences** to drop personal overrides.
 Worktree Session contributes project actions instead of replacing `StartComposer`.
 
 ### Studio Suite distribution
 
-`nix build .#pi-roam-studio` assembles [Studio Suite](plugins/studio/README.md)
-from the same runtime sources as the individual installations. The result is one
+`nix build .#pi-roam-studio` assembles [Studio Suite](plugins/studio/README.md).
+The result is one
 ready-to-load repository, not a meta-plugin. Its `chord.plugins` names seven
 separate directories. Home Manager sets this workstation's panel sizes and Session info placement;
 these are not shipped as part of the suite. The GitHub and machine plugins are
@@ -141,12 +141,13 @@ suite=$(nix build .#pi-roam-studio --no-link --print-out-paths)
 npm pack "$suite" --offline --ignore-scripts
 ```
 
-For a manual install, unpack the tarball with `--strip-components=1` into an
-empty plugin repository as described in the suite README. For Home Manager,
-set `dotfiles.pi-roam.studio.suite = true;` with Studio and Review Workbench
-both enabled. The default is **false**, keeping existing plugin paths stable.
-Stop Pi Roam and back up its data before changing installation mode in either
-direction. Never install the archive alongside the Home Manager plugins.
+Home Manager installs the suite at `~/.config/pi/plugins/studio-suite`. Before
+migrating from separate installations, stop Pi Roam and back up its data.
+Remove any obsolete `studio.suite`, `studio.enable`, `review-workbench.enable`
+or `notifications.enable` options under `dotfiles.pi-roam`. Home Manager replaces
+the four old managed links on switch. Remove any manually installed duplicates
+and check plugin permissions after restarting. Do not install the archive alongside
+the managed suite.
 
 For isolated Chromium checks, export `STUDIO_SUITE` as the absolute path to the
 build result or the extracted archive. With the usual browser test setup run
@@ -155,9 +156,8 @@ build result or the extracted archive. With the usual browser test setup run
 
 ## Review plugins
 
-[Review Workbench](plugins/studio/docs/review-workbench.md) installs Explorer, Review changes, Viewers
-and Threads as a single `pi-roam-review-workbench` package. Set `dotfiles.pi-roam.review-workbench.enable = false`
-to omit it when Studio is also disabled.
+Studio Suite includes the [Review Workbench](plugins/studio/docs/review-workbench.md) plugins: Explorer, Review changes, Viewers
+and Threads.
 
 ## Threads plugin
 

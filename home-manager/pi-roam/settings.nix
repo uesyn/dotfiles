@@ -1,4 +1,4 @@
-{ config, lib, ... }:
+{ lib, ... }:
 {
   dotfiles.pi-roam.github-mcp.enable = lib.mkDefault true;
 
@@ -7,7 +7,7 @@
     "uesyn.notifications.service" = {
       value.subject = lib.mkDefault "https://github.com/uesyn/dotfiles/issues";
     };
-    "uesyn.studio.defaults" = lib.mkIf config.dotfiles.pi-roam.studio.enable {
+    "uesyn.studio.defaults" = {
       value = {
         sidebar = {
           width = 260;

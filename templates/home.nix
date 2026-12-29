@@ -73,13 +73,9 @@
   #   python = [ "3.12" "3.11" ];
   # };
 
-  # Pi Roam (separate from the Pi coding agent below). Studio needs the
-  # review workbench. Set studio.suite to true for a single plugin bundle.
+  # Manage individual Studio Suite plugins on Pi Roam’s Plugins page.
   # dotfiles.pi-roam = {
   #   enable = true;
-  #   review-workbench.enable = true;
-  #   studio.enable = true;
-  #   studio.suite = false;
   #
   #   # Default Pi's pi.json. Do not store secrets in Nix settings.
   #   settings.kinds."pi.sessions.defaults".value.shared = false;
