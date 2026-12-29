@@ -4,7 +4,7 @@
 
   dotfiles.pi-roam.settings.kinds = {
     "pi.sessions.defaults".value.shared = false;
-    "uesyn.notifications.service" = lib.mkIf config.dotfiles.pi-roam.notifications.enable {
+    "uesyn.notifications.service" = {
       value.subject = lib.mkDefault "https://github.com/uesyn/dotfiles/issues";
     };
     "uesyn.studio.defaults" = lib.mkIf config.dotfiles.pi-roam.studio.enable {

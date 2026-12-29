@@ -25,9 +25,6 @@ in
       default = true;
     };
 
-  options.dotfiles.pi-roam.notifications.enable =
-    lib.mkEnableOption "experimental Pi Roam Web Push notifications";
-
   options.dotfiles.pi-roam.studio.enable = lib.mkEnableOption "the Studio app" // {
     default = true;
   };
@@ -60,7 +57,7 @@ in
         message = "Studio requires review-workbench.enable (Explorer, Changes, Viewers and Threads).";
       }
     ];
-    xdg.configFile."pi/plugins/uesyn.notifications" = lib.mkIf cfg.notifications.enable {
+    xdg.configFile."pi/plugins/uesyn.notifications" = {
       source = pkgs.callPackage ./plugins/notifications/package.nix { };
     };
     xdg.configFile."pi/plugins/studio-suite" = lib.mkIf suite {

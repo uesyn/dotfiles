@@ -59,7 +59,6 @@
             self.homeManagerModules.default
             {
               dotfiles.pi-roam.github-mcp.hosts = [ (lib.publicGitHubHost system) ];
-              dotfiles.pi-roam.notifications.enable = true;
               dotfiles.pi.extensions.confluence-readonly.enable = false;
               dotfiles.pi.extensions.bash-sandbox.enable = false;
               dotfiles.pi.gondolinSandbox = {
