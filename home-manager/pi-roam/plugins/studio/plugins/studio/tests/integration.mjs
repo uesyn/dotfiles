@@ -23,6 +23,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { chooseLayout, closeLayout, openLayout } from "./fixtures/settings.mjs";
 
+import { dragDivider } from "./fixtures/divider.mjs";
 import { studioRoot } from "./fixtures/studio.mjs";
 
 async function workspace(t, script, ownServer, plugins = [], viewport = DESKTOP, studio = studioRoot) {
@@ -181,7 +182,7 @@ test(
     await b.click('[data-pane-tab="transcript"]');
     await visible("[data-message]");
     const bottom = '[data-studio-edge="bottom"]';
-    await visible(bottom + ":disabled");
+    await b.wait(`!document.querySelector('${bottom}')`);
     await b.click('[data-studio-terminal]');
     await visible("[data-terminals-new]");
     await b.click("[data-terminals-new]");
@@ -213,14 +214,14 @@ test(
     await chooseLayout(b, "filer", "");
     await closeLayout(b);
     const right = '[data-studio-edge="right"]';
-    await visible(right + ":disabled");
+    await b.wait(`!document.querySelector('${right}')`);
     await b.click('[data-studio-tool="uesyn.explorer.tree"]');
     const files = '[data-pane-body][data-pane="side:uesyn.explorer.tree"]';
     await visible(files);
     await visible('[data-explorer] button[title$="/note-0.txt"]');
     const divider = '[data-pane-divider][aria-orientation="vertical"]';
     const before = await b.box(files);
-    await b.drag(divider, before.x + 55, before.y + 100);
+    await dragDivider(b, divider, before.x + 55, before.y + 100);
     const width = (await b.box(files)).width;
     assert.ok(width < before.width - 30);
     const scroller = `${files} [data-threads-tree]`;

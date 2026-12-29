@@ -79,7 +79,9 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
 - In a desktop browser the session tabs share the title row when space allows.
   Session tabs switch workspaces; the tabs below them switch views.
   Drag a session tab or focus it and press Alt+Shift+Left/Right to move it.
-- Use the speech bubbles to toggle the session list. Drag its edge or focus
+- Click the short mark in the middle of the left divider to hide Sessions
+  and the Filer together. Hover or focus the mark to reveal the arrow.
+  Click the mark at the edge to restore the sidebar. Drag elsewhere on the divider or focus
   the separator and use Left/Right to resize. Double-click or press Home to
   reset the width. Width, visibility and tab order survive reloads.
 - On desktop, Sessions stays above the Filer. Each section scrolls separately.
@@ -106,16 +108,16 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   `keepMounted` (including Btw) retain their state while dismissed. Opening
   another dialog does not discard that state. A group's **+** can open a
   dismissed tool as a regular tab instead. On reload, dialogs start closed.
-- The Terminal button sits before the layout controls, separate from the
+- The Terminal button sits at the top right, separate from the
   desktop activity bar. It reveals the existing view or opens it at its
   configured location (Bottom by default). Click again to fold a dedicated
   panel, switch to another tab in a shared group, or dismiss a dialog. In a
   shared split with no sibling tab it closes only the Terminal tab. None of
   these actions stops shell processes. On phones use the Views sheet.
-- The right and bottom buttons fold or restore **all** groups on that side of
-  Chat, without opening or closing tabs or losing split sizes. A button is
-  disabled until a tab opens on that side. Closing the last tab removes the
-  region and disables its button again. A single upper or lower group fills
+- The right and bottom divider marks fold or restore **all** groups on that side of
+  Chat, without opening or closing tabs or losing split sizes. A mark
+  appears only while that side has tabs. Closing the last tab removes it.
+  A single upper or lower group fills
   the right column; opening a view in the other group splits it.
 - The activity bar opens individual tools. A shortcut reveals an existing tab
   where you left it, otherwise it uses the configured location or the plugin's

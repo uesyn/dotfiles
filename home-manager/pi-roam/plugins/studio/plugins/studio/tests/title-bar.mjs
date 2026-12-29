@@ -25,7 +25,21 @@ test(
     await b.click("[data-studio-toggle]");
     await visible("[data-studio-sidebar]");
     await b.size(DESKTOP);
-    await visible("[data-studio]:not([data-phone]) [data-studio-toggle]");
+    const left = '[data-studio-edge="left"]';
+    await visible(left);
+    const arrow = `getComputedStyle(document.querySelector('${left} svg')).opacity`;
+    await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    await b.wait(`${arrow} === "0"`);
+    const box = await b.box(left);
+    await b.call("Input.dispatchMouseEvent", {
+      type: "mouseMoved", x: box.x + box.width / 2, y: box.y + box.height / 2,
+    });
+    await b.wait(`${arrow} === "1"`);
+    await b.click(left);
+    await visible(left + '[aria-expanded="false"]');
+    await b.click(left);
+    await visible(left + '[aria-expanded="true"]');
+    await absent("[data-studio-toggle]");
     await absent("[data-studio-view-bar]");
     await b.size(PHONE);
     await page.open("/?app=pi.coding.app");
@@ -52,7 +66,8 @@ test(
         await b.size(viewport);
         for (const scheme of ["light", "dark"]) {
           await b.colorScheme(scheme);
-          await b.wait(`document.querySelector('[data-studio-toggle][aria-label="セッション一覧の表示切り替え"]')?.checkVisibility()`);
+          const control = viewport === PHONE ? "[data-studio-toggle]" : '[data-studio-edge="left"]';
+          await b.wait(`document.querySelector('${control}[aria-label="セッション一覧の表示切り替え"]')?.checkVisibility()`);
           assert.equal(await b.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
         }
       }

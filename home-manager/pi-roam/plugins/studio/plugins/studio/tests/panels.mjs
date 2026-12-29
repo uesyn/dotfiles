@@ -6,6 +6,7 @@ import {
   chat,
   close,
   find,
+  foldHandles,
   hidden,
   hideTerminal,
   initial,
@@ -32,6 +33,7 @@ function valid(l) {
   assert.ok(!hidden(l, l.focus));
 }
 test("Empty edges cannot be toggled, even after closing the last tab", () => {
+  assert.deepEqual(foldHandles(initial), []);
   for (const edge of ["right", "bottom"]) {
     assert.equal(toggle(initial, edge), initial);
     const l = open(initial, changes, edge);
@@ -61,6 +63,13 @@ for (const first of ["bottom", "right"])
       share: 0.59,
     });
     l = show(l, ids(l, info));
+    const handle = (layout, edge) => foldHandles(layout).find((h) => h.edge === edge);
+    assert.equal(handle(l, "right").x, 0.59);
+    assert.equal(handle(l, "bottom").x, 0.59 / 2);
+    const folded = toggle(l, "right");
+    assert.equal(handle(folded, "right").x, 1);
+    assert.equal(handle(folded, "bottom").x, 0.5);
+    assert.equal(handle(toggle(folded, "bottom"), "bottom").y, 1);
     const saved = l.tree;
     for (const e of ["right", "bottom", "bottom", "right"]) {
       l = toggle(l, e);
@@ -89,6 +98,7 @@ test("A manual move supersedes the default, and zoom and folds yield to explicit
   assert.ok(hidden(l, id));
   l = arrange(l, { kind: "zoom", pane: chat });
   assert.ok(zoomedGroup(l.tree));
+  assert.deepEqual(foldHandles(l), []);
   l = open(l, files, "right");
   assert.equal(zoomedGroup(l.tree), undefined);
   assert.equal(regions(l.tree).right.length, 0);

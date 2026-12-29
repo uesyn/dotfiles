@@ -40,7 +40,7 @@ import {
 import { TitleBarItem, TitleBarTitle, useSharedPhoneBar } from "@earendil-works/pi-roam/v1/web/chrome";
 import { Sheet } from "./mobile.tsx";
 import { Frame } from "./frame.tsx";
-import { PanelIcon } from "./tools.tsx";
+import { FoldHandle } from "./handles.tsx";
 import { useShell, Repository } from "./workspace.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -150,7 +150,6 @@ function Shell({
     };
   }, [phone, shell]);
   const [terminalSlot, setTerminalSlot] = useState<HTMLDivElement | null>(null);
-  const [panels, setPanels] = useState<HTMLDivElement | null>(null);
   const [lower, setLower] = useState<HTMLDivElement | null>(null);
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const [personal, fold] = usePageSlot(slots.collapsed);
@@ -265,17 +264,7 @@ function Shell({
     >
       <MenuIcon />
     </IconButton>
-  ) : (
-    <IconButton
-      data-studio-toggle=""
-      aria-pressed={visible}
-      aria-label={t("toggle")}
-      title={t("toggle")}
-      onClick={() => fold(!folded)}
-    >
-      <ForumIcon />
-    </IconButton>
-  );
+  ) : null;
   const rail = (
     <aside className={phone ? mobileStyles.bar : styles.rail} data-studio-view-bar={phone || undefined}>
       {!phone && (
@@ -283,9 +272,9 @@ function Shell({
           <StudioMark />
         </div>
       )}
-      {offer ? <TitleBarItem id="uesyn.studio.sessions">{toggleButton}</TitleBarItem> : toggleButton}
       {phone && (
         <>
+          {offer ? <TitleBarItem id="uesyn.studio.sessions">{toggleButton}</TitleBarItem> : toggleButton}
           <Sheet
             name="sessions"
             title={t("tabs")}
@@ -371,6 +360,7 @@ function Shell({
         {!phone && grip}
       </div>
       <div className={styles.editor} inert={phone && visible}>
+        {!phone && <FoldHandle edge="left" expanded={visible} x={0} y={0.5} onToggle={() => fold(!folded)} />}
         <div className={styles.band}>
           {!phone &&
             (opened.length ? (
@@ -382,18 +372,7 @@ function Shell({
             ) : (
               <div className={styles.tabRoot}>{sessionTabs()}</div>
             ))}
-          <div className={styles.panels}>
-            <div className={styles.terminalSlot} ref={setTerminalSlot} />
-            <IconButton
-              aria-pressed={visible}
-              title={t("toggle")}
-              aria-label={t("toggle")}
-              onClick={() => fold(!folded)}
-            >
-              <PanelIcon edge="left" />
-            </IconButton>
-            <div ref={setPanels} />
-          </div>
+          <div className={styles.terminalSlot} ref={setTerminalSlot} />
         </div>
         {session ? (
           <div className={styles.frame}>
@@ -402,7 +381,6 @@ function Shell({
               session={sessionOf(session)}
               rail={area}
               terminalSlot={terminalSlot}
-              panels={panels}
               lower={lower}
               drawer={
                 phone

@@ -122,7 +122,7 @@ export const layoutSlot = plugin("uesyn.studio").pageSlot<Layout>("layout", {
 });
 
 // The first split separating a group from Chat determines its region. A
-// manually created group left of or above Chat belongs to neither button.
+// manually created group left of or above Chat belongs to neither region.
 export function regions(tree: PaneNode) {
   const result: { right: PaneGroup[]; bottom: PaneGroup[] } = { right: [], bottom: [] };
   function visit(node: PaneNode) {
@@ -136,6 +136,43 @@ export function regions(tree: PaneNode) {
   visit(tree);
   return result;
 }
+// Follow the path to Chat in normalized coordinates. PaneLayout shares the
+// available space between visible children only. Use the innermost boundary
+// per edge, even when several nested groups fold together.
+export function foldHandles({ tree, folded }: Layout) {
+  const handles = new Map<Edge, { edge: Edge; x: number; y: number }>();
+  if (zoomedGroup(tree)) return [];
+  let x = 0, y = 0, width = 1, height = 1;
+  let node = tree;
+  while (node.kind === "split") {
+    const index = node.children.findIndex((child) => groupOf(child, chat));
+    const row = node.direction === "row";
+    const edge = row ? "right" : "bottom";
+    const collapsed = folded.includes(edge);
+    const { sizes } = node;
+    const sum = (end: number) => sizes.slice(0, end).reduce((a, b) => a + b, 0);
+    const total = sum(collapsed ? index + 1 : node.sizes.length);
+    const start = sum(index) / total;
+    const share = node.sizes[index]! / total;
+    if (index + 1 < node.children.length) {
+      handles.set(edge, {
+        edge,
+        x: row ? (collapsed ? 1 : x + width * (start + share)) : x + width / 2,
+        y: row ? y + height / 2 : (collapsed ? 1 : y + height * (start + share)),
+      });
+    }
+    if (row) {
+      x += width * start;
+      width *= share;
+    } else {
+      y += height * start;
+      height *= share;
+    }
+    node = node.children[index]!;
+  }
+  return [...handles.values()];
+}
+
 function region(layout: Layout, id: PaneId) {
   const areas = regions(layout.tree);
   return (["right", "bottom"] as const).find((e) => areas[e].some((g) => g.tabs.includes(id)));

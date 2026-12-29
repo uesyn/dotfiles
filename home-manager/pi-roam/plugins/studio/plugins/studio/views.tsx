@@ -45,6 +45,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import type { Side } from "./lower.tsx";
 import { IconButton, Modal } from "@earendil-works/elanor-react";
 import {
+  foldHandles,
+  toggle,
   dismissDialog,
   chat,
   hidden,
@@ -57,6 +59,7 @@ import {
   type View,
 } from "./panels.ts";
 import type { useShortcuts } from "./tools.tsx";
+import { FoldHandle } from "./handles.tsx";
 import { MobileNavigation } from "./mobile.tsx";
 import { messages } from "./messages.ts";
 import styles from "./layout.module.css";
@@ -242,6 +245,16 @@ export function Views({ session, conversation, entries, layout, edit, mobile, ad
   const active = panes.find((p) => p.pane === layout.mobile?.[0]) ?? panes[0]!;
   return (
     <div className={styles.area} data-studio-area={mobile ? active.pane : layout.focus}>
+      {!mobile && foldHandles(layout).map(({ edge, x, y }) => (
+        <FoldHandle
+          key={edge}
+          edge={edge}
+          x={x}
+          y={y}
+          expanded={!layout.folded.includes(edge)}
+          onToggle={() => edit((old) => toggle(old, edge))}
+        />
+      ))}
       {reporters}
       {panes
         .filter((p) => retainable.has(p.pane))

@@ -99,9 +99,8 @@
   inline-size: var(--semantic-dimension-size-icon);
   block-size: var(--semantic-dimension-size-icon);
 }
-.rail [data-studio-toggle][aria-pressed="true"],
 .rail [data-focused],
-.panels [aria-pressed="true"] {
+.terminalSlot [aria-pressed="true"] {
   color: var(--accent);
   background: var(--wash);
 }
@@ -264,6 +263,10 @@
   background: var(--semantic-color-text-negative);
   box-shadow: 0 0 0 var(--semantic-dimension-space-padding-xx-small)
     var(--semantic-color-background-fill-ghost-negative-hover);
+}
+.area,
+.editor {
+  position: relative;
 }
 .editor {
   flex: 1;
@@ -507,7 +510,7 @@
   white-space: nowrap;
 }
 .status button:focus-visible,
-.panels button:focus-visible {
+.terminalSlot button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -532,9 +535,8 @@
   background: linear-gradient(90deg, transparent 35%, var(--accent) 35% 65%, transparent 65%);
 }
 .band,
-.panels,
-.panels > div,
-.panels button,
+.terminalSlot,
+.terminalSlot button,
 .status button,
 .branch {
   display: flex;
@@ -548,9 +550,8 @@
   margin-right: var(--reserved);
   --app-region: drag;
 }
-.panels {
+.terminalSlot:not(:empty) {
   padding-inline: 4px;
-  gap: 0;
   --app-region: no-drag;
 }
 .tab,
@@ -558,17 +559,11 @@
 .grip {
   --app-region: no-drag;
 }
-.terminalSlot:not(:empty)::after {
-  content: "";
-  block-size: var(--semantic-dimension-size-icon);
-  margin-inline: var(--semantic-dimension-space-padding-x-small);
-  border-inline-end: var(--semantic-dimension-border-width-default) solid var(--edge);
-}
-.panels [data-icon-button] {
+.terminalSlot [data-icon-button] {
   inline-size: var(--semantic-dimension-size-medium);
   block-size: var(--semantic-dimension-size-medium);
 }
-.panels svg {
+.terminalSlot svg {
   inline-size: var(--semantic-dimension-size-icon);
   block-size: var(--semantic-dimension-size-icon);
 }

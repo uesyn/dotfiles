@@ -13,11 +13,11 @@ import {
 import { groupOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
 
 import { useState, type ReactNode } from "react";
-import { find, regions, hidden as folded, toggle, close, hideTerminal, type Layout } from "./panels.ts";
+import { find, hidden as folded, close, hideTerminal, type Layout } from "./panels.ts";
 import { messages } from "./messages.ts";
 
 import type { Side } from "./lower.tsx";
-import type { Placement, Edge } from "./placement.ts";
+import type { Placement } from "./placement.ts";
 import { explorer, changes, terminal, btw, stockNavigation } from "./view-preferences.ts";
 
 import styles from "./tools.module.css";
@@ -28,24 +28,7 @@ export type Targets = {
   revealSidebar: () => void;
   rail: HTMLDivElement | null;
   terminalSlot: HTMLDivElement | null;
-  panels: HTMLDivElement | null;
 };
-export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinejoin="round"
-      strokeLinecap="round"
-    >
-      <rect x="2" y="3" width="16" height="14" rx="2" />
-      <path d={edge === "left" ? "M7 3v14" : edge === "right" ? "M13 3v14" : "M2 12h16"} />
-    </svg>
-  );
-}
 export function useTools(parts: readonly SessionPart[]) {
   const { decorate } = useIcons();
   const entries = parts.filter((p): p is Side => p.slot === "side" && !stockNavigation(p.part)).map(decorate);
@@ -85,7 +68,6 @@ export function Disclosure({ name, label, children }: { name: string; label: str
 export function Actions({
   rail,
   terminalSlot,
-  panels,
   shortcuts,
   layout,
   edit,
@@ -105,23 +87,6 @@ export function Actions({
   const { t } = useMessages(messages);
   const { visible, terminalTool } = shortcuts;
   const { closed, setClosed } = placement;
-  const areas = regions(layout.tree);
-  function panel(edge: Edge) {
-    const available = areas[edge].length > 0;
-    const name = t(edge);
-    return (
-      <IconButton
-        data-studio-edge={edge}
-        aria-label={name}
-        title={available ? name : t("emptyPanel")}
-        aria-pressed={available && !layout.folded.includes(edge)}
-        disabled={!available}
-        onClick={() => edit((l) => toggle(l, edge))}
-      >
-        <PanelIcon edge={edge} />
-      </IconButton>
-    );
-  }
   function tool(p: (typeof visible)[number]) {
     const name = text(p.title);
     const current = p.tabs === "one" ? find(layout, p) : undefined;
@@ -164,14 +129,6 @@ export function Actions({
     <>
       {rail && createPortal(<div className={styles.tools}>{visible.map((p) => tool(p))}</div>, rail)}
       {terminalSlot && terminalTool && createPortal(tool(terminalTool), terminalSlot)}
-      {panels &&
-        createPortal(
-          <>
-            {panel("bottom")}
-            {panel("right")}
-          </>,
-          panels,
-        )}
     </>
   );
 }

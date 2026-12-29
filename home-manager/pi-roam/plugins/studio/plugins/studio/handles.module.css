@@ -1,0 +1,64 @@
+.handle {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  transform: translate(-50%, -50%);
+  --app-region: no-drag;
+}
+.handle [data-studio-edge] {
+  --angle: 0deg;
+  inline-size: var(--semantic-dimension-size-medium);
+  block-size: var(--semantic-dimension-size-icon);
+  color: var(--muted);
+}
+.handle [data-studio-edge="left"],
+.handle [data-studio-edge="right"] {
+  --angle: 90deg;
+  inline-size: var(--semantic-dimension-size-icon);
+  block-size: var(--semantic-dimension-size-medium);
+}
+.handle [data-studio-edge="right"] {
+  --angle: -90deg;
+}
+.handle:has([data-studio-edge="left"][aria-expanded="false"]) {
+  transform: translate(0, -50%);
+}
+.handle:has([data-studio-edge="right"][aria-expanded="false"]) {
+  transform: translate(-100%, -50%);
+}
+.handle:has([data-studio-edge="bottom"][aria-expanded="false"]) {
+  transform: translate(-50%, -100%);
+}
+.handle [aria-expanded="false"] {
+  color: var(--accent);
+}
+.handle [data-studio-edge] svg {
+  rotate: var(--angle);
+  opacity: 0;
+}
+.handle [aria-expanded="false"] svg {
+  rotate: calc(var(--angle) + 180deg);
+}
+.handle [data-studio-edge]::after {
+  content: "";
+  position: absolute;
+  background: currentColor;
+  border-radius: var(--semantic-dimension-radius-small);
+  inline-size: var(--semantic-dimension-border-width-focus-ring);
+  block-size: 80%;
+  opacity: 0.65;
+}
+.handle [data-studio-edge="bottom"]::after {
+  inline-size: 80%;
+  block-size: var(--semantic-dimension-border-width-focus-ring);
+}
+.handle [data-studio-edge]:is(:hover, :focus-visible, :active) {
+  background: var(--panel);
+  color: var(--accent);
+}
+.handle [data-studio-edge]:is(:hover, :focus-visible, :active) svg {
+  opacity: 1;
+}
+.handle [data-studio-edge]:is(:hover, :focus-visible, :active)::after {
+  opacity: 0;
+}
