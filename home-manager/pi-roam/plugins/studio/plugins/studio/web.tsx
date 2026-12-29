@@ -206,13 +206,16 @@ function Shell({
       return next;
     });
   }
-  function close(id: WorkspaceId) {
+  function close(id: WorkspaceId, reason: "close" | "delete") {
     const remaining = opened.filter((tab) => tab !== id);
     save(remaining);
-    const next = remaining.findLast((tab) => usable.current.has(tab));
+    // Deleting a session leaves its parent selected, even with other tabs open.
+    const next = reason === "close" ? remaining.findLast((tab) => usable.current.has(tab)) : undefined;
     if (recent === id) remember(next ?? null);
-    if (session === id)
-      links.open({ kind: "workspace", workspace: next ?? path.at(-2)?.workspace ?? root }, destination);
+    if (session !== id) return;
+    const target = { kind: "workspace", workspace: next ?? path.at(-2)?.workspace ?? root } as const;
+    if (reason === "delete") links.replace(target, destination);
+    else links.open(target, destination);
   }
   const SettingsButton = phone ? Button : IconButton;
   const settings = pi && (
@@ -248,7 +251,7 @@ function Shell({
           active={session === id}
           close={() => {
             if (id === session) dismiss?.();
-            close(id);
+            close(id, "close");
           }}
         />
       ))}
@@ -342,7 +345,7 @@ function Shell({
             target={{
               onSelect: () => showMobileList(false),
               onRemoved: (id) => {
-                if (session === id) close(id);
+                if (session === id) close(id, "delete");
               },
               button: add,
               place: path.at(session ? -2 : -1)?.workspace ?? root,

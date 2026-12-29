@@ -22,6 +22,7 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   Deletion requires Move permission.
 - Select a session or an open tab to work in it. Middle-click or use × to close. Closing a tab does not
   archive or delete anything. Closing the last tab leaves an empty editor.
+  Deleting the active session keeps its parent selected without activating another tab.
   Launching Studio at Home resumes the last accessible session when possible;
   explicit workspace links take precedence. Tabs store IDs, not conversation
   state. When a project opens with Studio, the list and saved tabs are scoped
