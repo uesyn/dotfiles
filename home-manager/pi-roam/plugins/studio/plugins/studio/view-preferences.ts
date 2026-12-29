@@ -10,7 +10,7 @@ export function stockNavigation(part: string | null) {
   return part === files || part === vcs;
 }
 export const terminal = "pi.terminals.pane";
-const btw = "uesyn.btw.pane";
+export const btw = "uesyn.btw.pane";
 type PersonalLayout = Partial<Record<Zone, string[] | null> & { filer: string | null }>;
 
 // Resolve singleton ownership by source first and by zone only within a source.

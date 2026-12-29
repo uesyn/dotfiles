@@ -159,7 +159,7 @@ for (const git of [true, false]) {
       await wait('[data-studio-tool="uesyn.explorer.tree"]');
       assert.equal(
         await b.evaluate(
-          `!!document.querySelector('[data-studio-tool="pi.files.pane"],[data-studio-tool="pi.vcs.changes"]')`,
+          `!!document.querySelector('[data-studio-tool="pi.files.pane"],[data-studio-tool="pi.vcs.changes"],[data-studio-tool="uesyn.btw.pane"]')`,
         ),
         false,
       );

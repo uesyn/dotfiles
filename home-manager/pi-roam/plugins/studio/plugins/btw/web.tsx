@@ -19,7 +19,7 @@ import {
 	useNarrowViewport,
 	useHeld,
 	useAction,
-	ForumIcon,
+	ChatBubbleIcon,
 	ConfirmSheet,
 	DeleteIcon,
 	AddIcon,
@@ -57,7 +57,7 @@ export default defineFacet((_host, self) => {
 		sidePart({
 			token: pane,
 			title: messages.message("title"),
-			icon: ForumIcon,
+			icon: ChatBubbleIcon,
 			component: View,
 			keepMounted: true,
 		}),
@@ -98,7 +98,7 @@ function Button(place: Place) {
 				requestFocus(true);
 			}}
 		>
-			<ForumIcon />
+			<ChatBubbleIcon />
 		</IconButton>
 	);
 }
@@ -403,7 +403,7 @@ function Chat({
 				>
 					{!waiting && !history.length && (
 						<div className={styles.empty}>
-							<ForumIcon />
+							<ChatBubbleIcon />
 							<span>{t("empty")}</span>
 						</div>
 					)}

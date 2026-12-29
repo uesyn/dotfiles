@@ -2,7 +2,7 @@ import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { Source, BindArea } from "./source.tsx";
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CallSplitIcon, ChatBubbleIcon, CheckRow, Components, componentOf, PluginTexts } from "@earendil-works/pi-roam/v1/web";
+import { CallSplitIcon, CheckRow, Components, componentOf, ForumIcon, PluginTexts } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { FileIndex, ReviewAnnotations } from "../../review-sdk/contract.web.ts";
@@ -28,7 +28,7 @@ export default defineFacet((_host, self) => {
 		sidePart({
 			token: InboxToken,
 			title: messages.message("title"),
-			icon: ChatBubbleIcon,
+			icon: ForumIcon,
 			component: Inbox,
 			commands: BindArea,
 			keepMounted: true,

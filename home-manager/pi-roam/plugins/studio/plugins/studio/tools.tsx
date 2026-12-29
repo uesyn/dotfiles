@@ -18,7 +18,7 @@ import { messages } from "./messages.ts";
 
 import type { Side } from "./lower.tsx";
 import type { Placement, Edge } from "./placement.ts";
-import { explorer, changes, terminal, stockNavigation } from "./view-preferences.ts";
+import { explorer, changes, terminal, btw, stockNavigation } from "./view-preferences.ts";
 
 import styles from "./tools.module.css";
 
@@ -53,7 +53,7 @@ export function useTools(parts: readonly SessionPart[]) {
 }
 export function useShortcuts(menu: Side[]) {
   const { activityBar } = useDefaults();
-  const entries = [...menu];
+  const entries = menu.filter((p) => p.part !== btw);
   const { hidden, order } = usePersonal().activityBar ?? {};
   const omit = hidden ?? activityBar?.hidden ?? [];
   const sequence = order ?? activityBar?.order ?? [explorer, changes, terminal];

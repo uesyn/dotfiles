@@ -2,7 +2,7 @@ import { Button, Checkbox, SegmentedControl, Text, TextArea } from "@earendil-wo
 import { useEffect, useState, useRef } from "react";
 import { appendedPath } from "@earendil-works/pi-roam/v1";
 import {
-	ChatBubbleIcon,
+	ForumIcon,
 	OpenInNewIcon,
 	SheetFrame,
 	useAction,
@@ -106,7 +106,7 @@ export function Batch({
 			data-threads-batch=""
 			density="compact"
 			hierarchy={drafts.length ? "secondary" : "tertiary"}
-			iconStart={<ChatBubbleIcon />}
+			iconStart={<ForumIcon />}
 			onClick={() => {
 				if (separateInbox && side) return side.open(InboxToken);
 				select([]);
