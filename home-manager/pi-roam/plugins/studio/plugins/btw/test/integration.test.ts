@@ -62,6 +62,34 @@ test(
 		]);
 		await remote.ask("before Main");
 		assert.deepEqual(advertised, ["read"]);
+		// The 101st model call can answer after 100 single-read rounds.
+		const read = () => fauxToolCall("read", { path: "plugin.json", limit: 1 });
+		h.respond([
+			...Array.from({ length: 100 }, () =>
+				reply([read()], { stopReason: "toolUse" }),
+			),
+			reply("researched"),
+		]);
+		const durable = (await h.harness(ctx)).durable;
+		const research = await remote.start("deep research");
+		await durable.waitForTask(research.task as TaskId, ctx);
+		const resultRow = (await remote.list()).find(
+			(x) => x.thread === research.thread,
+		);
+		assert.equal(resultRow?.history[0]?.reads, 100);
+		assert.equal(resultRow?.history[0]?.answer, "researched");
+
+		// A batch can exceed the tool budget even in the first round.
+		h.respond([
+			reply(Array.from({ length: 101 }, read), { stopReason: "toolUse" }),
+		]);
+		const excess = await remote.start("too many reads");
+		await durable.waitForTask(excess.task as TaskId, ctx);
+		assert.equal(
+			(await remote.list()).find((x) => x.thread === excess.thread)?.error,
+			"investigationLimit",
+		);
+
 		const requests: unknown[] = [];
 		h.respond([
 			reply("main"),

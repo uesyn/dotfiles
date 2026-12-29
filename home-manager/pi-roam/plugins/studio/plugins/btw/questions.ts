@@ -38,7 +38,10 @@ import {
 import { contextMessages, pack, QuestionError } from "./context.ts";
 import { enabledRead, readOnly } from "./core.ts";
 
-export const LIMIT = 180000;
+export const LIMIT = 600_000;
+const MAX_ROUNDS = 100;
+const MAX_CALLS = 100;
+const MAX_SENDS = MAX_ROUNDS + 1; // One more model call for the final answer.
 export type Sources = {
 	harness: NativeWatchable<OpenHarness | undefined>;
 	settings: NativeWatchable<SessionSettings | null | undefined>;
@@ -148,7 +151,7 @@ export function questionTask(
 					const work = { ...saved };
 					if (work.attempt >= 3)
 						return fail("recoveryLimit");
-					if (work.sends >= 6)
+					if (work.sends >= MAX_SENDS)
 						return fail("modelLimit");
 					const check = async () => {
 						const agent = await main.agent(ctx);
@@ -250,7 +253,10 @@ export function questionTask(
 					messages.push(answer);
 					const requests = answer.content.filter((c) => c.type === "toolCall");
 					if (requests.length) {
-						if (work.calls + requests.length > 10 || work.round >= 5)
+						if (
+							work.calls + requests.length > MAX_CALLS ||
+							work.round >= MAX_ROUNDS
+						)
 							return fail("investigationLimit");
 						// Reserve the full batch before reading: interrupted batches also count.
 						let allowed = false;
