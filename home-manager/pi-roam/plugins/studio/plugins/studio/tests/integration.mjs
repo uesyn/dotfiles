@@ -555,7 +555,7 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
     async (t) => {
       const { page, b, url } = await workspace(
         t,
-        ["main reply", "side reply"],
+        ["main reply", "side reply\n\n".repeat(60)],
         "Changes pi.json",
         [],
         viewport,
@@ -603,6 +603,20 @@ for (const viewport of [DESKTOP, PHONE, { ...PHONE, width: 844, height: 390 }])
         );
       } else await b.enter();
       await b.wait('document.body.innerText.includes("side reply")');
+      const log = "[data-btw-thread]:not([hidden]) [data-btw-log]";
+      const scroller = `document.querySelector('${log}')`;
+      await b.wait(`${scroller}.scrollHeight > ${scroller}.clientHeight && ${scroller}.scrollTop > 0`);
+      const { x, y, width, height } = await b.box(log);
+      await b.call("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x: x + width / 2,
+        y: y + height / 2,
+        deltaX: 0,
+        deltaY: -120,
+      });
+      await b.wait(`document.querySelector('[data-btw] button[aria-label="Latest answer"]')?.checkVisibility()`);
+      await b.click('[data-btw] button[aria-label="Latest answer"]');
+      await b.wait(`${scroller}.scrollHeight - ${scroller}.clientHeight - ${scroller}.scrollTop <= 1`);
       await b.type(input, "draft");
       if (narrow) {
         await b.wait(`document.querySelector('[data-studio-back]')?.checkVisibility()`);

@@ -61,7 +61,8 @@
 	min-height: 0;
 }
 .log {
-	height: 100%;
+	position: absolute;
+	inset: 0;
 	overflow: auto;
 	overscroll-behavior: contain;
 	overflow-anchor: none;
