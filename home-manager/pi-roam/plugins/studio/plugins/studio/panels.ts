@@ -352,6 +352,19 @@ export function open(
   }
   return background ? next : phone ? selectMobile(next, id) : show(next, id);
 }
+// The Terminal shortcut hides a view, not its processes or neighbouring views.
+export function hideTerminal(layout: Layout, id: PaneId): Layout {
+  if (layout.activeDialog === id) return dismissDialog(layout);
+  const group = groupOf(layout.tree, id);
+  if (group?.active !== id || hidden(layout, id)) return layout;
+  const sibling = group.tabs.find((tab) => tab !== id);
+  if (sibling) return show(layout, sibling);
+  const edge = region(layout, id);
+  if (edge && regions(layout.tree)[edge].length === 1) return toggle(layout, edge);
+  // A split cannot be folded independently. Remove just its tab.
+  return close(layout, [id]);
+}
+
 export function toggle(layout: Layout, edge: Edge): Layout {
   if (!regions(layout.tree)[edge].length) return layout;
   const folded = layout.folded.includes(edge)

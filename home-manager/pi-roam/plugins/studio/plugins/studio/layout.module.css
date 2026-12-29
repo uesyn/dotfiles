@@ -558,6 +558,12 @@
 .grip {
   --app-region: no-drag;
 }
+.terminalSlot:not(:empty)::after {
+  content: "";
+  block-size: var(--semantic-dimension-size-icon);
+  margin-inline: var(--semantic-dimension-space-padding-x-small);
+  border-inline-end: var(--semantic-dimension-border-width-default) solid var(--edge);
+}
 .panels [data-icon-button] {
   inline-size: var(--semantic-dimension-size-medium);
   block-size: var(--semantic-dimension-size-medium);

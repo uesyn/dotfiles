@@ -13,7 +13,7 @@ import {
 import { groupOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
 
 import { useState, type ReactNode } from "react";
-import { find, regions, hidden as folded, toggle, close, type Layout } from "./panels.ts";
+import { find, regions, hidden as folded, toggle, close, hideTerminal, type Layout } from "./panels.ts";
 import { messages } from "./messages.ts";
 
 import type { Side } from "./lower.tsx";
@@ -27,6 +27,7 @@ export type Targets = {
   sidebarVisible: boolean;
   revealSidebar: () => void;
   rail: HTMLDivElement | null;
+  terminalSlot: HTMLDivElement | null;
   panels: HTMLDivElement | null;
 };
 export function PanelIcon({ edge }: { edge: "left" | "right" | "bottom" }) {
@@ -51,16 +52,16 @@ export function useTools(parts: readonly SessionPart[]) {
   const menu = entries.filter((p) => p.opens === "menu");
   return { entries, menu, singles: menu.filter((p) => p.tabs === "one") };
 }
-export function useShortcuts(menu: Side[]) {
+export function useShortcuts(menu: Side[], phone = false) {
   const { activityBar } = useDefaults();
-  const entries = menu.filter((p) => p.part !== btw);
+  const entries = menu.filter((p) => p.part !== btw && (phone || p.part !== terminal));
   const { hidden, order } = usePersonal().activityBar ?? {};
   const omit = hidden ?? activityBar?.hidden ?? [];
   const sequence = order ?? activityBar?.order ?? [explorer, changes, terminal];
   const rank = (part: string) => (sequence.includes(part) ? sequence.indexOf(part) : sequence.length);
   entries.sort((a, b) => rank(a.part) - rank(b.part));
   const visible = entries.filter((e) => !omit.includes(e.part));
-  return { entries, visible, omit, sequence };
+  return { entries, visible, omit, sequence, terminalTool: menu.find((p) => p.part === terminal) };
 }
 
 // A native details summary isn't a reliable tap target inside a swipeable phone drawer.
@@ -83,6 +84,7 @@ export function Disclosure({ name, label, children }: { name: string; label: str
 
 export function Actions({
   rail,
+  terminalSlot,
   panels,
   shortcuts,
   layout,
@@ -101,10 +103,9 @@ export function Actions({
 }) {
   const text = useMessageText();
   const { t } = useMessages(messages);
-  const { visible } = shortcuts;
+  const { visible, terminalTool } = shortcuts;
   const { closed, setClosed } = placement;
   const areas = regions(layout.tree);
-  if (!rail) return null;
   function panel(edge: Edge) {
     const available = areas[edge].length > 0;
     const name = t(edge);
@@ -126,27 +127,28 @@ export function Actions({
     const current = p.tabs === "one" ? find(layout, p) : undefined;
     const group = current && groupOf(layout.tree, current.pane);
     const zoom = zoomedGroup(layout.tree);
-    const active =
-      embedded === p
-        ? sidebarVisible && !closed
-        : !!current &&
-          group?.active === current.pane &&
-          !folded(layout, current.pane) &&
-          (!zoom || zoom === group);
+    const dedicated = p === terminalTool;
+    const selected = !!current && group?.active === current.pane && !folded(layout, current.pane);
+    const active = embedded === p
+      ? sidebarVisible && !closed
+      : selected && (!zoom || zoom === group);
     const pressed = current?.dialog
       ? layout.activeDialog === current.pane
-      : !!current || (embedded === p && active);
+      : dedicated ? active : !!current || (embedded === p && active);
+    const title = dedicated && pressed ? t("hideNamed", name) : current && active ? t("closeNamed", name) : name;
     const Icon = p.icon;
     return (
       <IconButton
         key={p.part}
-        data-studio-tool={p.part}
+        data-studio-tool={dedicated ? undefined : p.part}
+        data-studio-terminal={dedicated ? "" : undefined}
         aria-label={name}
         aria-pressed={p.tabs === "one" ? pressed : undefined}
         data-focused={active || undefined}
-        title={current && active ? t("closeNamed", name) : name}
+        title={title}
         onClick={(event) => {
           if (embedded === p && active) setClosed(true);
+          else if (dedicated && pressed && current) edit((l) => hideTerminal(l, current.pane));
           else if (current && active) edit((l) => close(l, [current.pane]));
           else {
             if (embedded !== p) event.currentTarget.blur();
@@ -160,7 +162,8 @@ export function Actions({
   }
   return (
     <>
-      {createPortal(<div className={styles.tools}>{visible.map((p) => tool(p))}</div>, rail)}
+      {rail && createPortal(<div className={styles.tools}>{visible.map((p) => tool(p))}</div>, rail)}
+      {terminalSlot && terminalTool && createPortal(tool(terminalTool), terminalSlot)}
       {panels &&
         createPortal(
           <>

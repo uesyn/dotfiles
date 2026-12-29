@@ -149,6 +149,7 @@ function Shell({
       visual.removeEventListener("scroll", resize);
     };
   }, [phone, shell]);
+  const [terminalSlot, setTerminalSlot] = useState<HTMLDivElement | null>(null);
   const [panels, setPanels] = useState<HTMLDivElement | null>(null);
   const [lower, setLower] = useState<HTMLDivElement | null>(null);
   const [area, setArea] = useState<HTMLDivElement | null>(null);
@@ -382,6 +383,7 @@ function Shell({
               <div className={styles.tabRoot}>{sessionTabs()}</div>
             ))}
           <div className={styles.panels}>
+            <div className={styles.terminalSlot} ref={setTerminalSlot} />
             <IconButton
               aria-pressed={visible}
               title={t("toggle")}
@@ -399,6 +401,7 @@ function Shell({
               key={session}
               session={sessionOf(session)}
               rail={area}
+              terminalSlot={terminalSlot}
               panels={panels}
               lower={lower}
               drawer={

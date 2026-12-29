@@ -7,6 +7,7 @@ import {
   close,
   find,
   hidden,
+  hideTerminal,
   initial,
   open,
   parseLayout,
@@ -240,4 +241,21 @@ test("Phone shortcuts are ordered independently of recency and keep previews aft
 test("layouts with unsupported navigation panes are rejected", () => {
   for (const part of ["pi.files.pane", "pi.vcs.changes"])
     assert.equal(parseLayout(open(initial, side(part), "right")), undefined);
+});
+
+test("Terminal toggle preserves placement without folding other views", () => {
+  for (const edge of ["right", "bottom"]) {
+    const solo = open(initial, terminal, edge);
+    const id = ids(solo, terminal);
+    const folded = hideTerminal(solo, id);
+    assert.ok(hidden(folded, id));
+    assert.deepEqual(show(folded, id), solo);
+    const shared = open(open(initial, info, edge), terminal, edge);
+    const result = hideTerminal(shared, id);
+    assert.equal(result.focus, ids(shared, info));
+    assert.deepEqual(show(result, id), shared);
+    valid(result);
+  }
+  const dialog = open(initial, terminal, "floating");
+  assert.deepEqual(hideTerminal(dialog, ids(dialog, terminal)), dismissDialog(dialog));
 });

@@ -182,7 +182,7 @@ test(
     await visible("[data-message]");
     const bottom = '[data-studio-edge="bottom"]';
     await visible(bottom + ":disabled");
-    await b.click('[data-studio-tool="pi.terminals.pane"]');
+    await b.click('[data-studio-terminal]');
     await visible("[data-terminals-new]");
     await b.click("[data-terminals-new]");
     await visible('[data-terminal-state="connected"]');
@@ -204,9 +204,9 @@ test(
       b.wait(`document.querySelector('[data-terminal-screen]')?.textContent.includes('STUDIO_42')`);
     await output();
     const terminal = await b.evaluate(`document.querySelector('[data-terminal]').dataset.terminal`);
-    await b.click(bottom);
+    await b.click("[data-studio-terminal]");
     await absent("[data-terminal]");
-    await b.click(bottom);
+    await b.click("[data-studio-terminal]");
     await visible(`[data-terminal="${terminal}"]`);
     await output();
     await openLayout(b);
@@ -502,7 +502,9 @@ test(
     await page.open(url);
     const width = `document.querySelector('[data-studio-sidebar] [role="separator"][aria-orientation="vertical"]')?.getAttribute('aria-valuenow')`;
     await b.wait(`${width}==='311'`);
-    await b.wait(`document.querySelector('[data-studio-tool]')?.dataset.studioTool==='pi.terminals.pane'`);
+    await b.wait(`document.querySelector('[data-studio-tool]')?.dataset.studioTool==='uesyn.explorer.tree'`);
+    await b.wait(`document.querySelector('[data-studio-terminal]')?.checkVisibility()`);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.terminals.pane"]')`), false);
     assert.equal(
       await b.evaluate(`!!document.querySelector('[data-studio-tool="uesyn.changes.navigator"]')`),
       false,

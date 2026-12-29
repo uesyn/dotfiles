@@ -106,6 +106,12 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   `keepMounted` (including Btw) retain their state while dismissed. Opening
   another dialog does not discard that state. A group's **+** can open a
   dismissed tool as a regular tab instead. On reload, dialogs start closed.
+- The Terminal button sits before the layout controls, separate from the
+  desktop activity bar. It reveals the existing view or opens it at its
+  configured location (Bottom by default). Click again to fold a dedicated
+  panel, switch to another tab in a shared group, or dismiss a dialog. In a
+  shared split with no sibling tab it closes only the Terminal tab. None of
+  these actions stops shell processes. On phones use the Views sheet.
 - The right and bottom buttons fold or restore **all** groups on that side of
   Chat, without opening or closing tabs or losing split sizes. A button is
   disabled until a tab opens on that side. Closing the last tab removes the
@@ -169,7 +175,7 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
   Upper right, Lower right, Bottom and Floating. Per-conversation views like Subagents
   open on demand, not as defaults.
 - With no shortcut settings Studio puts the preferred file and review tools
-  and Terminals first. The stock Files and Changes navigation panes are not
+  first, followed by Terminals on phones. The stock Files and Changes navigation panes are not
   available in Studio. The file and VCS services remain available.
 - Activity bar lists unranked tools after `order`. `hidden` wins even for a
   ranked tool. Reordering skips unavailable plugins without moving their slots.

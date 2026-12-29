@@ -123,7 +123,7 @@ function Area({
   const text = useMessageText();
   const { entries, menu, singles } = useTools(parts);
   const placement = usePlacement(singles, session);
-  const shortcuts = useShortcuts(menu);
+  const shortcuts = useShortcuts(menu, phone);
   const { plans, left, closed, setClosed } = placement;
   // Phone owns the configured singleton even when it is already a desktop
   // tab. Use that tab's route without moving it out of its desktop group.

@@ -137,8 +137,8 @@ for (const mode of [
 			await visible('[data-studio-lower="uesyn.explorer.tree"]');
 			await visible('[data-studio-tool="uesyn.changes.navigator"]');
 			assert.deepEqual(
-				await b.evaluate(`Array.from(document.querySelectorAll('[data-studio-tool]'), el => el.dataset.studioTool).slice(0, 3)`),
-				["uesyn.explorer.tree", "uesyn.changes.navigator", "pi.terminals.pane"],
+				await b.evaluate(`Array.from(document.querySelectorAll('[data-studio-tool]'), el => el.dataset.studioTool).slice(0, 2)`),
+				["uesyn.explorer.tree", "uesyn.changes.navigator"],
 			);
 		} else await show("uesyn.explorer.tree");
 		if (media) {

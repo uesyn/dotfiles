@@ -279,7 +279,7 @@ for (const git of [true, false]) {
       const bottomPanel = '[data-studio-edge="bottom"]';
       await wait(bottomPanel + ":disabled");
       await wait(rightPanel + ":disabled");
-      await b.click('[data-studio-tool="pi.terminals.pane"]');
+      await b.click('[data-studio-terminal]');
       await wait(bottomPanel + '[aria-pressed="true"]');
       await b.click(bottomPanel);
       await wait(bottomPanel + '[aria-pressed="false"]:enabled');
@@ -298,8 +298,13 @@ for (const git of [true, false]) {
       await b.click('[data-studio-tool="uesyn.changes.navigator"]');
       await b.wait(`!document.querySelector('[data-pane-tab="side:uesyn.changes.navigator"]')`);
       await b.click('[data-pane-tab="side:pi.terminals.pane"]');
-      await wait('[data-studio-tool="pi.terminals.pane"][data-focused]');
-      await b.click('[data-studio-tool="pi.terminals.pane"]');
+      await wait('[data-studio-terminal][data-focused]');
+      await b.click('[data-studio-terminal]');
+      await wait(bottomPanel + '[aria-pressed="false"]:enabled');
+      await wait('[data-studio-terminal][aria-pressed="false"]');
+      await b.click('[data-studio-terminal]');
+      await wait('[data-studio-terminal][aria-pressed="true"]');
+      await b.click('[data-pane-close="side:pi.terminals.pane"]');
       await b.wait(`!document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')`);
       await wait(bottomPanel + ":disabled");
       await b.click('[data-studio-tool="uesyn.explorer.tree"]');
@@ -317,7 +322,7 @@ for (const git of [true, false]) {
       await closeLayout(b);
       // Opening Explorer must not reuse the last active group, even when a
       // bottom-only layout has been folded.
-      await b.click('[data-studio-tool="pi.terminals.pane"]');
+      await b.click('[data-studio-terminal]');
       await wait(bottomPanel + '[aria-pressed="true"]');
       const fileTool = '[data-studio-tool="uesyn.explorer.tree"]';
       for (const folded of [false, true]) {
@@ -359,12 +364,12 @@ for (const git of [true, false]) {
       }
       await b.click(bottomPanel);
       await wait(bottomPanel + '[aria-pressed="true"]');
-      await wait('[data-studio-tool="pi.terminals.pane"][data-focused]');
-      await b.click('[data-studio-tool="pi.terminals.pane"]');
+      await wait('[data-studio-terminal][data-focused]');
+      await b.click('[data-pane-close="side:pi.terminals.pane"]');
       await wait(bottomPanel + '[aria-pressed="false"]:disabled');
       await b.click('[data-studio-tool="uesyn.explorer.tree"]');
       await wait('[data-studio-area="side:uesyn.explorer.tree"]');
-      await b.click('[data-studio-tool="pi.terminals.pane"]');
+      await b.click('[data-studio-terminal]');
       await wait('[data-studio-view="uesyn.explorer.tree"]');
       await wait('[data-studio-area="side:pi.terminals.pane"]');
       // A panel is the whole split, not its default tab. Verify actual
@@ -490,7 +495,7 @@ for (const git of [true, false]) {
           `document.querySelector('[data-studio-tab][aria-current]').dataset.studioTab`,
         );
         await wait(bottomPanel + ":disabled");
-        await b.click('[data-studio-tool="pi.terminals.pane"]');
+        await b.click('[data-studio-terminal]');
         await wait(bottomPanel + '[aria-pressed="true"]');
         await b.click(`[data-studio-tab="${id}"]`);
         await wait(`[data-studio-tab="${id}"][aria-current]`);
