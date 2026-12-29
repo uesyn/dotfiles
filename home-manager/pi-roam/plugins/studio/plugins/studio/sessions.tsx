@@ -17,7 +17,9 @@ import {
   SettingsIcon,
   ErrorLine,
   NotAvailable,
+  plugin,
   useAction,
+  useComponent,
   useLinks,
   useMessages,
   useMessageText,
@@ -45,20 +47,35 @@ const children = ["children"] as const;
 const makes = ["makes"] as const;
 export const destination = { kind: "app", app: Studio } as const;
 
-function Create({ place, row }: { place: WorkspaceId; row: RailRow }) {
+// Global has no Coding rail row. Open the same sheet directly there.
+const createSheet = plugin("uesyn.worktree-session").component<{
+  place: WorkspaceId;
+  open: (id: WorkspaceId) => void;
+  onClose: () => void;
+}>("create-session-sheet");
+
+function Create({ place, row }: { place: WorkspaceId; row?: RailRow }) {
   const { t } = useMessages(messages);
   const text = useMessageText();
   const links = useLinks();
   const target = useContext(CreationTarget);
   const access = useWorkspace(place, makes);
-  const creation = useRegistry(CodingRailActions)?.find(
+  const Sheet = useComponent(createSheet);
+  const [show, setShow] = useState(false);
+  const actions = useRegistry(CodingRailActions);
+  const creation = row && actions?.find(
     (action) => action.id === "uesyn.worktree-session.new-session" && (action.appliesTo?.(row) ?? true),
   );
   const action = useAction();
   if (access.kind !== "ready" || !mayMake(access.held.data.makes, SessionWorkspace) || !access.held.can.make)
     return null;
-  const label = creation ? text(creation.title) : t("missing");
+  const available = row ? creation : Sheet;
+  const label = !available ? t("missing") : creation ? text(creation.title) : t("createGlobal");
   function start() {
+    if (!row) {
+      setShow(true);
+      return;
+    }
     if (!creation || action.pending) return;
     void action.run((ctx) =>
       creation.run(row, ctx, {
@@ -74,12 +91,19 @@ function Create({ place, row }: { place: WorkspaceId; row: RailRow }) {
         aria-label={label}
         title={label}
         className={styles.add}
-        disabled={action.pending || !creation}
+        disabled={action.pending || !available}
         onClick={start}
       >
         <AddIcon />
       </IconButton>
       <ErrorLine text={action.error} />
+      {show && Sheet && (
+        <Sheet
+          place={place}
+          onClose={() => setShow(false)}
+          open={(workspace) => links.open({ kind: "workspace", workspace }, destination)}
+        />
+      )}
     </>
   );
 }
@@ -226,6 +250,7 @@ function Level({
           <AppsIcon />
           <span>{t("global")}</span>
         </button>
+        <Create place={root} />
       </div>
       {expanded && <ul>{rows.filter((child) => child.kind === SessionWorkspace.name).map(renderChild)}</ul>}
       <ul>{rows.filter((child) => child.kind !== SessionWorkspace.name).map(renderChild)}</ul>

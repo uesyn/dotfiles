@@ -36,13 +36,32 @@ function DeleteSheet({ name, onClose, ...props }: DeleteProps) {
 	);
 }
 
+type CreateTarget = { place: WorkspaceId; open: (id: WorkspaceId) => void };
+type CreateProps = CreateTarget & { onClose: () => void };
+const createSheet = plugin("uesyn.worktree-session").component<CreateProps>("create-session-sheet");
+function CreateSheet({ place, open, onClose }: CreateProps) {
+	const { t } = useMessages(messages);
+	return (
+		<RowSheet Icon={CallSplitIcon} title={t("startTitle")} line={null} onClose={onClose}>
+			{({ close }) => (
+				<NewSession
+					place={place}
+					onStarted={(id) => {
+						close();
+						open(id);
+					}}
+				/>
+			)}
+		</RowSheet>
+	);
+}
+
 type Sheet =
-	| { project: WorkspaceId; open: (id: WorkspaceId) => void }
+	| CreateTarget
 	| { session: WorkspaceId; project: WorkspaceId; name: string };
 
 type SheetChannel = { show: ((start: Sheet) => void) | undefined };
 function Sheets({ channel }: { channel: SheetChannel }) {
-	const { t } = useMessages(messages);
 	const [start, set] = useState<Sheet>();
 	useEffect(() => {
 		channel.show = set;
@@ -52,24 +71,14 @@ function Sheets({ channel }: { channel: SheetChannel }) {
 	}, [channel]);
 	if (!start) return null;
 	if ("session" in start) return <DeleteSheet {...start} onClose={() => set(undefined)} />;
-	return (
-		<RowSheet Icon={CallSplitIcon} title={t("startTitle")} line={null} onClose={() => set(undefined)}>
-			{({ close }) => {
-				const open = (id: WorkspaceId) => {
-					close();
-					start.open(id);
-				};
-				return <NewSession place={start.project} onStarted={open} />;
-			}}
-		</RowSheet>
-	);
+	return <CreateSheet {...start} onClose={() => set(undefined)} />;
 }
 
 export default defineFacet((_host, self) => {
 	self.contribute(PluginTexts, pluginTexts);
 	self.contribute(Translations, messages.translations);
 	command(self, startCommand);
-	self.contribute(Components, [componentOf(deleteSheet, DeleteSheet)]);
+	self.contribute(Components, [componentOf(createSheet, CreateSheet), componentOf(deleteSheet, DeleteSheet)]);
 	// A rail menu is unmounted after its action. Keep the sheet in the page.
 	const channel: SheetChannel = { show: undefined };
 	pageHold(self, () => <Sheets channel={channel} />);
@@ -100,7 +109,7 @@ export default defineFacet((_host, self) => {
 				// Let the rail menu finish closing before opening another sheet on phones.
 				requestAnimationFrame(() =>
 					channel.show?.({
-						project: row.workspace,
+						place: row.workspace,
 						open: (workspace) => links.open({ kind: "workspace", workspace }),
 					}),
 				);

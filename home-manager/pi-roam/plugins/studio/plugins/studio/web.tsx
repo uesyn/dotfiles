@@ -164,7 +164,7 @@ function Shell({
   const list = useRef<HTMLDivElement>(null);
   const [reveal, requestReveal] = useState(0);
   // Answer Coding's existing command in this app's scope only. The + button
-  // remains the sole entry point, and is only available on projects.
+  // remains the sole entry point for both Global and projects.
   useCommand({ id: "pi.coding.new-session", title: messages.message("create") }, () => {
     if (phone) showMobileList(true);
     else fold(false);

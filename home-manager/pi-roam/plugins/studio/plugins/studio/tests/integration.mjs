@@ -67,11 +67,36 @@ test("Global sessions precede projects and fold independently", { skip: BROWSER_
   const row = (id) => `document.querySelector('[data-studio-session="${id}"]')`;
   const first = `${row(global)}?.compareDocumentPosition(${row(session)}) & Node.DOCUMENT_POSITION_FOLLOWING`;
   await b.wait(`${row(session)} && (${first})`);
-  assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add="${db.pi}"]')`), false);
   await b.click("[data-studio-global]");
   await b.wait(`!${row(global)} && ${row(session)}?.checkVisibility()`);
+  await b.wait(`document.querySelector('[data-studio-add="${db.pi}"]:enabled')?.checkVisibility()`);
   await b.click("[data-studio-global]");
   await b.wait(first);
+});
+
+test("Global + starts a Local session in Studio", { skip: BROWSER_SKIP, timeout: 90000 }, async (t) => {
+  const { page, b, url } = await workspace(t, ["ok"]);
+  const db = await thingsStore(page.server.host, ctx);
+  const add = `[data-studio-add="${db.pi}"]`;
+  await page.open(url);
+  await b.wait(`document.querySelector('${add}:enabled')?.title === 'New global session'`);
+  await b.click(add);
+  await b.wait(`document.querySelector('[data-start-project]')?.innerText.includes('Global')`);
+  const button = (label) =>
+    `Array.from(document.querySelectorAll('[data-worktrees-start] button')).find(e => e.innerText.trim() === '${label}')`;
+  await b.wait(`${button("Use Local")}?.checkVisibility()`);
+  assert.equal(await b.evaluate(`${button("Start session")}.disabled`), true);
+  await b.evaluate(`${button("Use Local")}.click()`);
+  await b.wait(`${button("Start session")}?.disabled === false`);
+  await b.evaluate(`${button("Start session")}.click()`);
+  await b.wait(`!document.querySelector('[data-worktrees-start]') &&
+    location.pathname.startsWith('/w/${db.pi}/') && location.pathname.split('/').length === 4 &&
+    document.querySelector('[data-studio-tab][aria-current]')?.dataset.studioTab === location.pathname.split('/').at(-1)`);
+  await b.click("[data-command-menu-button]");
+  await b.wait(`document.querySelector('[data-command-row="New session"]')?.checkVisibility()`);
+  await b.click('[data-command-row="New session"]');
+  await b.wait(`document.activeElement?.matches('${add}')`);
+  assert.deepEqual(page.server.pageErrors, []);
 });
 
 test(

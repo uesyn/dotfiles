@@ -5,12 +5,11 @@ select **Studio** from the app switcher, or open `/?app=uesyn.studio.app`.
 Studio itself does not change Home, Opens with or the Coding app. On a workspace or
 session URL, replace the `app` query parameter and omit Coding-specific routes.
 
-- Use **+** on a project row to create a session. Both **+** and the settings
-  gear stay visible when the project is collapsed. The button requires session
-  creation access and always opens **New session with worktree…**. The existing
-  dialog lets you explicitly select Local. Studio never creates a standard session
-  in its place. Global lists existing sessions but has no creation button.
-  **New session** reveals the list and focuses the current project's **+** if available.
+- Use **+** on Global or a project to open Worktree Session with that location
+  selected. Global requires **Use Local** before you can start. The button requires
+  session creation access and stays visible when the row is collapsed, as does
+  the project settings gear. **New session** reveals the list and focuses the
+  **+** for the current project or Global, if available.
 - Open **⋯** on a session, right-click it, or focus it and press Shift+F10
   or the Menu key. The menu targets that row without selecting it. Depending
   on permissions it offers Rename, Move, Share, Settings and Delete.
