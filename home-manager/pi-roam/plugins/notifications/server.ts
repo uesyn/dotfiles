@@ -15,6 +15,7 @@ import {
 	type PersonId,
 	type SignInId,
 	type SessionId,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
 	Http,
@@ -233,12 +234,22 @@ export default defineFacet((host) => {
 			c,
 		);
 	}
+	async function sessionPath(c: Root, session: SessionId) {
+		const path: WorkspaceId[] = [];
+		let workspace: WorkspaceId | null = session;
+		while (workspace !== null) {
+			path.push(workspace);
+			workspace = (await c.get(Workspace, { workspace })).info.value.parent;
+		}
+		return path.reverse();
+	}
 	async function deliver(
 		c: Root,
 		d: Device,
 		job?: { session: SessionId; event: Event; project: string; expires: number },
 	) {
 		const { secrets, thing } = await database(c);
+		const body = job ? { type: "update", path: await sessionPath(c, job.session) } : { type: "test" };
 		const code = await withSecret(
 			secrets,
 			{ thing, token: d.token },
@@ -246,7 +257,7 @@ export default defineFacet((host) => {
 				transmit(
 					c,
 					subscription(parse(bytes)),
-					{ type: job ? "update" : "test" },
+					body,
 					async () => {
 						if (c.abortSignal?.aborted || !(await signed(c, d))) return false;
 						if (job && (await projectOf(c, job.session, d.person, job.event)) !== job.project) return false;

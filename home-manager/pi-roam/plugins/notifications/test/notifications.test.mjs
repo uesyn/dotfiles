@@ -95,32 +95,57 @@ test("only known provider origins and exact subscription paths", () => {
 	for (const ip of ["127.0.0.1", "169.254.1.1", "192.168.1.1", "::1", "::ffff:10.0.0.1", "fe80::1", "fd00::1"])
 		assert.equal(publicAddress(ip), false);
 });
-test("service worker only renders fixed text and opens a fixed location", async () => {
+test("service worker renders fixed text and reuses Pi Roam windows", async () => {
 	const handlers = {},
 		notes = [],
 		links = [];
 	const navigator = { language: "en-US" };
+	const windows = [];
+	const origin = "https://example.org";
 	runInNewContext(worker, {
+		URL,
 		self: {
 			navigator,
+			location: { origin },
 			addEventListener: (k, h) => (handlers[k] = h),
-			registration: { showNotification: (title, o) => notes.push(o.body) },
-			clients: { matchAll: async () => [], openWindow: (path) => links.push(path) },
+			registration: { showNotification: (title, o) => notes.push(o) },
+			clients: { matchAll: async () => windows, openWindow: (path) => links.push(path) },
 		},
 	});
-	const data = { json: () => ({ type: "update", body: "private", url: "https://example.org" }) };
-	await handlers.push({ data, waitUntil: (p) => p });
-	handlers.notificationclick({ notification: { close() {}, data }, waitUntil: (p) => p });
+	async function click(payload) {
+		await handlers.push({ data: { json: () => payload }, waitUntil: (p) => p });
+		let pending;
+		handlers.notificationclick({
+			notification: { close() {}, data: notes.at(-1).data },
+			waitUntil: (p) => { pending = p; },
+		});
+		await pending;
+	}
+	const path = ["pi", "project", "session"];
+	const update = { type: "update", path };
+	await click({ type: "update", body: "private", url: "https://example.org" });
 	navigator.language = "ja-JP";
-	for (const type of ["update", "test", "pair"])
-		await handlers.push({ data: { json: () => ({ type, body: "private" }) }, waitUntil: (p) => p });
-	assert.deepEqual(notes, [
+	for (const type of ["update", "test", "pair"]) await click({ type, path, body: "private" });
+	assert.deepEqual(notes.map((o) => o.body), [
 		"An update is available.",
 		"新しいお知らせがあります。",
 		"テスト通知",
 		"このデバイスで通知を受け取れるか確認しています。",
 	]);
-	assert.deepEqual(links, ["/"]);
+	const target = "/w/pi/project/session?app=pi.coding.app";
+	await click({ type: "update", path: ["pi", "..", "session"] });
+	assert.deepEqual(links, ["/", target, "/", "/", "/"]);
+
+	const tab = (url) => ({ url, focus: () => links.push(url), navigate: (to) => links.push(to) });
+	const recent = origin + "/w/pi/project/other";
+	windows.push(tab(origin + "/settings"), tab("https://other.example/"), tab(recent), tab(origin + "/"));
+	links.length = 0;
+	await click(update);
+	assert.deepEqual(links, [recent, target]);
+	windows.push(tab(origin + target));
+	links.length = 0;
+	await click(update);
+	assert.deepEqual(links, [origin + target]);
 });
 
 test("VAPID subject is an explicit public contact or empty to disable", () => {

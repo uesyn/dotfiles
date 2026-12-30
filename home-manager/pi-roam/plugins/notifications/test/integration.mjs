@@ -75,7 +75,7 @@ async function create(s, u) {
 			},
 			c,
 		);
-		return { session, project, broken, plain };
+		return { pi, session, project, broken, plain };
 	}, ctx);
 }
 
@@ -162,7 +162,7 @@ test("worker → project ACL → Vault → delivery and revocation", async (t) =
 	const s = await testServer({ plugins: [TEST_MODEL_PROVIDER, plugin, fixture] }, ctx);
 	t.after(() => s.close(ctx));
 	const u = await owner(s, ctx),
-		{ session, project, broken, plain } = await create(s, u);
+		{ pi, session, project, broken, plain } = await create(s, u);
 	const user = await person(s, { name: "Viewer", in: [project], role: "viewer" }, ctx);
 	const issue = (who) =>
 		s.host.root(
@@ -257,7 +257,7 @@ test("worker → project ACL → Vault → delivery and revocation", async (t) =
 		assert.equal(events.length, ++count);
 		assert.equal(events.at(-1).main, main);
 		assert.equal(events.at(-1).kind, kind);
-		assert.deepEqual((await received()).slice(n), deliver ? [{ type: "update" }] : []);
+		assert.deepEqual((await received()).slice(n), deliver ? [{ type: "update", path: [pi, project, session] }] : []);
 	}
 	await turn(true);
 	await client.root(async (c) => {
@@ -285,7 +285,7 @@ test("worker → project ACL → Vault → delivery and revocation", async (t) =
 	const last = await summary();
 	assert.ok(last.answeredAt > first);
 	assert.equal(last.busy, 0);
-	assert.deepEqual((await received()).slice(n), [{ type: "update" }]);
+	assert.deepEqual((await received()).slice(n), [{ type: "update", path: [pi, project, session] }]);
 	await configure((agent, c) => agent.setModel({ conversation: main, model: broken }, c));
 	await turn(true, "failed");
 	await configure((agent, c) => agent.setModel({ conversation: main, model: plain }, c));

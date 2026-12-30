@@ -1,6 +1,6 @@
 # Notifications (experimental)
 
-`uesyn.notifications` sends a generic Web Push after a main conversation answers or fails in a Coding project. It does not send the session name, answer, project name or failure detail. The notification opens Pi Roam's home page, not a session URL. No separate daemon or Firebase account is needed.
+`uesyn.notifications` sends a generic Web Push after a main conversation answers or fails in a Coding project. It does not send the session name, answer, project name or failure detail. The encrypted update contains the workspace ID path to the session. Clicking focuses a matching Pi Roam window or navigates the most recently focused Pi Roam window, reloading it. A new window opens only if none is available. Pairing, test and older notifications target the home page. No separate daemon or Firebase account is needed.
 
 ## Installation
 
@@ -67,4 +67,4 @@ Use HTTPS. On iOS 16.4+ add Pi Roam to the Home Screen and open that installed a
 - Pair, receive the confirmation, then send a test. Check that the device appears once.
 - Select one project and leave another out. Start a main conversation in each. Keep the selected session focused and check that only the selected project notifies. Repeat with the screen locked and separately with the app fully terminated.
 - Check that intermediate tool output, subagent replies and manual stops cause no separate notification. Test failure and completion switches independently.
-- Verify generic text and the home-page click action. Disable this device, then try logout and a different account on the same browser. No new pushes should be sent for the old sign-in. An old, already queued push is possible.
+- Verify generic text. Tap an update with the session open, with another session open and with no window open. Check window reuse and the session destination. Test notifications should open home. Disable this device, then try logout and a different account on the same browser. No new pushes should be sent for the old sign-in. An old, already queued push is possible.
