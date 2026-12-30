@@ -1,4 +1,4 @@
-import { plugin, admin, method, SessionId, Server, obj, str, oneOf } from "@earendil-works/pi-roam/v1";
+import { plugin, admin, method, SessionId, Server, obj, str, oneOf, int, opt } from "@earendil-works/pi-roam/v1";
 export const p = plugin("uesyn.notifications");
 export const service = p.thing("service", {
 	version: 1,
@@ -14,7 +14,12 @@ export const events = p.remote("events", {
 	state: {},
 	methods: {
 		notify: method(
-			obj({ main: str({ min: 1, max: 80 }), kind: oneOf("complete", "failed"), id: str({ min: 1, max: 120 }) }),
+			obj({
+				main: str({ min: 1, max: 80 }),
+				kind: oneOf("complete", "failed"),
+				id: str({ min: 1, max: 120 }),
+				answeredAt: opt(int({ min: 0 })),
+			}),
 		),
 	},
 });

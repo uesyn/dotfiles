@@ -1,4 +1,21 @@
 import type { ConversationRecord, EntryId, EntryRecord, RunEnd } from "@earendil-works/pi-roam/v1/worker";
+import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
+
+// The session list uses busy across main and subagents. The worker's answer can
+// arrive before the corresponding row update; never accept an older idle row.
+export function completionState(
+	event: { main: string; answeredAt?: number },
+	summary: SessionSummary | null,
+) {
+	if (event.answeredAt === undefined) return "drop";
+	if (!summary) return "wait";
+	if (summary.main !== event.main || summary.answeredAt > event.answeredAt) return "drop";
+	if (summary.answeredAt < event.answeredAt) return "wait";
+	// Main resumed, stopped or failed: this answer is no longer the final one.
+	if (summary.run !== "idle") return "drop";
+	return summary.busy === 0 ? "send" : "wait";
+}
+
 export type Preferences = { complete: boolean; failed: boolean; all: boolean; projects: string[] };
 export const defaults: Preferences = { complete: true, failed: true, all: true, projects: [] };
 export function preferences(value: Preferences): Preferences {
@@ -39,7 +56,7 @@ export async function transition(
 		message.content.some(
 			(c) => (c.type === "text" && c.text.trim()) || (c.type === "thinking" && c.thinking.trim()),
 		);
-	if (final) return { id: String(end.answer), kind: "complete" as const };
+	if (final) return { id: String(end.answer), kind: "complete" as const, answeredAt: message.timestamp };
 }
 
 // The VAPID contact is disclosed to push providers, not fetched. Only

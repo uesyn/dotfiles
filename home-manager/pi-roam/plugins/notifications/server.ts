@@ -5,6 +5,8 @@ import {
 	contribute,
 	forbidden,
 	callerKeyOf,
+	until,
+	withAbortSignal,
 	Workspace,
 	type Context,
 	type JsonValue,
@@ -25,6 +27,7 @@ import {
 	WorkspaceKindOf,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
+import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
@@ -34,7 +37,7 @@ import { admission, fanOut, deliveryPool, retryDelivery, schedule } from "./deli
 import { messages } from "./messages.ts";
 import { worker } from "./sw.ts";
 import { generate, send, subscription, type Subscription } from "./push.ts";
-import { validSubject, defaults, preferences, selected, type Preferences } from "./policy.ts";
+import { completionState, validSubject, defaults, preferences, selected, type Preferences } from "./policy.ts";
 
 type Device = {
 	id: string;
@@ -47,7 +50,7 @@ type Device = {
 };
 type Identity = { person: PersonId; login: SignInId };
 type Root = Ctx<PiRoamPrincipal>;
-type Event = { kind: "complete" | "failed"; main: string; id: string };
+type Event = { kind: "complete" | "failed"; main: string; id: string; answeredAt?: number };
 type Pair = { challenge: string; digest: string; expires: number };
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const row = (key: string, value: unknown) => ({ key, data: JSON.stringify(value) });
@@ -138,12 +141,15 @@ async function signed(c: Root, { person, login }: Identity) {
 		after = page.next;
 	} while (after !== undefined);
 }
-async function projectOf(c: Root, session: SessionId, person: PersonId, main: string) {
+async function projectOf(c: Root, session: SessionId, person: PersonId, event: Event) {
 	const callerKey = callerKeyOf({ kind: "person", person });
 	const access = await c.get(SessionAccess, { session, callerKey });
 	const things = await c.get(Things, {});
 	const [facts] = await things.factsOf({ rows: [session] }, c);
-	if ((facts?.summary as { main?: string } | null)?.main !== main) return;
+	const summary = (facts?.summary ?? null) as SessionSummary | null;
+	if (summary?.main !== event.main) return;
+	// A new run can start during fan-out or retry backoff.
+	if (event.kind === "complete" && completionState(event, summary) !== "send") return;
 	const parent = (await c.get(Workspace, { workspace: session })).info.value.parent;
 	if (!parent || (await c.get(WorkspaceKindOf, { workspace: parent })).kind.value !== Project.name) return;
 	const visible = await things.answerOf({ workspace: parent, thing: parent, callerKey }, c);
@@ -186,7 +192,6 @@ export default defineFacet((host) => {
 		);
 		return next;
 	}
-	const foreground = new Map<SignInId, { session: string; until: number }>();
 	const pending = new Map<SignInId, Pair>(),
 		limits = new Map<string, number>();
 	function throttle(key: string, ms: number) {
@@ -244,10 +249,8 @@ export default defineFacet((host) => {
 					{ type: job ? "update" : "test" },
 					async () => {
 						if (c.abortSignal?.aborted || !(await signed(c, d))) return false;
-						if (job && (await projectOf(c, job.session, d.person, job.event.main)) !== job.project) return false;
+						if (job && (await projectOf(c, job.session, d.person, job.event)) !== job.project) return false;
 						const db = await database(c);
-						const visible = foreground.get(d.login);
-						if (job && visible?.session === job.session && visible.until > Date.now()) return false;
 						return (
 							!c.abortSignal?.aborted &&
 							db.devices.some((x) => x.id === d.id && x.login === d.login && x.person === d.person) &&
@@ -273,6 +276,16 @@ export default defineFacet((host) => {
 		// Let the session reporter publish its facts, even on the first call.
 		await wait(start - started, undefined, { signal: ctx.abortSignal });
 		await runtime.value.host.root(async (c) => {
+			if (event.kind === "complete") {
+				const { activity } = await c.get(Workspace, { workspace: session });
+				if (!activity) return;
+				const remaining = expires - Date.now();
+				if (remaining <= 0) return;
+				const bounded = withAbortSignal(AbortSignal.timeout(remaining), c);
+				const state = (summary: JsonValue) => completionState(event, summary as SessionSummary | null);
+				const row = await until(activity, (row) => state(row.summary) !== "wait", bounded);
+				if (state(row.summary) !== "send") return;
+			}
 			const db = await database(c);
 			await fanOut(
 				db.devices,
@@ -280,7 +293,7 @@ export default defineFacet((host) => {
 					if (d.created > started || c.abortSignal?.aborted) return;
 					const project = await attempt(async () => {
 						if (c.abortSignal?.aborted || Date.now() >= expires || !(await signed(c, d))) return;
-						return projectOf(c, session, d.person, event.main);
+						return projectOf(c, session, d.person, event);
 					});
 					if (!project || !selected(db.prefs(d.person), event.kind, project)) return;
 					const job = { session, event, project, expires };
@@ -338,12 +351,6 @@ export default defineFacet((host) => {
 			if (!access.owner.value) throw forbidden("owner only");
 			if (!validSubject(input.expected)) throw Error("Expected contact required");
 			await store.setContact({ subject: input.subject, expected: input.expected }, c);
-			return { ok: true };
-		}
-		if (action === "visible") {
-			if (typeof input.session === "string" && /^[0-9a-f-]{36}$/.test(input.session))
-				foreground.set(login, { session: input.session, until: Date.now() + 15000 });
-			else foreground.delete(login);
 			return { ok: true };
 		}
 		if (action === "status") {
@@ -487,7 +494,6 @@ export default defineFacet((host) => {
 			while (!ctx.abortSignal?.aborted) {
 				await wait(60000, undefined, { signal: ctx.abortSignal }).catch(() => {});
 				if (ctx.abortSignal?.aborted) return;
-				for (const [k, v] of foreground) if (v.until <= Date.now()) foreground.delete(k);
 				for (const [k, v] of nextStart) if (v <= Date.now()) nextStart.delete(k);
 				for (const [k, v] of limits) if (v <= Date.now()) limits.delete(k);
 				for (const [k, v] of pending) if (v.expires <= Date.now()) pending.delete(k);

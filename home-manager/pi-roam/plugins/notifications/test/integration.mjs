@@ -39,12 +39,22 @@ async function create(s, u) {
 			thinking: "off",
 		});
 		const plain = await model("Plain", ["child answer"]);
+		const slow = await model("Slow", [
+			callAnswer("codemode", { code: `return await tools.bash({command: "sleep 1"})` }),
+			"delayed child answer",
+		]);
+		const background = { name: "background", task: "Answer", model: slow, wait: false };
 		const task = { name: "helper", task: "Answer", model: plain, wait: true };
 		const spawn = await model("Spawn", [
 			callAnswer("codemode", {
 				code: `return await tools.pi__subagents__tools__spawn(${JSON.stringify(task)})`,
 			}),
 			"main answer",
+			callAnswer("codemode", {
+				code: `return await tools.pi__subagents__tools__spawn(${JSON.stringify(background)})`,
+			}),
+			"waiting for child",
+			"finished after child",
 		]);
 		// Malformed tool JSON makes the actual faux provider throw during streamSimple.
 		const broken = await model("Broken", [callAnswer("broken", {}).slice(0, -1)]);
@@ -258,6 +268,24 @@ test("worker → project ACL → Vault → delivery and revocation", async (t) =
 		assert.equal(result?.isError, false);
 		assert.ok(result.content.some((part) => part.text?.includes("child answer")));
 	}, ctx);
+	// The first main answer leaves a background subagent working. Its report
+	// resumes main; only the second answer should reach the push transport.
+	const n = (await received()).length;
+	const before = (await summary()).answeredAt;
+	await client.root(async (c) => {
+		const agent = await c.get(AgentConversation, { session, conversation: main });
+		await withTicks(agent, "send").submit({ parts: ["Spawn"], whenBusy: "steer", requestId: uuidv7() }, c);
+	}, ctx);
+	const first = await eventually("main idle with child working", async () => {
+		const row = await summary();
+		return row.run === "idle" && row.busy > 0 && row.answeredAt > before && row.answeredAt;
+	});
+	await eventually("both dispatches settled", async () => (await records(done)).length === count + 2);
+	count += 2;
+	const last = await summary();
+	assert.ok(last.answeredAt > first);
+	assert.equal(last.busy, 0);
+	assert.deepEqual((await received()).slice(n), [{ type: "update" }]);
 	await configure((agent, c) => agent.setModel({ conversation: main, model: broken }, c));
 	await turn(true, "failed");
 	await configure((agent, c) => agent.setModel({ conversation: main, model: plain }, c));
@@ -268,10 +296,9 @@ test("worker → project ACL → Vault → delivery and revocation", async (t) =
 	assert.equal(prefs.failed, false);
 	await turn(false);
 	assert.ok((await call("prefs", { patch: { project: { id: project, selected: true } } })).ok);
+	// A stale tab running the old client cannot silence an enrolled device.
+	assert.equal((await call("visible", { session })).ok, false);
 	await turn(true);
-	assert.ok((await call("visible", { session })).ok);
-	await turn(false);
-	assert.ok((await call("visible", { session: "" })).ok);
 	main = await readFile(secondId, "utf8");
 	await configure((agent, c) => agent.setMain({ conversation: main }, c));
 	await eventually("main switch", async () => (await summary())?.main === main);

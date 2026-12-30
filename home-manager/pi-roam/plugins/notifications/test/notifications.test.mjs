@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { defaults, preferences, selected, transition, validSubject } from "../policy.ts";
+import { completionState, defaults, preferences, selected, transition, validSubject } from "../policy.ts";
 import { subscription, publicAddress } from "../push.ts";
 import { worker } from "../sw.ts";
 import { runInNewContext } from "node:vm";
@@ -20,16 +20,33 @@ test("project selection never includes sessions without projects", () => {
 const main = { id: 1 };
 const answered = { kind: "answered", taskId: 7, first: 41, answer: 42, last: 42, reason: "answer" };
 const text = { type: "text", text: "answer" };
-const entry = (...content) => ({ id: 42, kind: "pi.assistant", model: [{ role: "assistant", content }] });
+const entry = (...content) => ({ id: 42, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 100, content }] });
 
 test("completion uses the run's answer even when the same commit starts another run", async () => {
 	const history = [entry(text), { id: 43, kind: "pi.user" }];
 	for (const entries of [history.slice(0, 1), history]) {
 		const read = async (id) => entries.find((e) => e.id === id);
-		assert.deepEqual(await transition(answered, main, read), { kind: "complete", id: "42" });
+		assert.deepEqual(await transition(answered, main, read), { kind: "complete", id: "42", answeredAt: 100 });
 	}
 	const thinking = entry({ type: "thinking", thinking: "done" });
 	assert.equal((await transition(answered, main, async () => thinking)).kind, "complete");
+});
+
+test("completion follows the session row, not main alone", () => {
+	const event = { main: "1", answeredAt: 100 };
+	const row = { ...event, run: "idle", busy: 0 };
+	assert.equal(completionState(event, null), "wait");
+	assert.equal(completionState(event, { ...row, answeredAt: 90 }), "wait");
+	assert.equal(completionState(event, { ...row, busy: 2 }), "wait");
+	assert.equal(completionState(event, row), "send");
+	for (const change of [
+		{ main: "2" },
+		{ answeredAt: 110 },
+		{ run: "busy", busy: 1 },
+		{ run: "failed" },
+		{ run: "stopped" },
+	])
+		assert.equal(completionState(event, { ...row, ...change }), "drop");
 });
 
 test("no completion for missing, empty, tool, terminated or cut answers", async () => {

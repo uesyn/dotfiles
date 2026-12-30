@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Stack } from "@earendil-works/elanor-react";
-import { bool, defineFacet, PAGE_SIGN_IN_STORAGE, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, PAGE_SIGN_IN_STORAGE, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	ConfirmSheet,
@@ -10,9 +10,6 @@ import {
 	RowSheet,
 	useMe,
 	useMessages,
-	plugin,
-	usePageSlot,
-	pageHold,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -51,40 +48,6 @@ async function call(action: string, fields: object = {}) {
 	const data = await response.json();
 	if (data.ok === false) throw new NotificationError(messages.message("failed"));
 	return data;
-}
-// A short lease, scoped to the authenticated login, not the whole person.
-// Only report the focused workspace after this browser has opted in.
-const Active = plugin(p.name).pageSlot("active", { initial: false, stored: { version: 1, schema: bool() } });
-function Foreground() {
-	const [active] = usePageSlot(Active);
-	useEffect(() => {
-		if (!active) return;
-		let last = "",
-			at = 0;
-		function update() {
-			const path = location.pathname;
-			const session =
-				document.hasFocus() && !document.hidden && /^\/w\/(?:[0-9a-f-]{36}\/)+[0-9a-f-]{36}$/.test(path)
-					? path.split("/").at(-1)!
-					: "";
-			if (last === session && (!session || Date.now() - at < 9000)) return;
-			last = session;
-			at = Date.now();
-			void call("visible", { session }).catch(() => {});
-		}
-		const timer = setInterval(update, 2000);
-		window.addEventListener("focus", update);
-		window.addEventListener("blur", update);
-		document.addEventListener("visibilitychange", update);
-		update();
-		return () => {
-			clearInterval(timer);
-			window.removeEventListener("focus", update);
-			window.removeEventListener("blur", update);
-			document.removeEventListener("visibilitychange", update);
-		};
-	}, [active]);
-	return null;
 }
 // The PushManager belongs to the browser profile, not a sign-in. All tabs
 // must serialize subscription changes, including the proof round trip.
@@ -156,7 +119,6 @@ async function pair(reg: ServiceWorkerRegistration, key: string) {
 }
 function Notifications() {
 	const { t } = useMessages(messages);
-	const [, setActive] = usePageSlot(Active);
 	const [replacement, ask] = useState<Replacement>();
 	const [status, set] = useState<Status>(),
 		[busy, pending] = useState(false),
@@ -177,7 +139,6 @@ function Notifications() {
 			if ((await task()) === false) return;
 			const result: Status = await call("status");
 			set(result);
-			setActive(result.devices.some((d) => d.current));
 			if (success) say({ message: success });
 		} catch (e) {
 			say({ message: e instanceof NotificationError ? e.notice : messages.message("unavailable"), recovery });
@@ -387,7 +348,6 @@ export default defineFacet((_, self) => {
 	self.contribute(PiSettings, [{ slot: "this-pi", part: p.id("push-contact"), order: 12, component: ServiceRow }]);
 	self.contribute(PluginTexts, pluginTexts);
 	self.contribute(Translations, messages.translations);
-	pageHold(self, Foreground);
 	preferenceSection(self, {
 		name: "notifications",
 		title: messages.message("title"),
