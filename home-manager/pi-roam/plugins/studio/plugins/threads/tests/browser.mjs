@@ -113,18 +113,18 @@ test(
 			`document.body.innerText.includes('Region test') && !document.querySelector('[data-vcs-comment-text]')`,
 		);
 		assert.equal(await b.evaluate("window.lockedDuringSave"), true);
-		const [draft] = await server.host.root(
+		const [sent] = await server.host.root(
 			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session, includeDrafts: true }, ctx),
 			context,
 		);
-		assert.equal(draft.anchor.region.page, 2);
-		assert.equal(draft.state, "draft");
-		assert.deepEqual(draft.anchor.quote, [""]);
-		assert.ok(draft.anchor.region.right > 4900 && draft.anchor.region.right < 5100);
-		const thread = draft.comment;
+		assert.equal(sent.anchor.region.page, 2);
+		assert.equal(sent.state, "open");
+		assert.deepEqual(sent.anchor.quote, [""]);
+		assert.ok(sent.anchor.region.right > 4900 && sent.anchor.region.right < 5100);
+		const thread = sent.comment;
 		const client = await server.client(user, context);
 		const crop = () => client.root(async (ctx) => (await ctx.get(Vcs, { session })).region({ thread }, ctx), context);
-		await assert.rejects(crop());
+		assert.ok((await crop()).data);
 		await b.click('[aria-label="Previous page"]');
 		await b.wait(
 			`document.querySelector('input[name=page]')?.value==='1' && document.querySelector('${canvas}')?.width>0`,
@@ -137,7 +137,7 @@ test(
 		assert.equal(await b.evaluate(`document.querySelector('[data-vcs-comment-text]').value`), "unsaved");
 		await b.click("[data-vcs-cancel]");
 		await b.wait(`!document.querySelector('input[name=page]').disabled`);
-		await b.click("[data-threads-batch]");
+		await b.click("[data-threads-list]");
 		const preview = "img[alt='Saved selection · p. 2']";
 		await b.wait(`document.querySelector("${preview}")?.naturalWidth > 0`);
 		const saved = await b.evaluate(`document.querySelector("${preview}").src.split(',')[1]`);
@@ -145,10 +145,6 @@ test(
 			`[...document.querySelectorAll('[data-threads-inbox] button')].find(b=>b.textContent.includes('example.pdf')).click()`,
 		);
 		await b.wait(`document.activeElement?.title==='Region test'`);
-		await client.root(
-			async (ctx) => (await ctx.get(Vcs, { session })).send({ ids: [thread], requestId: "send-region" }, ctx),
-			context,
-		);
 		const { data } = await crop();
 		assert.ok(data === saved);
 		let picture;
@@ -197,7 +193,7 @@ test(
 	},
 );
 
-test("Expand context across layouts, preserve drafts and reject changed diffs", { skip: BROWSER_SKIP, timeout: 100000 }, async (t) => {
+test("Expand context across layouts, preserve typed text and reject changed diffs", { skip: BROWSER_SKIP, timeout: 100000 }, async (t) => {
 	const root = await subset(t, ["threads", "changes", "viewers"]);
 	const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
 	t.after(() => ui.close(context));
@@ -232,7 +228,7 @@ test("Expand context across layouts, preserve drafts and reject changed diffs", 
 	await b.wait(shown(line(17)));
 	assert.equal(await b.evaluate(shown(line(16))), false);
 	await b.click(line(36));
-	await b.type("[data-vcs-comment-text]", "context draft");
+	await b.type("[data-vcs-comment-text]", "context question");
 	await b.evaluate(
 		`[...document.querySelectorAll('[data-resource="diff"] button')].find(el=>el.textContent.includes('Split')).click()`,
 	);
@@ -240,7 +236,7 @@ test("Expand context across layouts, preserve drafts and reject changed diffs", 
 	await b.click('[data-vcs-expand="down"]');
 	await b.wait(shown(line(63)));
 	assert.equal(await b.evaluate(shown(line(64))), false);
-	assert.equal(await b.evaluate(`document.querySelector('[data-vcs-comment-text]').value`), "context draft");
+	assert.equal(await b.evaluate(`document.querySelector('[data-vcs-comment-text]').value`), "context question");
 	await b.click("[data-vcs-cancel]");
 	await b.click('[data-vcs-expand="up"]');
 	await b.wait(shown(line(97)));
@@ -268,7 +264,7 @@ test("Expand context across layouts, preserve drafts and reject changed diffs", 
 });
 
 test(
-	"Explorer tree refresh, keyboard navigation, text drag and draft",
+	"Explorer tree refresh, keyboard navigation, text drag and immediate delivery",
 	{ skip: BROWSER_SKIP, timeout: 100000 },
 	async (t) => {
 		const root = await subset(t, ["threads", "explorer"]);
@@ -328,20 +324,36 @@ test(
 		await b.wait(shown(line(4)));
 		const r = await b.box(line(4));
 		await b.drag(line(2), r.x + r.width / 2, r.y + r.height / 2);
-		await b.wait(`document.body.innerText.includes("Drafts are shared with people in this session")`);
-		await b.type("[data-vcs-comment-text]", "Tree draft test");
-		await b.click("[data-vcs-comment-save]");
+		await b.wait(`document.body.innerText.includes("Send shares your comment")`);
+		await b.type("[data-vcs-comment-text]", "Tree send test");
+		assert.equal(await b.evaluate(`document.querySelector('[data-vcs-comment-save]').textContent.trim()`), "Send");
+		await b.evaluate(`document.querySelector('[data-vcs-comment-text]').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',ctrlKey:true,bubbles:true}))`);
 		await b.wait(
-			`document.body.innerText.includes('Tree draft test') && !document.querySelector('[data-vcs-comment-text]')`,
+			`document.body.innerText.includes('Tree send test') && !document.querySelector('[data-vcs-comment-text]')`,
 		);
-		const [draft] = await server.host.root(
+		const [sent] = await server.host.root(
 			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session, includeDrafts: true }, ctx),
 			context,
 		);
-		assert.equal(draft.state, "draft");
-		assert.equal(draft.anchor.line, 2);
-		assert.equal(draft.anchor.endLine, 4);
-		assert.deepEqual(draft.anchor.quote, ["two", "three", "four"]);
+		assert.equal(sent.state, "open");
+		assert.equal(sent.anchor.line, 2);
+		assert.equal(sent.anchor.endLine, 4);
+		assert.deepEqual(sent.anchor.quote, ["two", "three", "four"]);
+		// Simulate a v3 reply left unsent. Rendering it must not post it.
+		const { comment } = await server.host.root(async ctx => (await ctx.get(CommentsStore, {})).add({
+			session, parent: sent.comment, author: sent.author, authorName: sent.authorName,
+			body: "Check this reply", state: "draft",
+		}, ctx), context);
+		const retry = `[data-threads-retry="${comment}"]`;
+		await b.wait(shown(retry));
+		assert.equal(await b.evaluate(`document.body.innerText.includes('Delivery not confirmed')`), true);
+		await b.click(retry);
+		await b.wait(`!(${shown(retry)}) && document.body.innerText.includes('Check this reply')`);
+		const rows = await server.host.root(
+			async (ctx) => (await ctx.get(CommentsStore, {})).list({ session, includeDrafts: false }, ctx),
+			context,
+		);
+		assert.deepEqual(rows.map(r => r.comment), [sent.comment, comment]);
 		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
 		await b.wait(shown(row("nested")));
 		await b.click(row("nested"));

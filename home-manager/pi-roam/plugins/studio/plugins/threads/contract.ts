@@ -8,6 +8,7 @@ import {
 	Caller,
 	EpochMs,
 	FolderPath,
+	TypedPath,
 	int,
 	listOf,
 	method,
@@ -88,7 +89,7 @@ export const Anchor = obj({
 export type Anchor = Static<typeof Anchor>;
 
 /**
- * Where a comment stands: `draft` (shared among people until Send), `open` (sent, or the
+ * Where a comment stands: `draft` (v3 storage tag for an unconfirmed delivery, hidden from agents), `open` (sent, or the
  * agent's), `resolved`.
  */
 export const CommentState = oneOf("draft", "open", "resolved");
@@ -131,13 +132,16 @@ export const NewAnchor = obj({
 /** A new thread's anchor (see `NewAnchor`). */
 export type NewAnchor = Static<typeof NewAnchor>;
 
+// A failed handoff keeps the same ID. Retry that ID rather than creating another comment.
+const Posted = obj({ comment: CommentId, pending: opt(bool()) });
+
 /**
- * A session's review, for a person or an agent present in the session: `comments`, sent comments plus drafts visible to that person,
+ * A session's review, for a person or an agent present in the session: `comments`, published comments plus pending deliveries visible to people,
  * oldest first. Repository anchors are resolved on the caller’s machine with a fresh access check.
  */
 export const Vcs = vcsPlugin.remote("review", {
-	// Old pages promised private drafts. Require a reload before accepting shared ones.
-	version: 3,
+	// Never turn a v3 save-only gesture into a message to the agent.
+	version: 5,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
@@ -160,36 +164,26 @@ export const Vcs = vcsPlugin.remote("review", {
 		source: method(
 			obj({
 				machine: MachineId,
-				root: FolderPath,
+				root: TypedPath,
 				anchor: NewAnchor,
 				body: CommentBody,
 				selection: opt(obj({ region: Region, data: Snapshot })),
 			}),
-			obj({ comment: CommentId }),
+			Posted,
 		),
 		preview: method(obj({ thread: CommentId }), obj({ data: Snapshot })),
 		region: method(obj({ thread: CommentId }), obj({ data: Snapshot })),
-		comment: method(obj({ at: LocationInput, anchor: NewAnchor, body: CommentBody }), obj({ comment: CommentId })),
-		/** A reply to comment `comment`'s thread, on its anchor: a draft or open as `comment` would be. */
-		reply: method(obj({ comment: CommentId, body: CommentBody }), obj({ comment: CommentId })),
+		comment: method(obj({ at: LocationInput, anchor: NewAnchor, body: CommentBody }), Posted),
+		/** A reply to comment `comment`'s thread, on its anchor: sent immediately for people. */
+		reply: method(obj({ comment: CommentId, body: CommentBody }), Posted),
 		/** Edits a session comment. */
 		edit: method(obj({ comment: CommentId, body: CommentBody })),
-		/** Resolves comment `comment`'s thread (`resolved: false`: opens it again). Drafts stay drafts. */
+		/** Resolves comment `comment`'s thread (`resolved: false`: opens it again). Unconfirmed deliveries stay pending. */
 		resolve: method(obj({ comment: CommentId, resolved: bool() })),
 		/** Removes a session comment (with its replies when it starts a thread). */
 		remove: method(obj({ comment: CommentId })),
-		/**
-		 * Delivers selected drafts to the session's main agent as their one message, each quoting its lines;
-		 * they are open from then on. Omit `requestId` for a stable key derived from the drafts and note. Answers how many went.
-		 */
-		send: method(
-			obj({
-				requestId: opt(str({ min: 1, max: 100 })),
-				ids: arr(CommentId, { min: 1, max: 16 }),
-				note: opt(str({ max: 1000 })),
-			}),
-			obj({ sent: int({ min: 0 }) }),
-		),
+		/** Resume a single interrupted delivery or explicitly send an existing v3 draft. */
+		retrySend: method(obj({ comment: CommentId, body: CommentBody })),
 	},
 });
 

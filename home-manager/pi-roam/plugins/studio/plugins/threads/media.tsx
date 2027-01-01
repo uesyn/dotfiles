@@ -1,5 +1,5 @@
 import { Checkbox } from "@earendil-works/elanor-react";
-import { lastName, parentPath, type FolderPath } from "@earendil-works/pi-roam/v1";
+import { lastName, parentPath } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
@@ -57,7 +57,7 @@ export function SelectionForm({
 				return review.source(
 					{
 						machine,
-						root: parentPath(path)! as FolderPath,
+						root: parentPath(path)!,
 						body,
 						anchor: { path: lastName(path), side: "new", line: page, endLine: page, quote: [attach ? text : ""] },
 						selection: { region: { ...box, page, hash }, data: snapshot(SNAPSHOT_MAX) },

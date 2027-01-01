@@ -12,6 +12,8 @@ import { Files } from "@earendil-works/pi-roam/v1/files";
 import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import {
 	codeLanguage,
+	componentOf,
+	Components,
 	DescriptionIcon,
 	ErrorLine,
 	NotAvailable,
@@ -26,6 +28,8 @@ import { SessionParts, sidePart, type SidePartProps, useSessionSide } from "@ear
 import { useCallback, useState, useMemo, useLayoutEffect, useRef, type ReactNode, type ReactElement } from "react";
 import {
 	type Comparison,
+	SnapshotViewer,
+	type SnapshotProps,
 	type FileResource,
 	type RenderProps,
 	type Resource,
@@ -175,8 +179,7 @@ function Source({ session, resource, layers }: { session: SessionId; resource: F
 			text={file.text}
 			verify={async (ctx) => {
 				const current = await hold.held.plain.read({ path: resource.path }, ctx);
-				if (current.kind !== "text" || current.text !== file.text)
-					throw new Error(t("fileChanged"));
+				if (current.kind !== "text" || current.text !== file.text) throw new Error(t("fileChanged"));
 			}}
 		/>
 	);
@@ -233,15 +236,35 @@ function Patch({ session, resource, layers }: { session: SessionId; resource: Di
 					}
 					verify={async (ctx) => {
 						const fresh = await hold.held.plain.patch(args, ctx);
-						if (fresh.text !== loaded.value.text || fresh.cut !== loaded.value.cut)
-							throw new Error(t("diffChanged"));
+						if (fresh.text !== loaded.value.text || fresh.cut !== loaded.value.cut) throw new Error(t("diffChanged"));
 					}}
 				/>
 			)}
 		</>
 	);
 }
+function Snapshot(props: SnapshotProps) {
+	const [doc] = useState(props);
+	// Threads verifies the exact Base, Latest digest and selection on its server
+	// at post time. Never fetch an ordinary VCS patch for this synthetic range.
+	return (
+		<div data-vcs-diffs="" className={styles.body}>
+			<Host doc={doc} extensions={[]}>
+				{(layers) => (
+					<Lines
+						session={doc.session}
+						resource={doc.resource}
+						text={doc.text}
+						layers={layers}
+						verify={async () => {}}
+					/>
+				)}
+			</Host>
+		</div>
+	);
+}
 export default defineFacet((host, self) => {
+	self.contribute(Components, [componentOf(SnapshotViewer, Snapshot)]);
 	host.serve(ViewerExtensions, {
 		compose: (table, { report }) => collectedByKey<ViewerExtension>(table, (extension) => extension.id, report),
 	});
@@ -258,7 +281,7 @@ export default defineFacet((host, self) => {
 			opens: "open",
 			tabs: "each",
 			keepMounted: true,
-			tabTitle: (r) => r && (r.kind === "diff" ? "Δ " : "") + lastName(r.path),
+			tabTitle: (r) => r && (r.kind === "file" ? "" : "Δ ") + lastName(r.path),
 		}),
 	]);
 });
@@ -385,7 +408,7 @@ function Lines({
 		<div ref={root} data-source-lines={resource.kind === "file" ? "" : undefined}>
 			<div className={styles.bar}>
 				{resource.kind === "diff" && (
-					<Button density="compact" onClick={() => toggle(!split)}>
+					<Button hierarchy="tertiary" density="compact" onClick={() => toggle(!split)}>
 						{split ? t("unified") : t("split")}
 					</Button>
 				)}
@@ -463,8 +486,7 @@ function Lines({
 							await verify(ctx);
 							if (context && full) {
 								const fresh = await full(ctx);
-								if (fresh.cut || fresh.text !== context.text)
-									throw new Error(t("diffChanged"));
+								if (fresh.cut || fresh.text !== context.text) throw new Error(t("diffChanged"));
 							}
 						}}
 					/>,

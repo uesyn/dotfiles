@@ -1,5 +1,6 @@
 // These are names, not shared module state. Each plugin bundles its own copy.
-import { plugin as names, type FolderPath, type SessionId, type TableItem } from "@earendil-works/pi-roam/v1";
+import { plugin as names, type TypedPath, type SessionId, type TableItem } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ChangedFile, VcsRange } from "@earendil-works/pi-roam/v1/vcs";
 import { plugin, useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -10,7 +11,14 @@ import type { Binding } from "./annotations.ts";
 import type { Box } from "./media.ts";
 
 export type FileResource = { kind: "file"; machine: MachineId; path: string };
-export type Comparison = { kind: "diff"; machine: MachineId; root: FolderPath; range: VcsRange; path: string };
+export type Comparison = {
+	kind: "diff";
+	reviewFolder?: TypedPath;
+	machine: MachineId;
+	root: TypedPath;
+	range: VcsRange;
+	path: string;
+};
 export type Resource = FileResource | Comparison;
 export type Scope = { session: SessionId; machine: MachineId };
 export type FileIndexProps = Scope & {
@@ -73,3 +81,37 @@ export function useOpenFile() {
 		else side?.open(FilePane, { machine, path }, { pending: true });
 	};
 }
+
+// Git badges are optional and never initialize a personal review.
+export type GitBadgeProps = Scope & {
+	folder: string;
+	conversation: ConversationKey;
+	children: (badges?: ReadonlyMap<string, string>) => ReactNode;
+};
+export const GitBadges = plugin("uesyn.changes").component<GitBadgeProps>("git-badges");
+export type ModeProps = {
+	session: SessionId;
+	conversation: ConversationKey;
+	compact?: boolean;
+};
+export const ReviewMode = plugin("uesyn.changes").component<ModeProps>("review-mode");
+
+// The navigator supplies a frozen, server-verified patch. The Viewer owns
+// selection, layout and editor leases just as in a regular Git preview.
+export type SnapshotProps = {
+	session: SessionId;
+	resource: Comparison & { file: ChangedFile };
+	text: string;
+	pin: () => () => void;
+};
+export const SnapshotViewer = viewers.component<SnapshotProps>("snapshot-viewer");
+
+export type ReviewThreadsProps = Scope & {
+	pin: () => () => void;
+	openFile: (path: string) => void;
+	root: string;
+	base: string;
+	partial: boolean;
+	versions: ReadonlyMap<string, string | undefined>;
+};
+export const ReviewThreads = plugin("uesyn.changes").component<ReviewThreadsProps>("review-threads");

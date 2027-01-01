@@ -2,11 +2,18 @@ import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { Source, BindArea } from "./source.tsx";
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CallSplitIcon, CheckRow, Components, componentOf, ForumIcon, PluginTexts } from "@earendil-works/pi-roam/v1/web";
+import {
+	CallSplitIcon,
+	CheckRow,
+	Components,
+	componentOf,
+	ForumIcon,
+	PluginTexts,
+} from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { entryRenderer, SessionParts, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { FileIndex, ReviewAnnotations } from "../../review-sdk/contract.web.ts";
-import { Inbox, ThreadIndex, ThreadAnnotations } from "./integration.tsx";
+import { FileIndex, ReviewAnnotations, ReviewThreads } from "../../review-sdk/contract.web.ts";
+import { Inbox, ThreadIndex, ThreadAnnotations, RangeThreads } from "./integration.tsx";
 import { REVIEW_SWITCHES, ReviewComments, ReviewToolsKind } from "./contract.ts";
 import { InboxToken } from "./contract.web.ts";
 import { messages, pluginTexts } from "./messages.ts";
@@ -23,7 +30,11 @@ export default defineFacet((_host, self) => {
 		holds: "text",
 		component: Source,
 	});
-	self.contribute(Components, [componentOf(FileIndex, ThreadIndex), componentOf(ReviewAnnotations, ThreadAnnotations)]);
+	self.contribute(Components, [
+		componentOf(ReviewThreads, RangeThreads),
+		componentOf(FileIndex, ThreadIndex),
+		componentOf(ReviewAnnotations, ThreadAnnotations),
+	]);
 	self.contribute(SessionParts, [
 		sidePart({
 			token: InboxToken,

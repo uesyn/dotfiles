@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inputFor, history, selectedDrafts, clip, MAX_INPUT } from "../budget.ts";
+import { inputFor, history, clip, MAX_INPUT } from "../budget.ts";
 import { countedTree as threadTree } from "../../../review-sdk/tree.ts";
 import { placeThreads, threadedPaths, threadsByFile } from "../anchors.ts";
 import { expand, matchesPatch, withContext } from "../../../review-sdk/diff-context.ts";
@@ -23,44 +23,30 @@ function row(comment, body = "hello", parent = "", state = "draft") {
 	};
 }
 const payload = (s) => JSON.parse(s.slice(s.indexOf("\n")));
-test("selection is exact, across roots; no unrelated history or drafts", () => {
-	const a = row("a", "change me"),
-		b = row("b", "not selected"),
-		c = row("c", "plan"),
-		d = row("d", "old", "", "open");
-	c.anchor.root = "/other";
-	const rows = [a, b, c, d];
-	const chosen = selectedDrafts(rows, ["a", "c"]);
-	const text = inputFor(chosen, "note");
-	assert.ok(!text.includes("not selected"));
-	assert.equal(payload(text).note, "note");
-	assert.deepEqual(
-		payload(text).items.map((r) => [r.text, r.root]),
-		[
-			["change me", "/work"],
-			["plan", "/other"],
-		],
-	);
-	for (const ids of [[], ["b", "b"], ["d"], ["a", "unknown"]]) assert.equal(selectedDrafts(rows, ids), undefined);
+test("a single input includes only the selected location and comment", () => {
+	const a = row("a", "change me");
+	const item = payload(inputFor(a));
+	assert.equal(item.text, "change me");
+	assert.equal(item.root, "/work");
+	assert.equal(item.id, "a");
+	assert.deepEqual(item.lines, [2, 3]);
+	assert.equal(item.quote, "a()\n}");
 });
 test("follow-up only passes the new question and parent reference", () => {
-	const [reply] = payload(inputFor([row("b", "[Review] check this", "a")], "")).items;
+	const reply = payload(inputFor(row("b", "[Review] check this", "a")));
 	assert.equal(reply.text, "[Review] check this");
-	assert.ok(!("action" in reply));
 	assert.equal(reply.thread, "a");
 	assert.equal(reply.id, "b");
 	assert.equal(reply.quote, undefined);
 });
-test("budget includes escaped JSON, bounds both count and quotes and never truncates instructions", () => {
-	const rows = Array.from({ length: 16 }, (_, i) => row(`${i}`));
-	for (const r of rows) r.anchor.quote = ["<".repeat(4000)];
-	const text = inputFor(rows, "");
+test("budget includes escaped JSON, bounds quotes and never truncates instructions", () => {
+	const a = row("a");
+	a.anchor.quote = ["<".repeat(4000)];
+	const text = inputFor(a);
 	assert.ok(text.length <= MAX_INPUT);
 	assert.ok(!text.includes("<"));
-	assert.equal(payload(text).items.length, 16);
-	assert.equal(payload(text).items[0].quote.length, 480);
-	assert.equal(inputFor([...rows, row("overflow")], ""), undefined);
-	assert.equal(inputFor([row("a", "x".repeat(7900)), row("b", "y".repeat(7900))], ""), undefined);
+	assert.equal(payload(text).quote.length, 480);
+	assert.equal(inputFor(row("a", "<".repeat(7900))), undefined);
 	assert.equal(clip("😀abc", 2), "…");
 });
 test("pages never expose drafts; history only returns one thread", () => {
@@ -114,11 +100,9 @@ test("region replies reference the opening crop; no image bytes in the prompt", 
 	const region = { page: 3, left: 0, top: 100, right: 200, bottom: 300, hash: "a".repeat(64) };
 	reply.anchor.region = region;
 	reply.anchor.path = "diagram.pdf";
-	const text = inputFor([reply], "");
+	const text = inputFor(reply);
 	assert.match(text, /uesyn__threads__tools__region/);
-	const {
-		items: [item],
-	} = JSON.parse(text.slice(text.lastIndexOf("\n")));
+	const item = JSON.parse(text.slice(text.lastIndexOf("\n")));
 	assert.equal(item.thread, "a");
 	assert.deepEqual(item.region, region);
 	assert.equal(item.lines, undefined);

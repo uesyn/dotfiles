@@ -92,19 +92,19 @@ test("Threads resolves old-side anchors against the standard Git backend", { tim
 			ctx,
 		);
 	});
-	const [draft] = await server.host.root(
+	const [sent] = await server.host.root(
 		async (ctx) => (await ctx.get(CommentsStore, {})).list({ session, includeDrafts: true }, ctx),
 		context,
 	);
-	assert.equal(draft.comment, comment);
-	assert.equal(draft.state, "draft");
-	assert.equal(draft.anchor.side, "old");
-	assert.deepEqual(draft.anchor.quote, ["const a=2;"]);
+	assert.equal(sent.comment, comment);
+	assert.equal(sent.state, "open");
+	assert.equal(sent.anchor.side, "old");
+	assert.deepEqual(sent.anchor.quote, ["const a=2;"]);
 	assert.deepEqual(server.errors, []);
 });
 
 test(
-	"extensionless files can be read and their source drafts survive restart without pi.git",
+	"extensionless files can be read and their sent comments survive restart without pi.git",
 	{ timeout: 45000 },
 	async (t) => {
 		const { server, run, at, session } = await fixture(t, ["git"]);
@@ -137,7 +137,7 @@ test(
 			context,
 		);
 		assert.equal(saved.comment, comment);
-		assert.equal(saved.state, "draft");
+		assert.equal(saved.state, "open");
 		assert.equal(saved.body, "Check this line");
 		assert.deepEqual(saved.anchor.range, { from: "source", to: "source" });
 		assert.deepEqual(saved.anchor.quote, quote);
@@ -153,7 +153,7 @@ test("a fast region reader waits for publication, which retries without resendin
 		sends = 0;
 	const sending = deliveries.send(
 		"session",
-		["a", "b"],
+		"a",
 		async () => {
 			sends++;
 		},
@@ -163,11 +163,11 @@ test("a fast region reader waits for publication, which retries without resendin
 			published = true;
 		},
 	);
-	const reading = deliveries.wait("session", "b", context).then(() => published);
+	const reading = deliveries.wait("session", "a", context).then(() => published);
 	await assert.rejects(
 		deliveries.send(
 			"session",
-			["a"],
+			"a",
 			async () => {},
 			async () => {},
 		),
@@ -192,14 +192,12 @@ test("reopening a review after publication failure never delivers the input twic
 	const fail = async () => {
 		throw new Error("store offline");
 	};
-	await assert.rejects(deliveries.send("s", ["a", "b"], submit, fail, "review"), /publish only/);
-	assert.throws(() => deliveries.assertIdle("s", "b"), /Already delivered/);
-	await assert.rejects(deliveries.send("s", ["a", "c"], submit, fail), /separately/);
-	await assert.rejects(deliveries.send("s", ["a"], submit, fail, "new"), /separately/);
+	await assert.rejects(deliveries.send("s", "a", submit, fail), /publish only/);
+	assert.throws(() => deliveries.assertIdle("s", "a"), /Already delivered/);
 	await assert.rejects(
 		deliveries.send(
 			"s",
-			["a"],
+			"a",
 			async () => {
 				throw new Error("send permission revoked");
 			},
@@ -207,18 +205,18 @@ test("reopening a review after publication failure never delivers the input twic
 		),
 		/send permission revoked/,
 	);
-	await deliveries.send("s", ["b", "a"], submit, async () => {});
+	await deliveries.send("s", "a", submit, async () => {});
 	deliveries.assertIdle("s", "a");
 	assert.equal(checks, 2);
 	assert.equal(sends, 1);
 });
 
-test("the fallback session input key survives reopening but changes with the payload", () => {
-	const rows = [{ comment: "a", body: "question" }];
-	const key = reviewKey(rows, "review");
-	assert.equal(reviewKey(structuredClone(rows), "review"), key);
-	assert.notEqual(reviewKey(rows, "new"), key);
-	assert.notEqual(reviewKey([{ ...rows[0], body: "edited" }], "review"), key);
+test("single comment retries preserve the v3 key after restart", () => {
+	const row = { comment: "a", body: "question" };
+	const key = reviewKey(row);
+	assert.equal(key, createHash("sha256").update(JSON.stringify([[["a", "question"]], ""])).digest("hex"));
+	assert.equal(reviewKey(structuredClone(row)), key);
+	assert.notEqual(reviewKey({ ...row, body: "edited" }), key);
 });
 
 test("deleting a thread checks pending replies before removing any row or image", async () => {
@@ -251,7 +249,7 @@ test("deleting a thread checks pending replies before removing any row or image"
 	const gate = Promise.withResolvers();
 	const send = deliveries.send(
 		"s",
-		["reply"],
+		"reply",
 		async () => {},
 		() => gate.promise,
 	);
@@ -273,7 +271,7 @@ test("clear forgets unpublished deliveries only on success and only in that sess
 	await Promise.all(
 		["s", "s2"].map((session) =>
 			assert.rejects(
-				deliveries.send(session, ["a"], async () => {}, fail),
+				deliveries.send(session, "a", async () => {}, fail),
 				/publish only/,
 			),
 		),
@@ -282,7 +280,7 @@ test("clear forgets unpublished deliveries only on success and only in that sess
 	assert.throws(() => deliveries.assertIdle("s", "a"), /Already delivered/);
 	const gate = Promise.withResolvers();
 	const clearing = deliveries.clear("s", () => gate.promise);
-	await assert.rejects(deliveries.send("s", ["a"], fail, fail), /being cleared/);
+	await assert.rejects(deliveries.send("s", "a", fail, fail), /being cleared/);
 	gate.resolve(null);
 	await clearing;
 	deliveries.assertIdle("s", "a");
@@ -294,7 +292,7 @@ test("delivery failure releases waiting readers without opening the drafts", asy
 	let published = false;
 	const sending = deliveries.send(
 		"session",
-		["a"],
+		"a",
 		async () => {
 			throw new Error("denied");
 		},
@@ -310,7 +308,7 @@ test("delivery failure releases waiting readers without opening the drafts", asy
 });
 
 test(
-	"session members share saved crops across restart; only Send publishes them to agents",
+	"existing v3 pending crops survive restart; only the author can resume delivery",
 	{ timeout: 45000 },
 	async (t) => {
 		const { server, run, at, session } = await fixture(t);
@@ -320,21 +318,16 @@ test(
 		const hash = createHash("sha256").update(bytes).digest("hex");
 		// The store treats JPEG bytes as opaque. Browser tests exercise decoding.
 		const images = ["/9j/Af/Z", "/9j/Av/Z"];
+		const user = await owner(server, context);
 		const ids = [];
 		for (const [i, data] of images.entries()) {
 			const page = i + 1;
-			const { comment } = await run((review, ctx) =>
-				review.source(
-					{
-						machine: at.machine,
-						root: at.folder,
-						anchor: { path, side: "new", line: page, endLine: page, quote: [""] },
-						body: `Page ${page}`,
-						selection: { region: { page, left: 0, right: 5000, top: 0, bottom: 5000, hash }, data },
-					},
-					ctx,
-				),
-			);
+			const { comment } = await server.host.root(async ctx => (await ctx.get(CommentsStore, {})).add({
+				session, author: { kind: "person", person: user.person }, authorName: user.name, state: "draft",
+				anchor: { path, side: "new", line: page, endLine: page, quote: [""], machine: at.machine, root: at.folder,
+					range: { from: "source", to: "source" }, region: { page, left: 0, right: 5000, top: 0, bottom: 5000, hash } },
+				body: `Page ${page}`, snapshot: data,
+			}, ctx), context);
 			ids.push(comment);
 		}
 		const restarted = await server.restart(context);
@@ -349,7 +342,7 @@ test(
 			assert.equal((await review.preview({ thread }, ctx)).data, images[0]);
 			assert.deepEqual((await review.list({}, ctx)).page, []);
 			await assert.rejects(review.region({ thread }, ctx));
-			await assert.rejects(review.send({ ids }, ctx));
+			await assert.rejects(review.retrySend({ comment: thread, body: "Edited by a collaborator" }, ctx));
 			await assert.rejects(review.edit({ comment: thread, body: "not allowed" }, ctx));
 			await assert.rejects(review.remove({ comment: thread }, ctx));
 		});
@@ -358,12 +351,24 @@ test(
 		});
 		await as("participant", async (review, ctx) => {
 			await assert.rejects(review.edit({ comment: thread, body: "not allowed" }, ctx));
-			await assert.rejects(review.send({ ids: [thread, thread], requestId: "duplicate" }, ctx));
+			await assert.rejects(review.retrySend({ comment: thread, body: "Edited by a collaborator" }, ctx));
 			await assert.rejects(review.region({ thread }, ctx));
-			assert.equal((await review.send({ ids }, ctx)).sent, 2);
+		});
+		const client = await restarted.client(user, context);
+		await client.root(async ctx => {
+			const review = await ctx.get(local.Vcs, { session });
+			await assert.rejects(review.retrySend({ comment: thread, body: "Page 1" }, ctx));
+			await review.retrySend({ comment: thread, body: "Edited by a collaborator" }, ctx);
+			await assert.rejects(review.retrySend({ comment: thread, body: "Edited by a collaborator" }, ctx));
+			await assert.rejects(review.region({ thread: ids[1] }, ctx));
+			await review.retrySend({ comment: ids[1], body: "Page 2" }, ctx);
+		}, context);
+		await as("participant", async (review, ctx) => {
 			assert.equal((await review.list({ thread }, ctx)).page[0].body, "Edited by a collaborator");
 			await assert.rejects(review.resolve({ comment: thread, resolved: true }, ctx));
-			await review.reply({ comment: thread, body: "Shared reply" }, ctx);
+			const reply = await review.reply({ comment: thread, body: "Shared reply" }, ctx);
+			assert.ok(!reply.pending);
+			assert.equal((await review.list({ thread }, ctx)).page[0].comment, reply.comment);
 		});
 		await as("editor", async (review, ctx) => {
 			for (const [i, id] of ids.entries()) {

@@ -1,4 +1,4 @@
-// The original author is attribution only. Session ticks control review actions.
+// Session ticks control review actions. Only the original author can retry delivery.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, FileCard, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
@@ -66,7 +66,7 @@ export const ThreadCard = memo(function ThreadCard({
 		: linesText(start.anchor.line, start.anchor.endLine);
 	const state =
 		start.state === "draft"
-			? t("draft")
+			? t("unconfirmed")
 			: resolved ? t("resolved") : apart === "outdated" ? t("outdated") : undefined;
 	return (
 		<FileCard.Root
@@ -115,6 +115,7 @@ export const ThreadCard = memo(function ThreadCard({
 					{apart !== undefined && start.anchor.quote.length > 0 ? (
 						<pre className={styles.quote}>{dedented(start.anchor.quote)}</pre>
 					) : null}
+					{can.send && !editing && start.state === "draft" && <Retry review={review} comment={start} />}
 					<CommentText comment={start} editing={editable && editing} onDone={() => setEditing(false)} review={review} />
 					{replies.map((reply) => (
 						<Reply can={can} comment={reply} key={reply.comment} review={review} />
@@ -173,6 +174,26 @@ function CommentActions({
 	);
 }
 
+function Retry({ review, comment }: { review: Review; comment: Comment }) {
+	const { t } = useMessages(messages);
+	const me = useMe();
+	const action = useAction(review);
+	if (me?.kind !== "person" || comment.author.kind !== "person" || comment.author.person !== me.person) return null;
+	return (
+		<>
+			<Button
+				density="compact"
+				disabled={action.pending}
+				data-threads-retry={comment.comment}
+				onClick={() => void action.run((ctx) => review.retrySend({ comment: comment.comment, body: comment.body }, ctx))}
+			>
+				{t("retrySend")}
+			</Button>
+			<ErrorLine text={action.error} />
+		</>
+	);
+}
+
 /** What a comment says, as Markdown, or the form that edits it. */
 function CommentText({
 	comment,
@@ -217,7 +238,7 @@ const Reply = memo(function Reply({ comment, review, can }: { comment: Comment; 
 				<Text className={styles.replyAuthor}>{author}</Text>
 				<Text className={styles.replyMeta}>
 					<TimeAgo at={comment.at} />
-					{comment.state === "draft" ? ` · ${t("draft")}` : null}
+					{comment.state === "draft" ? ` · ${t("unconfirmed")}` : null}
 				</Text>
 				{editable && !editing ? (
 					<span className={styles.replyTools}>
@@ -225,6 +246,7 @@ const Reply = memo(function Reply({ comment, review, can }: { comment: Comment; 
 					</span>
 				) : null}
 			</header>
+			{can.send && !editing && comment.state === "draft" && <Retry review={review} comment={comment} />}
 			<CommentText comment={comment} editing={editable && editing} onDone={() => setEditing(false)} review={review} />
 		</article>
 	);
@@ -273,35 +295,33 @@ export function CommentForm({
 	readonly heading?: string;
 	readonly options?: (locked: boolean) => ReactNode;
 	readonly review: Review;
-	readonly onSave: ((body: string, ctx: Context) => Promise<{ comment: CommentId } | null>) | undefined;
+	readonly onSave: ((body: string, ctx: Context) => Promise<{ comment: CommentId; pending?: boolean } | null>) | undefined;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const [text, setText] = useState(initial);
-	const [saved, setSaved] = useState<CommentId>();
+	const [pending, setPending] = useState<CommentId>();
 	const register = use(EditorScope);
 	useLayoutEffect(() => register?.(), [register]);
 	const body = text.trim();
 	const action = useAction(review);
-	const locked = action.pending || !!saved;
+	const locked = action.pending || !!pending;
 	const cancel = () => {
 		if (!action.pending) onClose();
 	};
-	const save = async (now = false) => {
+	const save = async () => {
 		if (!onSave || action.pending || !body || body.length > COMMENT_MAX) return;
-		const done = await action.run(async (ctx) => {
-			const row = saved ? { comment: saved } : await onSave(body, ctx);
-			if (now && row) {
-				setSaved(row.comment);
-				await review.send({ ids: [row.comment] }, ctx);
-			}
-		});
-		if (done.kind === "done") onClose();
+		const done = await action.run((ctx) =>
+			pending ? review.retrySend({ comment: pending, body }, ctx) : onSave(body, ctx),
+		);
+		if (done.kind !== "done") return;
+		if (done.value?.pending) setPending(done.value.comment);
+		else onClose();
 	};
 	return (
 		<div className={styles.form} data-vcs-comment-form="">
 			{heading === undefined ? null : <Text className={styles.formHeading}>{heading}</Text>}
-			{!initial && <Text className={styles.note}>{t("sharedDrafts")}</Text>}
+			{!initial && <Text className={styles.note}>{t("sharedComments")}</Text>}
 			{options?.(locked)}
 			<TextArea
 				disabled={locked}
@@ -330,23 +350,15 @@ export function CommentForm({
 				</Button>
 				<Button
 					data-vcs-comment-save=""
-					hierarchy={initial ? "primary" : "secondary"}
+					hierarchy="primary"
 					density="compact"
 					disabled={!onSave || action.pending || !body || body.length > COMMENT_MAX}
 					onClick={() => void save()}
 				>
-					{saved ? t("keepDraft") : initial ? t("save") : t("addToReview")}
+					{pending ? t("retrySend") : initial ? t("save") : t("sendNow")}
 				</Button>
-				{!initial && (
-					<Button
-						density="compact"
-						disabled={!onSave || action.pending || !body || body.length > COMMENT_MAX}
-						onClick={() => void save(true)}
-					>
-						{saved ? t("retrySend") : t("sendNow")}
-					</Button>
-				)}
 			</div>
+			{pending && <Text role="alert">{t("unconfirmed")}</Text>}
 			{action.pending && <Text role="status">{t("working")}</Text>}
 			<ErrorLine text={action.error} />
 		</div>

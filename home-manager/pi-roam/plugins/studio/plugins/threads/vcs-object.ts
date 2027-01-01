@@ -3,8 +3,9 @@
 // person, Work for an agent), reaches the machine anew, places the folder and asks the backends, highest priority
 // first, for the repository holding it. A person with Read alone reads only a repository inside the session's folders
 // (the folder and the repository's root both in them), so a thread cannot read lines from elsewhere on the machine. The
-// comments are the session's (`CommentsStore`); SessionAccess grants posting and editing; only people see drafts.
+// comments are the session's (`CommentsStore`); SessionAccess grants posting and editing; only people see unconfirmed deliveries.
 
+import { Latest } from "../../review-sdk/latest.ts";
 import { createHash } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
@@ -46,16 +47,10 @@ import {
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { inFolders, outsideFolders, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
 import { type VcsBackend, VcsBackends } from "@earendil-works/pi-roam/v1/server/vcs";
-import {
-	type Anchor,
-	type NewAnchor,
-	MEDIA_BYTES_MAX,
-	QUOTE_LINES_MAX,
-	Vcs,
-} from "./contract.ts";
+import { type Anchor, type CommentId, type NewAnchor, MEDIA_BYTES_MAX, QUOTE_LINES_MAX, Vcs } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { selectedDrafts, history, clip } from "./budget.ts";
-import { type Deliveries, sendDrafts } from "./send.ts";
+import { history, clip } from "./budget.ts";
+import { type Deliveries, sendComment } from "./send.ts";
 import { CommentsStore } from "./store.ts";
 
 /** A repository as a call found it: the machine's host and repository root. */
@@ -89,10 +84,53 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 					});
 				requireTick("configure");
 			};
+			async function deliver(comment: CommentId, expected: string, ctx: Ctx<PiRoamPrincipal>) {
+				if (caller.kind !== "person")
+					throw forbidden("Only people send comments", { message: messages.message("peopleSend") });
+				const server = runtime.value.host;
+				await deliveries.send(
+					session,
+					comment,
+					async (publishOnly) => {
+						requireTick("send");
+						const row = await store.getComment({ session, comment }, ctx);
+						if (row.state !== "draft" || row.author.kind !== "person" || row.author.person !== caller.person)
+							throw invalid("args", "Not your pending comment", { message: messages.message("nothingToSend") });
+						// A collaborator may have edited the shared row since the author saw it.
+						if (row.body !== expected)
+							throw invalid("args", "Comment changed", { message: messages.message("commentChanged") });
+						if (!publishOnly) await sendComment(server, session, row, ctx);
+					},
+					async () => {
+						// Finish publication even if the sending browser disconnects after acceptance.
+						await server.root(
+							async (root) => (await root.get(CommentsStore, {})).open({ session, comments: [comment] }, root),
+							BACKGROUND_CONTEXT,
+						);
+					},
+				);
+				return null;
+			}
+			async function post(body: string, saved: Promise<{ comment: CommentId }>, ctx: Ctx<PiRoamPrincipal>) {
+				const row = await saved;
+				if (caller.kind !== "person") return row;
+				try {
+					await deliver(row.comment, body, ctx);
+					return row;
+				} catch {
+					// The row already exists. The UI must retry by ID, never insert it twice.
+					return { ...row, pending: true };
+				}
+			}
 			return {
 				comments: self.list("comments", [[store.comments.ofSession, { session, includeDrafts }]]).value,
 				list: async ({ thread, all, offset, bodyOffset }, ctx) => {
-					const { page, more } = history(await store.list({ session, includeDrafts: false }, ctx), thread, !!all, offset ?? 0);
+					const { page, more } = history(
+						await store.list({ session, includeDrafts: false }, ctx),
+						thread,
+						!!all,
+						offset ?? 0,
+					);
 					return {
 						more,
 						page: page.map((r) => ({
@@ -108,12 +146,12 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 				},
 				preview: ({ thread }, ctx) => {
 					if (caller.kind !== "person")
-						throw forbidden("Only people can preview a draft.", {
+						throw forbidden("Only people can preview a selection.", {
 							message: messages.message("peoplePreview"),
 						});
 					return store.region({ session, thread, includeDrafts: true }, ctx);
 				},
-				source: async ({ machine, root, anchor, body, selection }, ctx) => {
+				source: async ({ machine, root: input, anchor, body, selection }, ctx) => {
 					requirePost();
 					const region = selection?.region;
 					if (
@@ -131,7 +169,7 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 						!anchor.quote ||
 						anchor.side !== "new" ||
 						anchor.quote.length !== anchor.endLine - anchor.line + 1 ||
-						!isFullPath(root) ||
+						!isFullPath(input) ||
 						/[\\/]/.test(anchor.path) ||
 						[".", ".."].includes(anchor.path)
 					)
@@ -140,58 +178,88 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 						});
 					const reach = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
 					if (reach.kind === "none") throw forbidden(reach.denial.text, { message: reach.denial.message });
+					const on = await reached(things, keep.value, session, machine, ctx);
+					const folder = reach.kind === "read" ? await reachablePath(on, reach, session, input, ctx) : input;
+					const placed = await placedFolder(on.env, folder, ctx);
+					if (!placed.ok)
+						throw invalid("args", "Invalid source folder", { message: messages.message("invalidSource") });
+					const root = placed.value;
+					if (reach.kind === "read" && !inFolders(reach.folders, root)) throw outsideFolders(root);
 					if (region || reach.kind === "read") {
-						const on = await reached(things, keep.value, session, machine, ctx);
 						const path = await reachablePath(on, reach, session, appendedPath(root, anchor.path)!, ctx);
 						if (region) await verifyMedia(on, path, region.hash, ctx);
 					}
 					requirePost();
-					return store.add(
-						{
-							session,
-							snapshot: selection?.data,
-							anchor: {
-								...anchor,
-								...(region ? { region } : {}),
-								quote: anchor.quote,
-								machine,
-								root,
-								range: { from: "source", to: "source" },
+					return post(
+						body,
+						store.add(
+							{
+								session,
+								snapshot: selection?.data,
+								anchor: {
+									...anchor,
+									...(region ? { region } : {}),
+									quote: anchor.quote,
+									machine,
+									root,
+									range: { from: "source", to: "source" },
+								},
+								body,
+								...authorOf(principal, caller),
+								state: "draft",
 							},
-							body,
-							...authorOf(principal, caller),
-							state: "draft",
-						},
+							ctx,
+						),
 						ctx,
 					);
 				},
 				comment: async ({ at, anchor, body }, ctx) => {
 					requirePost();
 					const found = await foundAt({ things, keep: keep.value, backends: backends.value }, session, at, caller, ctx);
+					if (anchor.range?.to.startsWith("review:")) {
+						const { quote, range, line, endLine, path, side } = anchor;
+						if (caller.kind !== "person" || !quote || quote.length !== endLine - line + 1)
+							throw invalid("args", "Invalid review selection", { message: messages.message("selectionGone") });
+						const root = await runtime.value.host.root(
+							async (c) => (await c.get(Latest, { session })).verify({ at, path, range, side, line, quote }, c),
+							ctx,
+							{ principal },
+						);
+						if (root !== found.root)
+							throw invalid("args", "Review root changed", { message: messages.message("selectionGone") });
+					}
 					const resolved = await anchorOf(at.machine, found, anchor, ctx);
 					requirePost();
-					return store.add(
-						{
-							session,
-							anchor: resolved,
-							body,
-							...authorOf(principal, caller),
-							state: caller.kind === "person" ? "draft" : "open",
-						},
+					return post(
+						body,
+						store.add(
+							{
+								session,
+								anchor: resolved,
+								body,
+								...authorOf(principal, caller),
+								state: caller.kind === "person" ? "draft" : "open",
+							},
+							ctx,
+						),
 						ctx,
 					);
 				},
 				reply: async ({ comment, body }, ctx) => {
 					await deliveries.wait(session, comment, ctx);
 					requirePost();
-					return store.add(
-						{
-							session,
-							parent: comment,
-							body,
-							...authorOf(principal, caller),
-							state: caller.kind === "person" ? "draft" : "open",
-						},
+					return post(
+						body,
+						store.add(
+							{
+								session,
+								parent: comment,
+								body,
+								...authorOf(principal, caller),
+								state: caller.kind === "person" ? "draft" : "open",
+							},
+							ctx,
+						),
 						ctx,
 					);
 				},
@@ -211,34 +279,7 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 					await store.remove({ session, comment }, ctx);
 					return null;
 				},
-				send: async ({ requestId, ids, note }, ctx) => {
-					if (principal.kind !== "person")
-						throw forbidden("vcs: only a person sends comments", {
-							message: messages.message("peopleSend"),
-						});
-					const server = runtime.value.host;
-					await deliveries.send(
-						session,
-						ids,
-						async (publishOnly) => {
-							requireTick("send");
-							const drafts = selectedDrafts(await store.list({ session, includeDrafts }, ctx), ids);
-							if (!drafts)
-								throw invalid("args", "vcs: no drafts to send", { message: messages.message("nothingToSend") });
-							if (!publishOnly)
-								await sendDrafts({ host: server, session, drafts, note: note ?? "", requestId }, ctx);
-						},
-						async () => {
-							// Once accepted by SessionControl, finish even if the sending browser disconnects.
-							await server.root(
-								async (root) => (await root.get(CommentsStore, {})).open({ session, comments: ids }, root),
-								BACKGROUND_CONTEXT,
-							);
-						},
-						note,
-					);
-					return { sent: ids.length };
-				},
+				retrySend: ({ comment, body }, ctx) => deliver(comment, body, ctx),
 			};
 		},
 		{ admit: admitPresent },

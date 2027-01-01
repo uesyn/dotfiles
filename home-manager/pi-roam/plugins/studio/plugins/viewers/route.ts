@@ -76,6 +76,6 @@ export const route: RouteShape<Resource | undefined> = {
 		// Repo paths use '/' even on Windows. Reject dot components, aliases and escapes.
 		const full = appendedPath(root, path);
 		if (!full || pathBelow(root, full)?.join("/") !== path) return undefined;
-		return { value: { kind, machine, root: root as FolderPath, range: { from, to }, path }, inner: [] };
+		return { value: { kind, machine, root, range: { from, to }, path }, inner: [] };
 	},
 };

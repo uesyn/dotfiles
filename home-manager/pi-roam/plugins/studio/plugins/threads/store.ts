@@ -25,13 +25,14 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { Anchor, Comment, CommentId, CommentState, Snapshot } from "./contract.ts";
+import { inputFor } from "./budget.ts";
 import type { Deliveries } from "./send.ts";
 import { messages } from "./messages.ts";
 import { vcsPlugin } from "./plugin.ts";
 
 /** Every session's comments; their named query and every write. */
 export const CommentsStore = vcsPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Session `session`'s comments, oldest first. */
@@ -55,15 +56,16 @@ export const CommentsStore = vcsPlugin.local("store", {
 		),
 		/** Session `session`'s comments now, oldest first (index `by_time`: a session's comments, tens). */
 		list: method(obj({ session: SessionId, includeDrafts: bool() }), arr(Comment)),
-		/** Only the person-facing preview RPC includes draft images. */
+		getComment: method(obj({ session: SessionId, comment: CommentId }), Comment),
+		/** Only the person-facing preview RPC includes pending images. */
 		region: method(obj({ session: SessionId, thread: CommentId, includeDrafts: bool() }), obj({ data: Snapshot })),
 		/** Changes what comment `comment` says. */
 		edit: method(obj({ session: SessionId, comment: CommentId, body: str() })),
-		/** Sets the state of `comment`'s whole thread: its start and every reply but drafts. */
+		/** Sets the state of `comment`'s whole thread: its start and every published reply. */
 		setThread: method(obj({ session: SessionId, comment: CommentId, state: CommentState })),
 		/** Removes `comment` and, when it starts a thread, its replies. Safe to repeat. */
 		remove: method(obj({ session: SessionId, comment: CommentId })),
-		/** Opens `comments` (drafts sent). */
+		/** Publishes accepted comments. */
 		open: method(obj({ session: SessionId, comments: arr(CommentId, { max: 500 }) })),
 		/** Removes every comment of `session`. Safe to repeat. */
 		clear: method(obj({ session: SessionId })),
@@ -88,7 +90,7 @@ const Comments = vcsPlugin.table("shared-comments", {
 	indexes: { by_time: ["session", "at"] },
 });
 
-// Only the opening comment owns a crop. It follows the draft's lifetime, not a file path.
+// Only the opening comment owns a crop. It follows the comment's lifetime, not a file path.
 const Crops = vcsPlugin.table("shared-crops", {
 	version: 1,
 	columns: { session: SessionId, comment: str<CommentId>(), data: str() },
@@ -140,7 +142,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 							message: messages.message("missingAnchor"),
 						});
 					if (snapshot) tx.put(crops, { session, comment, data: snapshot });
-					tx.put(comments, {
+					const row = {
 						session,
 						comment,
 						parent: thread,
@@ -150,9 +152,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 						authorName,
 						at: await nextAt(tx, session),
 						state,
-					});
+					};
+					if (state === "draft" && !inputFor(row))
+						throw invalid("args", "Comment exceeds input budget", { message: messages.message("tooLong") });
+					tx.put(comments, row);
 					return { comment };
 				}, ctx),
+			getComment: ({ session, comment }, ctx) => self.tx(async tx => visible(await stored(tx, session, comment)), ctx),
 			list: (args, ctx) =>
 				self.tx(async (tx) => {
 					const found: Comment[] = [];
@@ -184,7 +190,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>, deliveries: Deliver
 					const ids = [start, ...(await repliesOf(tx, session, start))];
 					for (const id of ids) {
 						const each = await tx.get(comments, { session, comment: id });
-						// Resolving a thread never sends its drafts.
+						// Resolving a thread never publishes pending replies.
 						if (each !== undefined && each.state !== "draft") tx.update(comments, { session, comment: id }, { state });
 					}
 					return null;

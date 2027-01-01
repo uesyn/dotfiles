@@ -4,6 +4,7 @@ import { clip } from "./budget.ts";
 // machine rule (Work) where the call reaches a machine.
 
 import {
+	appendedPath,
 	agentTool,
 	arr,
 	bool,
@@ -81,7 +82,7 @@ function toolComment({ comment, parent, anchor, body, author, authorName, state 
 		comment,
 		// A reply's parent is its thread's start, a comment's id.
 		...(parent === "" ? {} : { thread: parent as CommentId }),
-		path: clip(`${anchor.root}/${anchor.path}`, 300),
+		path: clip(appendedPath(anchor.root, anchor.path)!, 300),
 		...(anchor.region ? { region: anchor.region } : {}),
 		side: anchor.side,
 		line: anchor.line,

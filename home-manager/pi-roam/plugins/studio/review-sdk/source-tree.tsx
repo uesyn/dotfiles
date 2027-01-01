@@ -36,7 +36,7 @@ const ShowHidden = plugin("uesyn.explorer").pageSlot("show-hidden", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
 });
-type Scope = { session: SessionId; machine: MachineId; current: string | undefined; onPick: (path: string) => void };
+type Scope = { badges?: ReadonlyMap<string, string>; session: SessionId; machine: MachineId; current: string | undefined; onPick: (path: string) => void };
 export function SourceBrowser({ folder, ...scope }: Scope & { folder: string | undefined }) {
 	const { t } = useMessages(messages);
 	const Picker = useComponent(FilePicker);
@@ -307,6 +307,7 @@ function TreeViewport({
 }
 
 function Tree({
+	badges,
 	counts,
 	indexError,
 	collapsed,
@@ -399,6 +400,7 @@ function Tree({
 					>
 						<FileTree.ItemIcon />
 						<FileTree.ItemLabel>{node.name}</FileTree.ItemLabel>
+						{badges?.has(node.id) && <small data-review-badge="">{badges.get(node.id)}</small>}
 						<span
 							className="pi-review-tree-treeCount"
 							data-threads-count={node.count}
@@ -424,6 +426,7 @@ function Tree({
 				>
 					<FileTree.ItemIcon>{symlink ? <LinkIcon /> : undefined}</FileTree.ItemIcon>
 					<FileTree.ItemLabel>{node.name}</FileTree.ItemLabel>
+					{badges?.has(node.id) && <small data-review-badge="">{badges.get(node.id)}</small>}
 					{counts?.has(entry.path) && (
 						<span className="pi-review-tree-treeCount" data-review-count="">
 							{counts.get(entry.path)}
@@ -432,7 +435,7 @@ function Tree({
 				</FileTree.Item>
 			);
 		},
-		[open, api, onPick, counts, t],
+		[open, api, onPick, counts, badges, t],
 	);
 	return (
 		<div className="pi-review-tree-changes">

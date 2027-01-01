@@ -27,7 +27,7 @@
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
-@media (width < 48rem) {
+@media (width < 4calc(4 * var(--semantic-dimension-size-large))) {
 	.cancel {
 		min-block-size: var(--semantic-dimension-size-x-large);
 	}
@@ -190,69 +190,24 @@
 	white-space: nowrap;
 	text-overflow: ellipsis;
 }
-.batch,
-.reviewFoot,
-.reviewGroup,
-.draftBody {
+.threadList,
+.reviewGroup {
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;
 	gap: var(--semantic-dimension-space-gap-small);
 }
-.batch {
+.threadList {
 	gap: var(--semantic-dimension-space-gap-medium);
 	padding-block: var(--semantic-dimension-space-padding-small);
 }
-.batch > :first-child,
+.threadList > :first-child,
 .reviewGroup > button {
 	align-self: flex-start;
 	max-inline-size: 100%;
 }
 .reviewGroup {
 	gap: var(--semantic-dimension-space-gap-x-small);
-}
-.fileChoice,
-.draftChoice {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-small);
-	cursor: pointer;
-	border-radius: var(--semantic-dimension-radius-medium);
-}
-.fileChoice {
-	background: var(--semantic-color-background-fill-secondary);
-}
-.reviewPath {
-	font: var(--semantic-typography-code-secondary);
-	overflow-wrap: anywhere;
-	margin-inline-end: auto;
-	min-inline-size: 0;
-}
-.draftChoice {
-	align-items: flex-start;
-	padding-inline-start: var(--semantic-dimension-space-padding-x-large);
-}
-.draftChoice:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-}
-.draftBody {
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	font: var(--semantic-typography-ui-primary);
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-.draftLocation,
-.budget {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-}
-.budget {
-	margin-inline-end: auto;
-}
-.reviewFoot {
-	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	padding-block-start: var(--semantic-dimension-space-padding-medium);
 }
 .fileScroll {
 	flex: 1 1 0;
@@ -262,14 +217,14 @@
 
 .attach {
 	display: block;
-	padding: 0.5rem;
+	padding: var(--semantic-dimension-space-padding-small);
 	overflow-wrap: anywhere;
 }
 .outline {
 	position: absolute;
 	box-sizing: border-box;
-	border: 2px solid #2563eb;
-	background: #3b82f626;
+	border: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-text-link);
+	background: color-mix(in srgb, var(--semantic-color-text-link) 15%, transparent);
 	pointer-events: none;
 }
 .outline[data-state="draft"] {
@@ -280,34 +235,22 @@
 }
 .outline button {
 	pointer-events: auto;
-	cursor: pointer;
-	border-radius: 50%;
-	background: #1d4ed8;
-	color: white;
-	border: 1px solid white;
-	min-width: 1.6rem;
-	height: 1.6rem;
+	border-radius: var(--semantic-dimension-radius-full);
 }
 .preview {
 	display: block;
-	block-size: 8rem;
+	block-size: calc(4 * var(--semantic-dimension-size-large));
 }
 .preview img {
 	display: block;
 	max-inline-size: 100%;
-	max-block-size: 8rem;
+	max-block-size: calc(4 * var(--semantic-dimension-size-large));
 	object-fit: contain;
 }
 .outline:focus-within {
-	outline: 3px solid #f59e0b;
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
 }
 
-[data-threads-inbox] .batch {
+[data-threads-inbox] .threadList {
 	padding-inline: var(--semantic-dimension-space-padding-small);
-}
-[data-threads-inbox] .reviewFoot {
-	position: sticky;
-	inset-block-end: 0;
-	background: var(--semantic-color-background-canvas);
-	padding-block-end: var(--semantic-dimension-space-padding-small);
 }

@@ -1,14 +1,22 @@
 import { Button } from "@earendil-works/elanor-react";
-import { type SessionId, appendedPath, lastName, parentPath, type FolderPath } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, NotAvailable, plugin, useHeld, useMessages, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { type SessionId, appendedPath, lastName, parentPath } from "@earendil-works/pi-roam/v1";
+import {
+	ErrorLine,
+	NotAvailable,
+	plugin,
+	useHeld,
+	useMessages,
+	usePageSlot,
+	useRegistry,
+} from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { SessionParts, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type FileIndexProps, Viewer, useOpenFile } from "../../review-sdk/contract.web.ts";
+import { type FileIndexProps, type ReviewThreadsProps, Viewer, useOpenFile } from "../../review-sdk/contract.web.ts";
 import type { Binding, Decoration, Edit, Mark } from "../../review-sdk/annotations.ts";
 import { bounds } from "../../review-sdk/media.ts";
 import { threadedPaths, threadsByFile, threadsOf } from "./anchors.ts";
-import { Batch } from "./batch.tsx";
+import { ThreadList } from "./thread-list.tsx";
 import { EditorScope, ThreadCard, CommentForm, useReviewAccess, type Review } from "./comments.tsx";
 import { type Comment, Vcs, QUOTE_LINES_MAX } from "./contract.ts";
 import { SelectionForm, type RegionFocus } from "./media.tsx";
@@ -40,7 +48,8 @@ export function Inbox({ session }: { session: SessionId }) {
 		const full = appendedPath(root, path);
 		if (!full) return;
 		if (viewer) target(row.parent || row.comment);
-		if (viewer && range.from !== "source") side?.open(Viewer, { kind: "diff", machine, root, path, range });
+		if (viewer && range.from !== "source" && !range.to.startsWith("review:"))
+			side?.open(Viewer, { kind: "diff", machine, root, path, range });
 		else open(machine, full);
 	}
 	const hold = useHeld(Vcs, { session }, fields);
@@ -49,7 +58,13 @@ export function Inbox({ session }: { session: SessionId }) {
 	if (hold.kind !== "ready") return <>{t("loading")}</>;
 	return (
 		<div className={styles.fileScroll} data-threads-inbox="">
-			<Batch can={can} key={session} embedded={locate} review={hold.held.plain} comments={hold.held.data.comments.rows} />
+			<ThreadList
+				can={can}
+				key={session}
+				embedded={locate}
+				review={hold.held.plain}
+				comments={hold.held.data.comments.rows}
+			/>
 		</div>
 	);
 }
@@ -115,31 +130,42 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 			const { anchor: a, comment } = start;
 			const region = a.region;
 			const old = kind === "source" && a.side === "old";
-			const position: Mark = region
-				? { id: comment, target: { kind: "media", hash: region.hash, page: region.page, box: region } }
-				: old
-					? { id: comment, apart: "unavailable" }
-					: {
-							id: comment,
-							quote: a.quote,
-							target:
-								kind === "diff"
-									? { kind: "diff", side: a.side, from: a.line, to: a.endLine }
-									: { kind: "source", from: a.line, to: a.endLine },
-						};
+			const outside =
+				resource.kind === "diff" &&
+				resource.reviewFolder &&
+				a.range.to.startsWith("review:") &&
+				a.range.from !== resource.range.from;
+			const changed =
+				resource.kind === "diff" &&
+				a.range.to.startsWith("review:") &&
+				(a.range.from !== resource.range.from || a.range.to !== resource.range.to);
+			const position: Mark = changed
+				? { id: comment, apart: "stale" }
+				: region
+					? { id: comment, target: { kind: "media", hash: region.hash, page: region.page, box: region } }
+					: old
+						? { id: comment, apart: "unavailable" }
+						: {
+								id: comment,
+								quote: a.quote,
+								target:
+									kind === "diff"
+										? { kind: "diff", side: a.side, from: a.line, to: a.endLine }
+										: { kind: "source", from: a.line, to: a.endLine },
+							};
 			return {
 				...position,
 				marker: region && (
 					<div className={styles.outline} style={bounds(region)} data-state={start.state}>
-						<button
-							type="button"
+						<Button
+							density="compact"
 							ref={focus?.comment === comment ? focused : undefined}
 							title={start.body}
 							onPointerDown={(e) => e.stopPropagation()}
 							onClick={() => cards.current.get(comment)?.scrollIntoView({ block: "center" })}
 						>
 							{i + 1}
-						</button>
+						</Button>
 					</div>
 				),
 				card: (placement) => (
@@ -164,7 +190,7 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 							}
 						}}
 					>
-						{old && (
+						{old && !a.range.to.startsWith("review:") && (
 							<Button
 								density="compact"
 								data-threads-open-changes=""
@@ -176,13 +202,14 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 							</Button>
 						)}
 						{region && placement.kind === "overlay" && <small>#{i + 1}</small>}
+						{outside && <small>{t("outsideRange")}</small>}
 						<EditorScope value={pin}>
 							<ThreadCard
 								can={can}
 								review={review}
 								thread={{ start, replies }}
 								apart={
-									old
+									old || outside
 										? "elsewhere"
 										: placement.kind === "stale" || placement.kind === "unavailable"
 											? "outdated"
@@ -197,13 +224,18 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 		publish({
 			marks,
 			focus: destination,
-			toolbar: <Batch can={can} separateInbox comments={comments} review={review} />,
-			tool: !can.send ? undefined : {
-				label: t("comment"),
-				lineLimit: QUOTE_LINES_MAX,
-				extend: true,
-				render: (edit) => <NewAnnotation edit={edit} resource={resource} review={review} />,
-			},
+			toolbar:
+				resource.kind === "diff" && resource.reviewFolder ? null : (
+					<ThreadList can={can} separateInbox comments={comments} review={review} />
+				),
+			tool: !can.send
+				? undefined
+				: {
+						label: t("comment"),
+						lineLimit: QUOTE_LINES_MAX,
+						extend: true,
+						render: (edit) => <NewAnnotation edit={edit} resource={resource} review={review} />,
+					},
 		});
 	}, [
 		t,
@@ -259,9 +291,7 @@ function NewAnnotation({
 	return (
 		<CommentForm
 			label={t("askLines")}
-			heading={
-				tooBig ? t("selectionLimit", QUOTE_LINES_MAX) : t("selectedLines", target.from, target.to)
-			}
+			heading={tooBig ? t("selectionLimit", QUOTE_LINES_MAX) : t("selectedLines", target.from, target.to)}
 			review={review}
 			onClose={lease.finish}
 			onSave={
@@ -274,18 +304,17 @@ function NewAnnotation({
 							if (resource.kind === "diff" && target.kind === "diff")
 								return review.comment(
 									{
-										at: { machine, folder: resource.root },
+										at: { machine, folder: resource.reviewFolder ?? resource.root },
 										anchor: { ...anchor, path, side: target.side, range: resource.range },
 										body,
 									},
 									ctx,
 								);
-							if (resource.kind !== "file" || target.kind !== "source")
-								throw new Error(t("selectionGone"));
+							if (resource.kind !== "file" || target.kind !== "source") throw new Error(t("selectionGone"));
 							return review.source(
 								{
 									machine,
-									root: parentPath(path)! as FolderPath,
+									root: parentPath(path)!,
 									anchor: { ...anchor, path: lastName(path), side: "new" },
 									body,
 								},
@@ -293,6 +322,34 @@ function NewAnnotation({
 							);
 						}
 			}
+		/>
+	);
+}
+
+export function RangeThreads({ session, machine, root, base, partial, versions, openFile, pin }: ReviewThreadsProps) {
+	const hold = useHeld(Vcs, { session }, fields);
+	const can = useReviewAccess(session);
+	const { t } = useMessages(messages);
+	if (hold.kind !== "ready") return null;
+	function placement({ anchor: a }: Comment) {
+		if (!a.range.to.startsWith("review:")) return;
+		if (a.machine !== machine || a.root !== root || a.range.from !== base) return t("outsideRange");
+		if (!versions.has(a.path)) return t(partial ? "notVerified" : "outsideRange");
+		const version = versions.get(a.path);
+		if (!version) return t("notVerified");
+		if (version !== a.range.to) return t("outdated");
+	}
+	return (
+		<ThreadList
+			can={can}
+			comments={hold.held.data.comments.rows}
+			review={hold.held.plain}
+			placement={placement}
+			pin={pin}
+			choose={(row) => {
+				const a = row.anchor;
+				return a.machine === machine && a.root === root && versions.get(a.path) ? () => openFile(a.path) : undefined;
+			}}
 		/>
 	);
 }
