@@ -17,8 +17,12 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { LocationInput } from "@earendil-works/pi-roam/v1/harness";
 import { FileStatus, RepoPath, Side, VcsRange } from "@earendil-works/pi-roam/v1/vcs";
+export const REVIEW_BYTES_MAX = 300 * 1024 * 1024;
+export const REVIEW_WARNING_BYTES = 10 * 1024 * 1024;
+export const REVIEW_PAGE_UNITS = 256 * 1024;
+export const REVIEW_PAGE_LINES = 1000;
 export const Content = union([
-	obj({ kind: lit("file"), text: str({ max: 256 * 1024 }), executable: bool() }),
+	obj({ kind: lit("file"), text: str({ max: REVIEW_PAGE_UNITS }), executable: bool() }),
 	obj({ kind: lit("deleted") }),
 ]);
 export type Content = Static<typeof Content>;
@@ -36,10 +40,17 @@ const row = obj({
 	status: union([FileStatus, lit("untracked")]),
 	generation: int(),
 	stamp: opt(id),
+	overLimit: opt(bool()),
 	state: oneOf("new", "again", "unknown", "reviewed"),
 });
 const listing = obj({ root: FolderPath, epoch: id, base: id, head: id, partial: bool(), rows: arr(row) });
-const preview = obj({ before: Content, current: Content, display: id, stamp: id });
+const cursor = obj({ line: int({ min: 1 }), column: int({ min: 0 }) });
+export type ReviewCursor = Static<typeof cursor>;
+const preview = obj({
+	before: Content, current: Content, display: id, stamp: id,
+	oldStart: int({ min: 1 }), newStart: int({ min: 1 }), ops: str({ max: REVIEW_PAGE_LINES, pattern: "^[=+!-]*$" }),
+	size: int(), total: int(), next: opt(cursor), etag: id, unchanged: bool(),
+});
 const at = { at: LocationInput };
 const selection = { ...at, comparison: opt(Comparison) };
 const target = { ...selection, epoch: id, path: RepoPath, expected: int({ min: 0 }) };
@@ -47,7 +58,7 @@ export type LatestList = Static<typeof listing>;
 export type LatestRow = Static<typeof row>;
 export type LatestView = Static<typeof preview>;
 export const Latest = plugin("uesyn.changes").remote("latest-review", {
-	version: 5,
+	version: 7,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -55,7 +66,7 @@ export const Latest = plugin("uesyn.changes").remote("latest-review", {
 	methods: {
 		scan: method(obj(selection), listing),
 		history: method(obj(at), arr(obj({ id, title: str() }))),
-		open: method(obj({ ...target, view: id }), preview),
+		open: method(obj({ ...target, view: id, cursor: opt(cursor), ifNoneMatch: opt(id) }), preview),
 		confirm: method(obj({ ...target, display: id })),
 		undo: method(obj(target)),
 		verify: method(

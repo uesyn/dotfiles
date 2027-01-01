@@ -12,6 +12,7 @@ import { snapshotVersion } from "../plugins/changes/version.ts";
 import { chmod, mkdir, readFile, stat, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { machineCall } from "../plugins/changes/machine.ts";
+import { pageLines } from "../plugins/changes/lines.ts";
 import { remote } from "./review-machines/remote.mjs";
 
 test("personal range: first open wins, stale views fail and only my progress resets", async (t) => {
@@ -374,4 +375,80 @@ test("Commit snapshots use the first parent and reject unrelated history", async
 	assert.equal(preview.before.kind, "deleted");
 	assert.equal(preview.current.text, "from-side");
 	assert.deepEqual(await readFile(join(root, ".git/index")), index);
+});
+
+test("Review windows preserve UTF-8, long lines, unequal sides and final newlines", async (t) => {
+	const host = (await remote(t, "local")).testHost();
+	const root = join(host.home, "repo");
+	await mkdir(root);
+	const git = fixtureGit(root);
+	git("init", "-q");
+	const path = "large.txt", file = join(root, path);
+	const before = "old\nsecond\n";
+	await writeFile(file, before);
+	git("add", path);
+	git("commit", "-qm", "base");
+	const text = "a".repeat(256 * 1024 - 1) + "🌱" + "文".repeat(300000) + "\nsecond\nlast";
+	await writeFile(file, text);
+	git("add", path);
+	const open = (args) => machineCall(host, root, "", { kind: "latest", folder: root, path, ...args }, ctx);
+	for (const comparison of ["latest", "staged"]) {
+		let old = "", current = "", cursor;
+		for (let n = 0; n < 8; n++) {
+			const { preview, version } = await open({ comparison, ...cursor });
+			assert.deepEqual(version, snapshotVersion({ kind: "file", executable: false, text }));
+			assert.ok(preview.current.text.isWellFormed());
+			old += preview.before.text;
+			current += preview.current.text;
+			cursor = preview.next;
+			if (!cursor) break;
+		}
+		assert.equal(cursor, undefined);
+		assert.equal(old, before);
+		assert.ok(current === text);
+	}
+});
+
+test("Review aligns the whole diff before paging and keeps both source coordinates", async (t) => {
+	const host = (await remote(t, "local")).testHost();
+	const root = join(host.home, "repo");
+	await mkdir(root);
+	const git = fixtureGit(root);
+	git("init", "-q");
+	const path = "rows.txt", file = join(root, path);
+	const original = Array.from({ length: 2000 }, (_, i) => `source ${i + 1}\n`);
+	await writeFile(file, original.join(""));
+	git("add", path);
+	git("commit", "-qm", "base");
+	const open = async (comparison, cursor) => (await machineCall(host, root, "", {
+		kind: "latest", folder: root, path, comparison, ...cursor,
+	}, ctx)).preview;
+	async function check(comparison, edited, changes) {
+		let cursor, old = 1, now = 1;
+		const actual = [];
+		do {
+			const page = await open(comparison, cursor);
+			assert.equal(page.oldStart, old);
+			assert.equal(page.newStart, now);
+			for (const row of pageLines(page)) {
+				if (row.change !== "add") assert.equal(row.text, original[old++ - 1]);
+				if (row.change !== "remove") assert.equal(row.text, edited[now++ - 1]);
+				if (row.change !== "same") actual.push(row);
+			}
+			cursor = page.next;
+		} while (cursor);
+		assert.equal(old, original.length + 1);
+		assert.equal(now, edited.length + 1);
+		assert.deepEqual(actual, changes);
+	}
+	const inserted = ["inserted\n", ...original];
+	await writeFile(file, inserted.join(""));
+	git("add", path);
+	const addition = [{ change: "add", text: inserted[0] }];
+	await check("latest", inserted, addition);
+	await writeFile(file, original.slice(1).join(""));
+	await check("latest", original.slice(1), [{ change: "remove", text: original[0] }]);
+	await check("staged", inserted, addition);
+	git("commit", "-qm", "insert first line");
+	await check(git("rev-parse", "HEAD"), inserted, addition);
 });

@@ -40,7 +40,7 @@ import {
 import { useLoad } from "../../review-sdk/load.ts";
 import { useTurnEnds } from "../../review-sdk/turns.ts";
 import { Filters, states, statuses } from "./filters.tsx";
-import { compareLines } from "./lines.ts";
+import { pageLines } from "./lines.ts";
 import { comparisonPreference } from "./plugin.ts";
 import { messages } from "./messages.ts";
 import {
@@ -49,12 +49,15 @@ import {
 	type Comparison,
 	type LatestList,
 	type LatestView,
+	type ReviewCursor,
+	REVIEW_WARNING_BYTES,
+	REVIEW_BYTES_MAX,
 	type LatestRow,
 } from "../../review-sdk/latest.ts";
 import styles from "./changes.module.css";
 
 type At = { machine: GitBadgeProps["machine"]; folder: string };
-type Opened = { row: LatestRow; preview: LatestView };
+type Opened = { row: LatestRow; preview: LatestView; cursor: ReviewCursor };
 // Explorer remains a normal lazy file tree before review is enabled. No
 // checkpoint records are created by browsing a folder.
 export function TreeBadges({ session, machine, folder, conversation, children }: GitBadgeProps) {
@@ -743,7 +746,7 @@ function ReviewItem({
 			</small>
 			{count > 0 && <small>{t("statusCount", t("threads"), count)}</small>}
 			{(row.state === "again" || row.state === "unknown") && (
-				<small className={styles.warning}>● {t(row.state)}</small>
+				<small className={styles.warning}>● {row.overLimit ? t("overLimit", REVIEW_BYTES_MAX / 1048576) : t(row.state)}</small>
 			)}
 			<Checkbox.Root
 				data-review-check={row.path}
@@ -812,18 +815,37 @@ function Document({
 	const next = position >= 0 ? navigation[position + 1] : undefined;
 	// Opening a Viewer freezes one snapshot. Background scans may update the
 	// banner but must not remount a thread editor or substitute unseen text.
-	const [request, reopen] = useState<{ view: string; expected?: number }>({ view });
+	const [request, reopen] = useState<{
+		view: string; expected?: number; cursor?: ReviewCursor; stamp?: string;
+	}>({ view });
+	const [approved, approve] = useState<string>();
+	const [jump, setJump] = useState("");
+	// Tab-local and bounded. Even a hit requires a freshly authorized ticket.
+	const cache = useRef(new Map<string, LatestView>());
+	const trail = useRef<ReviewCursor[]>([]);
 	// Restoring a tab strip must not fan out reads for every inactive tab.
 	const [visited, visit] = useState(shown);
 	useEffect(() => {
 		if (shown) visit(true);
 	}, [shown]);
-	const snapshot = useLoad(visited || shown ? request : undefined, async ({ view, expected }, ctx): Promise<Opened> => {
+	const snapshot = useLoad(visited || shown ? request : undefined, async ({ view, expected, cursor = { line: 1, column: 0 }, stamp }, ctx): Promise<Opened> => {
 		if (!current?.stamp) throw Error(t("expired"));
 		// Undo commits its generation before the listing subscription catches up.
 		// Open only that successor, never silently accept another concurrent mark.
 		const row = expected === undefined ? current : { ...current, generation: expected };
-		return { row, preview: await api.open({ ...target(row), view }, ctx) };
+		const key = JSON.stringify([epoch, origin.comparison, path, cursor.line, cursor.column]);
+		const saved = cache.current.get(key);
+		let preview = await api.open({ ...target(row), view, cursor, ifNoneMatch: saved?.etag }, ctx);
+		if (stamp && stamp !== preview.stamp) throw Error(t("expired"));
+		if (preview.unchanged) {
+			if (!saved || preview.etag !== saved.etag) throw Error(t("expired"));
+			preview = { ...preview, before: saved.before, current: saved.current };
+		}
+		cache.current.delete(key);
+		if (cache.current.size >= 8) cache.current.delete(cache.current.keys().next().value!);
+		cache.current.set(key, preview);
+		if (!stamp) trail.current = [];
+		return { row, preview, cursor };
 	});
 	const opened = snapshot.kind === "ready" ? snapshot.value : undefined;
 	const [confirmed, accept] = useState<string>();
@@ -850,14 +872,22 @@ function Document({
 		}
 		accept(opened!.preview.display);
 	}
+	const warn = opened && opened.preview.size > REVIEW_WARNING_BYTES && approved !== opened.preview.stamp;
+	const paged = opened && (opened.preview.next || opened.cursor.line > 1 || opened.cursor.column > 0);
+	function go(cursor: ReviewCursor, previous = false) {
+		if (!opened || locked || stale) return;
+		if (!previous) trail.current.push(opened.cursor);
+		setJump("");
+		reopen({ view, cursor, stamp: opened.preview.stamp });
+	}
 	const patch = useMemo(() => {
-		if (!opened) return;
-		const { before, current, stamp } = opened.preview;
-		const lines = compareLines(before.kind === "file" ? before.text : "", current.kind === "file" ? current.text : "");
+		if (!opened || warn) return;
+		const { oldStart, newStart, stamp } = opened.preview;
+		const lines = pageLines(opened.preview);
 		const additions = lines.filter((l) => l.change === "add").length,
 			deletions = lines.filter((l) => l.change === "remove").length;
 		const text =
-			`@@ -1,${lines.length - additions} +1,${lines.length - deletions} @@\n` +
+			`@@ -${oldStart},${lines.length - additions} +${newStart},${lines.length - deletions} @@\n` +
 			lines
 				.map(
 					(l) =>
@@ -885,7 +915,7 @@ function Document({
 				},
 			},
 		};
-	}, [opened, at, base, root]);
+	}, [opened, at, base, root, warn]);
 	const mode = (v: LatestView["current"]) =>
 		t(v.kind === "deleted" ? "absent" : v.executable ? "executable" : "regular");
 	return (
@@ -902,6 +932,13 @@ function Document({
 							{t("reopen")}
 						</Button>
 					</>
+				)}
+				{opened && warn && (
+					<div role="status">
+						<p>{t("largeFile", Math.ceil(opened.preview.size / 1048576))}</p>
+						<Button density="compact" data-review-show-page="" disabled={locked} onClick={() => approve(opened.preview.stamp)}>{t("showPage")}</Button>
+						<Button density="compact" onClick={back}>{t("back")}</Button>
+					</div>
 				)}
 				{opened && patch ? (
 					<>
@@ -935,6 +972,19 @@ function Document({
 							</div>
 						) : (
 							current && index < 0 && <small>{t("outOfFilter")}</small>
+						)}
+						{paged && (
+							<div className={styles.range} data-review-pages="">
+								<small>{t("pageInfo", opened.cursor.line, opened.preview.total)}</small>
+								{(opened.cursor.column > 0 || opened.preview.next?.column) ? <small>{t("fragment")}</small> : null}
+								<Button density="compact" data-review-prev-page="" disabled={locked || stale || !trail.current.length}
+									onClick={() => go(trail.current.pop()!, true)}>{t("previousPage")}</Button>
+								<Button density="compact" data-review-next-page="" disabled={locked || stale || !opened.preview.next}
+									onClick={() => go(opened.preview.next!)}>{t("nextPage")}</Button>
+								<SearchField autoFocus={false} clearLabel={t("clearSearch")} placeholder={t("lineNumber")} value={jump} onChange={setJump} />
+								<Button density="compact" disabled={locked || stale || !/^[1-9]\d*$/.test(jump) || Number(jump) > opened.preview.total}
+									onClick={() => go({ line: Number(jump), column: 0 })}>{t("goLine")}</Button>
+							</div>
 						)}
 						{Snapshot && (
 							<Snapshot

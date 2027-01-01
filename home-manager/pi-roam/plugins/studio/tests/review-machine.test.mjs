@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { machineCall } from "../plugins/changes/machine.ts";
 import { snapshotVersion } from "../plugins/changes/version.ts";
-import { compareLines } from "../plugins/changes/lines.ts";
+import { pageLines } from "../plugins/changes/lines.ts";
 import { remote } from "./review-machines/remote.mjs";
 
 for (const [mode, enabled] of Object.entries({
@@ -53,7 +53,10 @@ for (const [mode, enabled] of Object.entries({
 test("line comparison reproduces both sides without normalizing CRLF or missing final newline", () => {
 	for (const a of ["", "one\n", "one", "\r\n", "x\ny\nz\n", "a\n".repeat(1100)])
 		for (const b of ["", "one", "\n", "x\nz\n", "b\n".repeat(1100)]) {
-			const rows = compareLines(a, b);
+			const file = (text) => ({ kind: "file", text, executable: false });
+			const count = (text) => text.split("\n").length - Number(text.endsWith("\n"));
+			const ops = "-".repeat(count(a)) + "+".repeat(count(b));
+			const rows = pageLines({ before: file(a), current: file(b), ops });
 			assert.equal(
 				rows
 					.filter((r) => r.change !== "add")

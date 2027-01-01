@@ -2,7 +2,7 @@ import { pathBelow, type Context, type Reference } from "@earendil-works/pi-roam
 import { placedFolder } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { isDeepStrictEqual } from "node:util";
-import { snapshotVersion, type Version } from "./version.ts";
+import type { Version } from "./version.ts";
 import { isCommit, type Comparison } from "../../review-sdk/latest.ts";
 import { reviewCall } from "./machine.ts";
 import type { Personal, ReviewOwner } from "./personal.ts";
@@ -82,7 +82,7 @@ export async function confirmLatest(
 	const owner = targetOwner(placed, ticket.comparison ?? "latest");
 	const current = await store.lookup({ owner }, ctx);
 	if (current?.range.epoch !== ticket.epoch) return false;
-	const { preview } = await reviewCall(
+	const { version } = await reviewCall(
 		on,
 		root,
 		{
@@ -91,10 +91,11 @@ export async function confirmLatest(
 			base: current.range.base,
 			comparison: ticket.comparison ?? "latest",
 			path: ticket.path,
+			digestOnly: true,
 		},
 		ctx,
 	);
-	if (!preview || !isDeepStrictEqual(snapshotVersion(preview.current), ticket.version)) return false;
+	if (!version || !isDeepStrictEqual(version, ticket.version)) return false;
 	await check();
 	return store.mark(
 		{

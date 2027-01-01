@@ -1,4 +1,5 @@
 import { readerSource } from "./machine-reader.ts";
+import { diffSource } from "./machine-diff.ts";
 
 // Fixed program, not shell text. Only server-generated commands and bounded JSON
 // arguments cross the connection. No checkout, filters, source refs or index writes.
@@ -7,11 +8,12 @@ export function reviewProgram(maxBytes: number) {
 	return String.raw`
 const fs = require('node:fs'), path = require('node:path');
 const {createHash,randomUUID} = require('node:crypto');
-const {execFileSync} = require('node:child_process');
+const {execFileSync,spawn} = require('node:child_process');
 const {home,scope,request:r} = JSON.parse(Buffer.from(process.argv[1], 'base64').toString());
 const root = process.cwd(), max = ${maxBytes};
 const check = ok => { if (!ok) throw Error('Unavailable'); };
-${readerSource}const privateDir = d => {
+${readerSource}
+const privateDir = d => {
   const st=fs.lstatSync(d);
   check(st.isDirectory() && st.uid===process.getuid() && !(st.mode & 0o077));
 };
@@ -120,9 +122,10 @@ function others(spec,head) {
 function blobContent(header,body) {
   const [,mode,oid]=/^:[0-7]+ (100644|100755) [0-9a-f]+ ([0-9a-f]+) /.exec(header) || [];
   check(mode && oid && !/^0+$/.test(oid));
-  return version(git(['cat-file','blob',oid]),mode==='100755',body);
+  return blob(oid,mode==='100755',body);
 }
-function latest() {
+${diffSource}
+async function latest() {
   const relative = path.relative(root,r.folder);
   if(relative) allowed(relative);
   check(path.resolve(root,relative)===r.folder);
@@ -171,6 +174,8 @@ function latest() {
   // With auto-refresh off, raw M records can describe only a stat change.
   // In the same diff invocation, numstat omits those but retains mode-only
   // changes and empty added/deleted files (0,0). No second index or lock.
+  // We only use numstat for membership: accept Git's -/- for large blobs
+  // rather than making Git compute a second, full line diff.
   const records=raw.toString().split('\0');
   check(Buffer.from(raw.toString()).equals(raw) && records.pop()==='');
   const changes=new Map(), headers=new Map(), fields=[];
@@ -208,23 +213,43 @@ function latest() {
       check(name===r.path && fields.length===2);
       const unavailable={head,base,files:[]};
       if(stamp()!==initialStamp) return unavailable;
-      const current=content(true);
-      check(status==='deleted'||current.kind==='file');
-      const before=commit && !parent ? absent : baseline(name,parent ?? base);
-      // Do not publish a body read across a revert, even if a second edit
-      // restores the original Git status before the final diff.
-      if(current.kind===before.kind && current.text===before.text && current.executable===before.executable) return unavailable;
+      const body=r.digestOnly?0:(r.line??1);
+      const current=await content(body);
+      const original=line=>commit && !parent ? absent : baseline(name,parent ?? base,line);
+      const before=await original(body);
+      const version=current.version??current, previous=before.version??before;
+      check(status==='deleted'||version.kind==='file');
+      if(version.kind===previous.kind && version.digest===previous.digest && version.executable===previous.executable) return unavailable;
+      const reply={head,base,files:[],version};
+      if(body) {
+        // Thread anchors name a source line on one side, never a diff row.
+        const left=r.quoteSide==='new'?absent:before, right=r.quoteSide==='old'?absent:current;
+        const plan=await align(left.lines??0,right.lines??0,[...source,'--no-ext-diff','--no-textconv',
+          '--ignore-submodules=all','--no-renames','--no-color','--text','--unified=0','--inter-hunk-context=0',
+          ...(parent?[parent]:[]),base,'--',spec]);
+        const oldPage=left===absent || plan.oldStart===body ? left : await original(plan.oldStart);
+        // Never mix a Git hunk map with a different working-tree snapshot.
+        const mutable=left.lines && right.lines && !commit && !staged;
+        const newPage=right===absent || (!mutable && plan.newStart===body) ? right : await content(plan.newStart);
+        if(right!==absent && (newPage.version?.digest!==version.digest || newPage.version.executable!==version.executable)) return unavailable;
+        const preview=page(oldPage,newPage,plan);
+        if(r.column) check([preview.before,preview.current].some(side=>side.text?.length));
+        const etag=createHash('sha256').update(JSON.stringify([previous,version,r.line??1,r.column??0,preview])).digest('hex');
+        const unchanged=etag===r.ifNoneMatch;
+        if(unchanged) for(const side of [preview.before,preview.current]) if(side.kind==='file') side.text='';
+        reply.preview={...preview,etag,unchanged};
+      }
       if(status==='untracked' && (before.kind!=='deleted' || !others(spec,head).includes(name))) return unavailable;
       if(!commit && (!diff().equals(raw) || stamp()!==initialStamp || currentHead()!==head)) return unavailable;
-      return {head,base,files:[],preview:{current,before}};
+      return reply;
     }
     if(files.length===3000) break;
     const item={path:name,status};
     if(r.observe) {
       try {
-        const value=content(false);
+        const value=await content(0);
         if(status==='deleted'||value.kind==='file') item.version=value;
-      } catch { /* unreadable, binary or unsafe */ }
+      } catch(e) { if(e===overLimit) item.overLimit=true; }
     }
     files.push(item);
   }
@@ -245,6 +270,6 @@ function run() {
     case 'destroy': return destroy();
   }
 }
-process.stdout.write(JSON.stringify(r.kind==='destroy' ? mutate(run) : run()));
+Promise.resolve(r.kind==='destroy' ? mutate(run) : run()).then(result=>process.stdout.write(JSON.stringify(result))).catch(()=>{process.exitCode=1});
 `;
 }

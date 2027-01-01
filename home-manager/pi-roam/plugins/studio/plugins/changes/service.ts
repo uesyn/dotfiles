@@ -14,8 +14,8 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { PlaceFolders, placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { VcsBackends } from "@earendil-works/pi-roam/v1/server/vcs";
-import { isCommit, Latest, type LatestRow, type Comparison } from "../../review-sdk/latest.ts";
-import { storageId, snapshotVersion, type Version } from "./version.ts";
+import { isCommit, Latest, type LatestRow, type ReviewCursor, type Comparison } from "../../review-sdk/latest.ts";
+import { storageId, type Version } from "./version.ts";
 import { Personal } from "./personal.ts";
 import { confirmLatest, latestRange, markKey, targetOwner } from "./latest.ts";
 import { reviewCall, unavailable } from "./machine.ts";
@@ -97,9 +97,11 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				path: string,
 				ctx: Ctx,
 				comparison: Comparison,
-				epoch?: string,
-				expected?: number,
+				request: { epoch: string; expected: number; cursor?: ReviewCursor; ifNoneMatch?: string }
+					| { quoteSide: "old" | "new"; cursor: ReviewCursor },
 			) {
+				const { epoch, expected, ifNoneMatch } = "epoch" in request ? request : {};
+				const quoteSide = "quoteSide" in request ? request.quoteSide : undefined;
 				const owner = targetOwner(a.owner, comparison);
 				const query = expected === undefined ? { owner } : { owner, path: markKey(path, comparison) };
 				const saved = await store.lookup(query, ctx);
@@ -109,14 +111,13 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					(expected !== undefined && saved.generation !== expected)
 				)
 					throw stale();
-				const { preview } = await reviewCall(
+				const { preview, version } = await reviewCall(
 					a.on,
 					a.root,
-					{ kind: "latest", folder: a.owner.folder, path, comparison, base: saved.range.base },
+					{ kind: "latest", folder: a.owner.folder, path, comparison, base: saved.range.base, ...request.cursor, ifNoneMatch, quoteSide },
 					ctx,
 				);
 				if (!preview) throw stale();
-				const version = snapshotVersion(preview.current);
 				if (!version) throw unavailable();
 				await a.check();
 				// The path may have been confirmed or undone while its diff was loading.
@@ -131,10 +132,11 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					await drainRemoved(store, at.machine, a.on, a.check, ctx);
 					const result = await latestRange(a, ctx, comparison);
 					if (!result) throw stale();
-					const rows = result.files.map(({ path, status, version, mark }): LatestRow => ({
+					const rows = result.files.map(({ path, status, version, mark, overLimit }): LatestRow => ({
 						path,
 						status,
 						generation: mark?.generation ?? 0,
+						...(overLimit ? { overLimit } : {}),
 						...(version ? { stamp: stamp(version, comparison) } : {}),
 						state: !version
 							? "unknown"
@@ -152,9 +154,9 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					await a.check();
 					return commits;
 				},
-				open: async ({ at, comparison = "latest", epoch, path, expected, view }, ctx) => {
+				open: async ({ at, comparison = "latest", epoch, path, expected, view, cursor, ifNoneMatch }, ctx) => {
 					const a = await access(at, ctx);
-					const { preview, version } = await read(a, path, ctx, comparison, epoch, expected);
+					const { preview, version } = await read(a, path, ctx, comparison, { epoch, expected, cursor, ifNoneMatch });
 					const display = randomUUID();
 					for (const [id, t] of tickets) if (t.view === view) tickets.delete(id);
 					if (tickets.size >= 128) tickets.delete(tickets.keys().next().value!);
@@ -209,13 +211,16 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 						: range.to.startsWith("review:index:")
 							? "staged"
 							: "latest";
-					const { base, preview, version } = await read(a, path, ctx, comparison);
+					const { base, preview, version } = await read(a, path, ctx, comparison, {
+						quoteSide: side, cursor: { line, column: 0 },
+					});
 					if (range.from !== base || range.to !== stamp(version, comparison)) throw stale();
 					const file = side === "old" ? preview.before : preview.current;
 					if (file.kind !== "file") throw stale();
 					const lines = file.text.split("\n");
 					if (lines.at(-1) === "") lines.pop();
-					if (!quote.every((v, i) => lines[line - 1 + i] === v)) throw stale();
+					if (preview.next && preview.next.line < line + quote.length) throw stale();
+					if (!quote.every((v, i) => lines[i] === v)) throw stale();
 					return a.root;
 				},
 			};

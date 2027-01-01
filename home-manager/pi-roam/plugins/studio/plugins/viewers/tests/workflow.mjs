@@ -23,6 +23,8 @@ for (const mode of [
 	"coding",
 	"studio-phone",
 	"studio-desktop",
+	"studio-large-phone",
+	"studio-large-desktop",
 	"studio-tabs",
 	"studio",
 	"without-threads",
@@ -134,7 +136,7 @@ for (const mode of [
 				for (const file of wideTabs) await writeFile(join(folder, file), "export const flag = true;\n".repeat(90));
 				git("add", ...wideTabs);
 			}
-			await writeFile(join(folder, "NOTES"), "other file");
+			await writeFile(join(folder, "NOTES"), mode.startsWith("studio-large-") ? ("x".repeat(63) + "\n").repeat(164000) : "other file");
 			if (mode === "studio") await symlink("missing.ts", join(folder, "broken-link"));
 		}
 		const { pi, machine } = await server.host.root(
@@ -191,6 +193,23 @@ for (const mode of [
 				await b.click(`[data-review-choice="${choice}"]`);
 				await visible(`[data-review-target="${choice}"]`);
 			};
+			if (mode.startsWith("studio-large-")) {
+				await b.click(notes);
+				await visible("[data-review-show-page]");
+				assert.equal(await b.evaluate(`!!document.querySelector('[data-review-confirm]')`), false);
+				await b.click("[data-review-show-page]");
+				await visible('[data-vcs-line="new:1"]');
+				for (const scheme of ["light", "dark"]) {
+					await b.colorScheme(scheme);
+					await visible("[data-review-pages]");
+					assert.ok(await b.evaluate(`Array.from(document.querySelectorAll('[data-review-pages]')).every(el=>el.scrollWidth<=el.clientWidth+1)`));
+				}
+				await b.click("[data-review-next-page]");
+				await visible('[data-vcs-line="new:1001"]');
+				await b.click("[data-review-prev-page]");
+				await visible('[data-vcs-line="new:1"]');
+				return;
+			}
 			if (mode === "studio-desktop") {
 				await b.click("[data-review-refine]");
 				await b.click('[data-git-filter="untracked"]');

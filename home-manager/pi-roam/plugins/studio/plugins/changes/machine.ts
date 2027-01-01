@@ -2,14 +2,26 @@ import { type Context, invalid } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { messages } from "./messages.ts";
 import type { Version } from "./version.ts";
-import type { Comparison, Content } from "../../review-sdk/latest.ts";
+import { REVIEW_BYTES_MAX, type Comparison, type LatestView } from "../../review-sdk/latest.ts";
 import { reviewProgram } from "./machine-program.ts";
 
-const program = reviewProgram(256 * 1024);
+const program = reviewProgram(REVIEW_BYTES_MAX);
 type Request =
 	| { kind: "history" }
 	| { kind: "identity" }
-	| { kind: "latest"; comparison?: Comparison; folder: string; base?: string; path?: string; observe?: boolean }
+	| {
+		kind: "latest";
+		comparison?: Comparison;
+		folder: string;
+		base?: string;
+		path?: string;
+		observe?: boolean;
+		digestOnly?: boolean;
+		ifNoneMatch?: string;
+		quoteSide?: "old" | "new";
+		line?: number;
+		column?: number;
+	}
 	| { kind: "destroy"; homeId: string; volume: string };
 type Reply = {
 	history: { id: string; title: string }[];
@@ -18,8 +30,9 @@ type Reply = {
 		head: string;
 		base: string;
 		partial?: boolean;
-		files: { version?: Version; path: string; status: "untracked" | "added" | "modified" | "deleted" | "typechange" }[];
-		preview?: { current: Content; before: Content };
+		files: { version?: Version; overLimit?: boolean; path: string; status: "untracked" | "added" | "modified" | "deleted" | "typechange" }[];
+		version?: Version;
+		preview?: Omit<LatestView, "display" | "stamp">;
 	};
 	destroy: boolean;
 };
@@ -50,20 +63,21 @@ export async function machineCall<R extends Request>(
 	const env: Record<string, string> = { NODE_OPTIONS: "", NODE_PATH: "" };
 	const input = Buffer.from(JSON.stringify({ home: on.home, scope, request })).toString("base64");
 	if (on.platform !== "posix" || input.length > 110000) throw Error("Unsupported review request");
+	const outputLimit = 4 * 1024 * 1024;
 	let output = "";
 	const reply = await on.env.exec(
 		["node", "--input-type=commonjs", "-e", program, input],
 		{
 			cwd: root,
-			timeout: 30,
+			timeout: request.kind === "latest" ? 120 : 30,
 			env,
 			onOutput(data, _, info) {
-				if (info.stream === "stdout" && output.length < 4 * 1024 * 1024) output += data;
+				if (info.stream === "stdout" && output.length <= outputLimit) output += data;
 			},
 		},
 		ctx,
 	);
-	if (!reply.ok || reply.value.exitCode !== 0 || output.length > 4 * 1024 * 1024)
+	if (!reply.ok || reply.value.exitCode !== 0 || output.length > outputLimit)
 		throw Error("Review machine unavailable");
 	return JSON.parse(output);
 }

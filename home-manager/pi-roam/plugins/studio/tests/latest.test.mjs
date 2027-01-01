@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, truncate, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx, sessionOf } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -64,6 +64,39 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		const added = { at, path: other, epoch: first.epoch, expected: 0 };
 		const staged = { ...added, comparison: "staged" };
 		const inspect = async (comparison) => (await api.scan({ at, comparison }, c)).rows;
+		const largeTarget = { ...added, path: "large.txt" };
+		const largeFile = join(folder, largeTarget.path);
+		// Exercise the preview transport and confirmation before Git tracks the file.
+		const large = ("x".repeat(63) + "\n").repeat(164000);
+		await writeFile(largeFile, large + "last");
+		assert.equal((await scan()).rows[0].state, "new");
+		const openLarge = (args = {}) => api.open({ ...largeTarget, view: "large", ...args }, c);
+		const preview = await openLarge();
+		assert.equal(preview.current.text, large.slice(0, 64000));
+		assert.equal(preview.total, 164001);
+		assert.equal(preview.size, large.length + 4);
+		assert.deepEqual(preview.next, { line: 1001, column: 0 });
+		const hit = await openLarge({ ifNoneMatch: preview.etag });
+		assert.ok(hit.unchanged);
+		assert.equal(hit.current.text, "");
+		const last = await openLarge({ cursor: { line: 164001, column: 0 }, ifNoneMatch: preview.etag });
+		assert.equal(last.current.text, "last");
+		assert.equal(last.stamp, preview.stamp);
+		assert.equal(last.next, undefined);
+		const anchor = { at, path: largeTarget.path, range: { from: base, to: last.stamp }, side: "new", line: 164001, quote: ["last"] };
+		assert.equal(await api.verify(anchor, c), folder);
+		await writeFile(largeFile, large + "edit");
+		await assert.rejects(api.confirm({ ...largeTarget, display: last.display }, c));
+		await assert.rejects(api.verify(anchor, c));
+		const edited = await openLarge({ ifNoneMatch: preview.etag });
+		assert.equal(edited.unchanged, false);
+		await api.confirm({ ...largeTarget, display: edited.display }, c);
+		assert.equal((await scan()).rows[0].state, "reviewed");
+		await writeFile(largeFile, large + "last");
+		assert.equal((await scan()).rows[0].state, "again");
+		await truncate(largeFile, 300 * 1024 * 1024 + 1);
+		assert.equal((await scan()).rows[0].overLimit, true);
+		await unlink(largeFile);
 		await writeFile(freshFile, "new");
 		assert.equal((await scan()).rows[0].status, "untracked");
 		for (const comparison of ["tracked", "staged"]) {
@@ -146,6 +179,16 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		assert.equal(initial.current.text, "A\n");
 		git("commit", "-qam", "D again");
 		assert.deepEqual((await scan()).rows, []);
+		// The displayed diff row is not the source line used for a comment.
+		await writeFile(file, "added\n".repeat(1000) + "D\n");
+		const shifted = await api.open({ ...target, epoch: (await scan()).epoch, view: "shifted", cursor: { line: 1001, column: 0 } }, c);
+		assert.equal(shifted.oldStart, 1);
+		assert.equal(shifted.newStart, 1001);
+		assert.equal(shifted.ops, "=");
+		const range = { from: git("rev-parse", "HEAD"), to: shifted.stamp };
+		assert.equal(await api.verify({ ...check, range, side: "old", line: 1, quote: ["D"] }, c), folder);
+		assert.equal(await api.verify({ ...check, range, side: "new", line: 1001, quote: ["D"] }, c), folder);
+		await assert.rejects(api.verify({ ...check, range, side: "new", line: 1, quote: ["D"] }, c));
 		assert.equal((await selected()).rows[0].state, "reviewed");
 		await api.undo({ ...request, expected: 1 }, c);
 		assert.equal((await selected()).rows[0].state, "new");
