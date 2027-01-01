@@ -1,6 +1,5 @@
-// When the Changes pane reads the repository again on its own: at each end of the agent's turn (`useTurnEnds`), the
-// conversation's run going from busy to anything else. The pane reads it as it opens and on Refresh too; nothing
-// watches the files, so a change made in a terminal shows at the next turn's end or Refresh.
+// Explorer badges and Review refresh when the conversation stops being busy.
+// Terminal edits alone do not trigger a refresh.
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";

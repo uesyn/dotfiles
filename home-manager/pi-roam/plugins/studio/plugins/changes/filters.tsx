@@ -1,14 +1,21 @@
 import { Button } from "@earendil-works/elanor-react";
-import type { ChangedFile } from "@earendil-works/pi-roam/v1/vcs";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "./messages.ts";
 import type { LatestRow as ReviewRow } from "../../review-sdk/latest.ts";
 import styles from "./changes.module.css";
 
-export const statuses: ChangedFile["status"][] = ["modified", "added", "deleted", "renamed", "copied", "typechange"];
+export const statuses: ReviewRow["status"][] = [
+	"modified",
+	"added",
+	"untracked",
+	"deleted",
+	"renamed",
+	"copied",
+	"typechange",
+];
 export const states: ReviewRow["state"][] = ["again", "new", "unknown", "reviewed"];
 
-export function Filters<T extends ChangedFile["status"] | ReviewRow["state"]>({
+export function Filters<T extends ReviewRow["status"] | ReviewRow["state"]>({
 	items,
 	counts,
 	selected,
@@ -26,7 +33,7 @@ export function Filters<T extends ChangedFile["status"] | ReviewRow["state"]>({
 	reset?: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const label = (item: ChangedFile["status"] | ReviewRow["state"]) => t(item);
+	const label = (item: ReviewRow["status"] | ReviewRow["state"]) => t(item);
 	const tag = (value: string) => (review ? { "data-review-filter": value } : { "data-git-filter": value });
 	const all = !selected.length && !reset;
 	return (

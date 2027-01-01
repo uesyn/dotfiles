@@ -3,6 +3,7 @@ import { placedFolder } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { isDeepStrictEqual } from "node:util";
 import { snapshotVersion, type Version } from "./version.ts";
+import { isCommit, type Comparison } from "../../review-sdk/latest.ts";
 import { machineCall } from "./machine.ts";
 import type { Personal, ReviewOwner } from "./personal.ts";
 
@@ -24,19 +25,32 @@ async function placedOwner({ owner, on, root }: Access, ctx: Context) {
 	return { ...owner, folder: folder.value };
 }
 
-type ChangeBase = { expected: string; base: string };
-export async function latestRange(access: Access, ctx: Context, change?: ChangeBase) {
+// Git paths are relative, so the leading slash cannot collide with a real
+// filename. Keep existing Latest keys and clear both targets on epoch reset.
+export function markKey(path: string, comparison: Comparison) {
+	return comparison === "staged" ? `/index/${path}` : path;
+}
+
+// Retain the existing worktree key for Latest/Staged. Commit records use
+// independent scopes under the same session/person cleanup indexes.
+export function targetOwner(owner: ReviewOwner, comparison: Comparison) {
+	return isCommit(comparison) ? { ...owner, commit: comparison } : owner;
+}
+export async function latestRange(access: Access, ctx: Context, comparison: Comparison = "latest") {
 	const { store, on, root, check } = access;
-	const owner = await placedOwner(access, ctx);
-	if (!owner) return;
+	const placed = await placedOwner(access, ctx);
+	if (!placed) return;
+	const owner = targetOwner(placed, comparison);
 	const previous = await store.read({ owner }, ctx);
-	if (change && change.expected !== previous?.range.epoch) return;
-	const base = change?.base ?? previous?.range.base;
-	const result = await machineCall(on, root, "", { kind: "latest", folder: owner.folder, base, observe: true }, ctx);
-	if (change && result.partial) return;
+	const result = await machineCall(
+		on,
+		root,
+		"",
+		{ kind: "latest", folder: owner.folder, comparison, observe: true },
+		ctx,
+	);
 	await check();
-	// An ordinary refresh must never initialize a replacement for a range
-	// that was reset or removed while Git was running.
+	// A late scan cannot move a newer HEAD binding backwards.
 	const range = await store.select({ owner, base: result.base, expected: previous?.range.epoch }, ctx);
 	if (!range || range.base !== result.base) return;
 	const current = await store.read({ owner }, ctx);
@@ -46,7 +60,7 @@ export async function latestRange(access: Access, ctx: Context, change?: ChangeB
 		range,
 		head: result.head,
 		partial: !!result.partial,
-		files: result.files.map((file) => ({ ...file, mark: marks.get(file.path) })),
+		files: result.files.map((file) => ({ ...file, mark: marks.get(markKey(file.path, comparison)) })),
 	};
 }
 
@@ -59,12 +73,14 @@ export async function confirmLatest(
 		path: string;
 		expected: number;
 		version: Version;
+		comparison?: Comparison;
 	},
 	ctx: Context,
 ) {
 	const { store, on, root, check } = access;
-	const owner = await placedOwner(access, ctx);
-	if (!owner) return false;
+	const placed = await placedOwner(access, ctx);
+	if (!placed) return false;
+	const owner = targetOwner(placed, ticket.comparison ?? "latest");
 	const current = await store.read({ owner }, ctx);
 	if (current?.range.epoch !== ticket.epoch) return false;
 	const { preview } = await machineCall(
@@ -75,6 +91,7 @@ export async function confirmLatest(
 			kind: "latest",
 			folder: owner.folder,
 			base: current.range.base,
+			comparison: ticket.comparison ?? "latest",
 			path: ticket.path,
 		},
 		ctx,
@@ -82,7 +99,13 @@ export async function confirmLatest(
 	if (!preview || !isDeepStrictEqual(snapshotVersion(preview.current), ticket.version)) return false;
 	await check();
 	return store.mark(
-		{ owner, epoch: ticket.epoch, expected: ticket.expected, path: ticket.path, version: ticket.version },
+		{
+			owner,
+			epoch: ticket.epoch,
+			expected: ticket.expected,
+			path: markKey(ticket.path, ticket.comparison ?? "latest"),
+			version: ticket.version,
+		},
 		ctx,
 	);
 }

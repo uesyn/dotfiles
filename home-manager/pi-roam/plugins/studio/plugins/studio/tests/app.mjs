@@ -208,13 +208,13 @@ for (const git of [true, false]) {
       await openLayout(b);
       if (git) {
         await chooseLayout(b, "center", "pi.debug.session-info");
-        await chooseLayout(b, "below", "uesyn.changes.navigator");
+        await chooseLayout(b, "below", "uesyn.threads.inbox");
         await closeLayout(b);
         const info = '[data-pane-tab="side:pi.debug.session-info"]';
         const chatTab = '[data-pane-tab="transcript"]';
         const rightButton = '[data-studio-edge="right"]';
-        const changesButton = '[data-studio-tool="uesyn.changes.navigator"]';
-        const low = '[data-pane-body][data-pane="side:uesyn.changes.navigator"]';
+        const inboxButton = '[data-studio-tool="uesyn.threads.inbox"]';
+        const low = '[data-pane-body][data-pane="side:uesyn.threads.inbox"]';
         await wait(info);
         await b.click(info);
         await wait('[data-studio-view="pi.debug.session-info"]');
@@ -234,7 +234,7 @@ for (const git of [true, false]) {
         await openLayout(b);
         await chooseLayout(b, "filer", "");
         await closeLayout(b);
-        await b.click(changesButton);
+        await b.click(inboxButton);
         await wait(low);
         const full = await b.box(low);
         const area = await b.box("[data-studio-area]");
@@ -259,24 +259,24 @@ for (const git of [true, false]) {
         const dest = await b.box(low);
         await b.drag(info, dest.x + dest.width / 2, dest.y + dest.height / 2);
         await b.wait(
-          `document.querySelector('${info}')?.getBoundingClientRect().top===document.querySelector('[data-pane-tab="side:uesyn.changes.navigator"]').getBoundingClientRect().top`,
+          `document.querySelector('${info}')?.getBoundingClientRect().top===document.querySelector('[data-pane-tab="side:uesyn.threads.inbox"]').getBoundingClientRect().top`,
         );
         await b.click('[data-pane-close="side:pi.debug.session-info"]');
-        await b.click('[data-pane-close="side:uesyn.changes.navigator"]');
+        await b.click('[data-pane-close="side:uesyn.threads.inbox"]');
         await b.wait(
           `document.querySelector('${upper}')?.getBoundingClientRect().height>${full.height * 0.85}`,
         );
         await b.click('[data-pane-close="side:uesyn.explorer.tree"]');
         await openLayout(b);
-        await b.click('[data-studio-assigned="uesyn.changes.navigator"] button');
+        await b.click('[data-studio-assigned="uesyn.threads.inbox"] button');
         await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       }
       if (git) await chooseLayout(b, "filer", "uesyn.explorer.tree");
       await wait('[data-studio-lower="uesyn.explorer.tree"]');
       await chooseLayout(b, "filer", "");
       await b.wait(`!document.querySelector('[data-studio-lower]')`);
-      await chooseLayout(b, "bottom", "uesyn.changes.navigator");
-      await wait('[data-studio-assigned="uesyn.changes.navigator"] button');
+      await chooseLayout(b, "bottom", "uesyn.threads.inbox");
+      await wait('[data-studio-assigned="uesyn.threads.inbox"] button');
       await chooseLayout(b, "right", "pi.debug.session-info");
       await wait('[data-studio-assigned="pi.debug.session-info"] button');
       if (!git) {
@@ -297,17 +297,17 @@ for (const git of [true, false]) {
       await b.click(bottomPanel);
       await wait('[data-pane-tab="side:pi.terminals.pane"]');
       assert.equal(
-        await b.evaluate(`!!document.querySelector('[data-pane-tab="side:uesyn.changes.navigator"]')`),
+        await b.evaluate(`!!document.querySelector('[data-pane-tab="side:uesyn.threads.inbox"]')`),
         false,
       );
-      await b.click('[data-studio-tool="uesyn.changes.navigator"]');
-      await wait('[data-pane-tab="side:uesyn.changes.navigator"]');
-      await b.click('[data-pane-tab="side:uesyn.changes.navigator"]');
-      await wait('[data-studio-tool="uesyn.changes.navigator"][data-focused]');
-      const changed = await b.box('[data-pane-tab="side:uesyn.changes.navigator"]');
-      assert.equal(changed.y, (await b.box('[data-pane-tab="side:pi.terminals.pane"]')).y);
-      await b.click('[data-studio-tool="uesyn.changes.navigator"]');
-      await b.wait(`!document.querySelector('[data-pane-tab="side:uesyn.changes.navigator"]')`);
+      await b.click('[data-studio-tool="uesyn.threads.inbox"]');
+      await wait('[data-pane-tab="side:uesyn.threads.inbox"]');
+      await b.click('[data-pane-tab="side:uesyn.threads.inbox"]');
+      await wait('[data-studio-tool="uesyn.threads.inbox"][data-focused]');
+      const inboxTab = await b.box('[data-pane-tab="side:uesyn.threads.inbox"]');
+      assert.equal(inboxTab.y, (await b.box('[data-pane-tab="side:pi.terminals.pane"]')).y);
+      await b.click('[data-studio-tool="uesyn.threads.inbox"]');
+      await b.wait(`!document.querySelector('[data-pane-tab="side:uesyn.threads.inbox"]')`);
       await b.click('[data-pane-tab="side:pi.terminals.pane"]');
       await wait('[data-studio-terminal][data-focused]');
       await b.click('[data-studio-terminal]');
@@ -328,7 +328,7 @@ for (const git of [true, false]) {
       await b.click('[data-pane-close="side:uesyn.explorer.tree"]');
       await b.wait(`!document.querySelector('[data-pane-close]')`);
       await openLayout(b);
-      await b.click('[data-studio-assigned="uesyn.changes.navigator"] button');
+      await b.click('[data-studio-assigned="uesyn.threads.inbox"] button');
       await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       await closeLayout(b);
       // Opening Explorer must not reuse the last active group, even when a
@@ -385,26 +385,26 @@ for (const git of [true, false]) {
       await wait('[data-studio-area="side:pi.terminals.pane"]');
       // A panel is the whole split, not its default tab. Verify actual
       // geometry and preserved tab nodes, not just the button indicators.
-      const changes = '[data-studio-tool="uesyn.changes.navigator"]';
+      const inbox = '[data-studio-tool="uesyn.threads.inbox"]';
       const body = (key) => `[data-pane-body][data-pane="${key}"]`;
       const shown = (key, visible) =>
         b.wait(
           `document.querySelector('${body(key)}')?.checkVisibility() === true ? ${visible} : ${!visible}`,
         );
       const chat = "transcript",
-        review = "side:uesyn.changes.navigator",
+        inboxPane = "side:uesyn.threads.inbox",
         term = "side:pi.terminals.pane";
       await wait(rightPanel + '[aria-expanded="true"]');
-      await b.click(changes);
-      await shown(review, true);
+      await b.click(inbox);
+      await shown(inboxPane, true);
       const before = await b.box(body(chat));
       const originalTabs = await b.evaluate(
         `Array.from(document.querySelectorAll('[data-pane-tab]'),e=>e.dataset.paneTab)`,
       );
-      assert.ok(originalTabs.includes("side:uesyn.explorer.tree") && originalTabs.includes(review));
+      assert.ok(originalTabs.includes("side:uesyn.explorer.tree") && originalTabs.includes(inboxPane));
       await b.click(rightPanel);
       await wait(rightPanel + '[aria-expanded="false"]');
-      await shown(review, false);
+      await shown(inboxPane, false);
       await shown(term, true);
       assert.ok((await b.box(body(chat))).width > before.width + 50);
       await b.click(bottomPanel);
@@ -412,7 +412,7 @@ for (const git of [true, false]) {
       await shown(term, false);
       assert.ok((await b.box(body(chat))).height > before.height + 50);
       await b.click(rightPanel);
-      await shown(review, true);
+      await shown(inboxPane, true);
       await shown(term, false);
       if (git) {
         // The native zoom temporarily removes every split divider.
@@ -423,7 +423,7 @@ for (const git of [true, false]) {
           await b.click('[data-command-row="Zoom the pane"]');
           await b.wait(`!!document.querySelector('[data-zoomed]') === ${zoomed}`);
         }
-        await shown(review, true);
+        await shown(inboxPane, true);
         await shown(term, false);
       }
       await b.click(bottomPanel);
@@ -431,19 +431,19 @@ for (const git of [true, false]) {
       assert.deepEqual(await b.box(body(chat)), before);
       // Repeated panel presses never add or remove a native tab.
       for (const button of [rightPanel, bottomPanel, rightPanel, bottomPanel]) await b.click(button);
-      await shown(review, true);
+      await shown(inboxPane, true);
       await shown(term, true);
       assert.deepEqual(
         await b.evaluate(`Array.from(document.querySelectorAll('[data-pane-tab]'),e=>e.dataset.paneTab)`),
         originalTabs,
       );
       await b.click(rightPanel);
-      await shown(review, false);
-      await b.click(changes);
-      await shown(review, true);
+      await shown(inboxPane, false);
+      await b.click(inbox);
+      await shown(inboxPane, true);
       await wait(rightPanel + '[aria-expanded="true"]');
       if (git) {
-        // Move Explorer below Chat. The right panel now contains only Changes,
+        // Move Explorer below Chat. The right panel now contains only Threads,
         // and the bottom panel must fold both Explorer and Terminals together.
         const zone = await b.box(body(term));
         const fileTab = '[data-pane-tab="side:uesyn.explorer.tree"]';
@@ -453,21 +453,21 @@ for (const git of [true, false]) {
           `document.querySelector('${fileTab}')?.getBoundingClientRect().top === document.querySelector('${termTab}')?.getBoundingClientRect().top`,
         );
         await b.click(bottomPanel);
-        await shown(review, true);
+        await shown(inboxPane, true);
         for (const tab of [fileTab, termTab])
           await b.wait(`document.querySelector('${tab}')?.checkVisibility() !== true`);
         await b.click(rightPanel);
-        await shown(review, false);
+        await shown(inboxPane, false);
         await b.click(bottomPanel);
         for (const tab of [fileTab, termTab])
           await b.wait(`document.querySelector('${tab}')?.checkVisibility()`);
         await b.click(rightPanel);
-        await shown(review, true);
+        await shown(inboxPane, true);
         // Explorer is a singleton. Closing the last right tab must not let
         // the right control reopen or move the bottom group's Explorer.
-        await b.click('[data-pane-tab="side:uesyn.changes.navigator"]');
-        await wait(changes + "[data-focused]");
-        await b.click(changes);
+        await b.click('[data-pane-tab="side:uesyn.threads.inbox"]');
+        await wait(inbox + "[data-focused]");
+        await b.click(inbox);
         await b.wait(`!document.querySelector('${rightPanel}')`);
         await wait(bottomPanel + '[aria-expanded="true"]');
         await wait(fileTab);

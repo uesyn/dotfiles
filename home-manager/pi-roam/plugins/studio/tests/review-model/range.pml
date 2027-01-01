@@ -1,6 +1,6 @@
 /* Personal.select/read/remove, one Session, two people. Atomic blocks are
    transactions. Tab 1 and 2 may observe different HEADs before initialization.
-   A third tab advances the base twice, including a return to the first ID. */
+   A third tab observes two HEAD changes, including a return to the first ID. */
 byte base[2], epoch[2];
 bool marked[2], removed[2];
 bool archived;
@@ -19,7 +19,7 @@ proctype Open(byte head) {
   byte seen;
   atomic { seen=epoch[0] }
   /* No expected epoch on first read. The old request must not reset a
-     newer range. A normal refresh uses the previous base, not HEAD. */
+     newer range. Subsequent HEAD changes are modeled by Change. */
   atomic {
     if
 #ifdef REVIVE

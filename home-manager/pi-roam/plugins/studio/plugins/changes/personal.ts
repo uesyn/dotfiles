@@ -20,17 +20,27 @@ import { storageId, Version } from "./version.ts";
 import { changes } from "./plugin.ts";
 
 const id = str({ min: 1 });
-const owner = obj({ person: PersonId, session: SessionId, machine: MachineId, worktree: id, folder: TypedPath });
+const owner = obj({
+	person: PersonId,
+	session: SessionId,
+	machine: MachineId,
+	worktree: id,
+	folder: TypedPath,
+	commit: opt(id),
+});
 export type ReviewOwner = Static<typeof owner>;
 export function ownerKey(o: ReviewOwner) {
 	// Equality only: no machine path is stored or reconstructed from this key.
-	return storageId(JSON.stringify([o.person, o.session, o.machine, o.worktree, o.folder]));
+	// Preserve existing working tree keys. Only commit reviews add a dimension.
+	const key: string[] = [o.person, o.session, o.machine, o.worktree, o.folder];
+	if (o.commit) key.push(o.commit);
+	return storageId(JSON.stringify(key));
 }
 export const Directory = obj({ storage: id, homeId: id, volume: id });
 const range = obj({ base: id, epoch: id });
 const mark = obj({ path: id, generation: int({ min: 1 }), version: union([Version, nul()]) });
 export const Personal = changes.local("personal-review", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
 		garbage: method(obj({ machine: id }), arr(obj({ job: id, directory: Directory }))),

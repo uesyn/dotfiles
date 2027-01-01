@@ -8,7 +8,7 @@ export function range(side: Side, start: number, end: number, extend?: Selection
 }
 
 // The code block scrolls horizontally. Its vertical scrollport belongs to the
-// enclosing file or Changes pane, not necessarily the browser window.
+// enclosing file or diff pane, not necessarily the browser window.
 function scrollPort(root: HTMLElement) {
 	for (let el = root.parentElement; el; el = el.parentElement) {
 		if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el;

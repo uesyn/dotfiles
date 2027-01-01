@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveChange, route } from "../route.ts";
-import { currentPick, rangeOf } from "../../../review-sdk/range.ts";
 import { sourceLines } from "../../../review-sdk/patch.ts";
 
 const machine = "test-machine";
@@ -50,14 +49,7 @@ test("malformed or escaping routes never produce a request", () => {
 		assert.equal(route.parse(parts), undefined);
 });
 
-test("revision ranges are inclusive and selection order independent", () => {
-	const rows = ["working", "head", "base"].map((revision) => ({ revision }));
-	for (const [anchor, other] of [
-		["working", "base"],
-		["base", "working"],
-	])
-		assert.deepEqual(rangeOf(rows, { kind: "revisions", anchor, other }), range);
-	assert.equal(rangeOf([], { kind: "all" }), undefined);
+test("source lines normalize CRLF and preserve a trailing empty line", () => {
 	assert.deepEqual(
 		sourceLines("one\r\ntwo\n").rows.map((row) => [row.new, row.text]),
 		[
@@ -78,14 +70,4 @@ test("lazy comparison listings descend multiple levels and stop on a repeated fo
 	assert.deepEqual(requests, [undefined, "new", "new/sub"]);
 	assert.equal(result.path, path);
 	assert.equal(await resolveChange(path, async () => ({ files: [], folders: [{ path: "new" }] })), undefined);
-});
-test("a disappeared revision resets both the range and the Shift anchor", () => {
-	const rows = [{ revision: "head" }, { revision: "base" }];
-	for (const [anchor, other] of [
-		["working", "head"],
-		["base", "working"],
-	])
-		assert.deepEqual(currentPick(rows, { kind: "revisions", anchor, other }), { kind: "all" });
-	const pick = { kind: "revisions", anchor: "head", other: "base" };
-	assert.equal(currentPick(rows, pick), pick);
 });

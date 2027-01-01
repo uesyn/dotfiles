@@ -1,6 +1,6 @@
 # Threads
 
-Review source files, Git changes, images and PDFs with the session’s main agent. Send one comment or reply at a time and receive replies inline.
+Review source files, Git diffs, images and PDFs with the session’s main agent. Send one comment or reply at a time and receive replies inline.
 
 ## セットアップ
 
@@ -21,7 +21,7 @@ Pi Roam 1.12.0 用のローカルプラグインです。このリポジトリ�
 ## 独立したビュー（Coding / Studio 共通）
 
 - ＋ → **Explorer** でツリーを開き、ファイルを選択。ツリーはそのまま、本文は別タブで開きます。アカウント → Your preferences → Studio → Filer に Explorer を選べます。
-- ＋ → **Review changes** で比較対象を選び、ファイル単位で差分を開きます。標準 Changes のコメントとは混ざりません。
+- Studio 右上の **レビュー**（単独のセッション画面では ＋ → **レビュー**）でレビュー対象を選び、ファイル単位で差分を開きます。標準 Changes のコメントとは混ざりません。
 - ＋ → **Threads** はセッション全体の一覧です。Open / Done で未解決・解決済みを切り替えます。ファイル名から対象へ戻れます。差分の対象が消えた場合でも、コメントと引用は一覧に残ります。
 - Viewers の注釈ツールが複数ある場合は、ツール欄で **Comment** を選んでから行や領域を選択します。ほかの注釈と同時に表示できます。
 - インライン入力を始めるとプレビューが固定されます。入力中の内容は永続化されません。
@@ -39,7 +39,7 @@ Pi Roam 1.12.0 用のローカルプラグインです。このリポジトリ�
 3. **送信** または Ctrl/Cmd+Enter でその1件をメインエージェントに送信します。Esc でキャンセルします。既存コメントの編集は保存のみで、再送信しません。
 4. 吹き出しアイコン（Threads）から一覧を開けます。送信中は本文や引用を変更できません。
 5. 返信は行の下に表示されます。同じスレッドに追加質問も送信できます。Resolve / Reopen に対応。メインチャットでは依頼が折りたたまれます。通常のツール利用履歴やエージェントの最終回答は残ります。
-6. ＋ → Review changes で Git の未コミット変更・ブランチ・コミット範囲、Unified / Split、All lines、旧側と新側へのコメントを利用できます。差分の表示上限は200リビジョン、3,000ファイル、1ファイルのパッチ1 MiBです。
+6. レビューでは HEAD 以降の作業ツリー、ステージ済みの変更、または個々のコミットを確認できます。未追跡の新規ファイルにもコメントできます。Unified / Split を切り替え、旧側と新側のどちらにもコメントできます。
    - 差分の境界にある ↑ / ↓ で前後のコードを20行ずつ、↕ と数字でその区間の残りをすべて展開します。展開した行にもコメントできます。最初の操作でそのファイルの全文差分を取得するため、末尾に続きがなければ ↓ は消えます。全文が上限を超える場合は元の差分を表示し続けます。
 
 ## 送信とコンテキスト

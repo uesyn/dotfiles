@@ -1,4 +1,4 @@
-import { fixtureGit, reviewRoot, subset } from "../../../tests/review.mjs";
+import { fixtureGit, reviewRoot, subset, workingDiff } from "../../../tests/review.mjs";
 import { example } from "../../../review-sdk/tests/pdf.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -157,7 +157,7 @@ for (const mode of [
 			await capture("entry");
 			assert.equal(
 				await b.evaluate(
-					`!!document.querySelector('[data-explorer] [data-review-mode],[data-review-changes] [data-review-mode]')`,
+					`!!document.querySelector('[data-explorer] [data-review-mode],[data-studio-tool^="uesyn.changes."]')`,
 				),
 				false,
 			);
@@ -165,6 +165,38 @@ for (const mode of [
 			await visible("[data-review-mode-panel]");
 			const item = '[data-review-path="example.ts"]';
 			await visible(item);
+			const notes = '[data-review-path="NOTES"]';
+			await visible(`${notes} [data-git-status="untracked"]`);
+			const compare = async (choice) => {
+				await b.click("[data-review-target]");
+				await b.click(`[data-review-choice="${choice}"]`);
+				await visible(`[data-review-target="${choice}"]`);
+			};
+			if (mode === "studio-desktop") {
+				await b.click("[data-review-refine]");
+				await b.click('[data-git-filter="untracked"]');
+				await b.wait(`!document.querySelector('${item}')`);
+				await b.click(notes);
+				const preview = '[data-resource="review"]';
+				await b.click(`${preview} [data-vcs-line="new:1"]`);
+				await b.type(`${preview} [data-vcs-comment-text]`, "review new file");
+				await b.wait(`document.querySelector('[data-review-target]').disabled`);
+				await b.click(`${preview} [data-vcs-comment-save]`);
+				await visible(`${preview} [data-vcs-thread]`);
+				await b.wait(`!document.querySelector('[data-review-confirm]').disabled`);
+				await b.click("[data-review-confirm]");
+				await visible(`${notes}[data-review-state="reviewed"]`);
+				await b.click('[data-git-filter="all"]');
+				await b.click('[data-review-dismiss="NOTES"]');
+			}
+			await compare("staged");
+			await b.wait(`!document.querySelector('${item}') && !document.querySelector('${notes}')`);
+			await compare("latest");
+			await visible(notes);
+			await b.click("[data-review-include-untracked]");
+			await visible('[data-review-target="tracked"]');
+			await visible(item);
+			await b.wait(`!document.querySelector('${notes}')`);
 			if (mode === "studio-tabs") {
 				const main = '[data-resource="review"]';
 				const key = async (key, windowsVirtualKeyCode) => {
@@ -236,16 +268,16 @@ for (const mode of [
 				assert.deepEqual(b.errors, []);
 				return;
 			}
-			await b.click("[data-review-base]");
-			const active = '[data-review-commit][aria-current="true"]';
+			await b.click("[data-review-target]");
+			const active = "[data-review-commit]";
 			await visible(active);
 			for (const scheme of ["light", "dark"]) {
 				await b.colorScheme(scheme);
-				await capture(`base-${scheme}`);
+				await capture(`targets-${scheme}`);
 			}
 			await b.type("[data-review-picker] input", "keyboard");
 			await b.wait(`document.querySelectorAll('[data-review-commit]').length===1`);
-			// Test SearchField while it has focus, not during the return from a nested confirmation.
+			// Escape clears the search before closing the picker.
 			if (!mobile) {
 				await b.escape();
 				await b.wait(`document.querySelector('[data-review-picker] input')?.value === ''`);
@@ -253,14 +285,14 @@ for (const mode of [
 				await b.wait(`document.querySelectorAll('[data-review-commit]').length===1`);
 			}
 			await b.click("[data-review-commit]");
-			await b.settled("[data-review-reset] [data-things-confirm-go]");
-			await b.escape();
-			await b.wait(`!document.querySelector('[data-review-reset]')`);
-			// The desktop popover may already be fading out after the confirmation.
-			// Click the empty deck, not a control inside the departing popover.
-			if (mobile) await b.escape();
-			else await b.click("[data-review-mode-panel]");
-			await b.wait(`!document.querySelector('[data-review-picker]')`);
+			await b.wait(
+				`document.querySelector('[data-review-workspace]')?.innerText.includes('No changes in this comparison')`,
+			);
+			await compare("latest");
+			await visible(notes);
+			await b.click("[data-review-include-untracked]");
+			await visible('[data-review-target="tracked"]');
+			await visible(item);
 			const refine = "[data-review-refine]";
 			await b.click(refine);
 			const search = '[data-review-tree] input[type="search"]';
@@ -331,6 +363,7 @@ for (const mode of [
 				`!document.querySelector('[data-review-mode-panel]')&&!document.querySelector('[data-resource="review"]')`,
 			);
 			await b.click("[data-review-mode]");
+			await visible('[data-review-target="tracked"]');
 			await visible(`${main} [data-vcs-diff]`);
 			await chooseTab("src/nested #1.ts");
 			await b.wait(`document.querySelector('${main} strong')?.textContent.includes('nested #1.ts')`);
@@ -348,22 +381,16 @@ for (const mode of [
 			return;
 		}
 		if (mode === "studio") await ui.open(`${base}?app=uesyn.studio.app`);
-		async function show(part) {
-			if (mode !== "studio") return ui.open(`${base}/-/~side/${part}`);
-			const button = `[data-studio-tool="${part}"]`;
-			await visible(button);
-			await b.click(button);
-		}
+		const show = (part) => ui.open(`${base}/-/~side/${part}`);
 		if (mode === "studio") {
 			// Workbench should integrate without a manual Filer assignment or pi.json.
 			await visible('[data-studio-lower="uesyn.explorer.tree"]');
-			await visible('[data-studio-tool="uesyn.changes.navigator"]');
-			assert.deepEqual(
-				await b.evaluate(
-					`Array.from(document.querySelectorAll('[data-studio-tool]'), el => el.dataset.studioTool).slice(0, 2)`,
-				),
-				["uesyn.explorer.tree", "uesyn.changes.navigator"],
+			await visible("[data-review-mode]");
+			assert.equal(
+				await b.evaluate(`document.querySelector('[data-studio-tool]').dataset.studioTool`),
+				"uesyn.explorer.tree",
 			);
+			assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool^="uesyn.changes."]')`), false);
 		} else await show("uesyn.explorer.tree");
 		if (media) {
 			const pdf = '[data-explorer] button[title$="/sample.pdf"]';
@@ -532,48 +559,25 @@ for (const mode of [
 			);
 			await visible('[data-resource="file"] [data-vcs-thread]');
 		}
-		await show("uesyn.changes.navigator");
+		if (mode === "studio") {
+			await b.click("[data-review-mode]");
+			await b.click('[data-review-path="example.ts"]');
+			await visible('[data-resource="review"] [data-vcs-thread]');
+			assert.deepEqual(b.errors, []);
+			return;
+		}
 		if (mode === "without-threads") {
-			const child = `[data-review-file="${nested}"]`;
-			await visible(child);
-			await b.click(child);
+			await ui.open(`${base}/${workingDiff(machine, folder, nested)}`);
 			await b.wait(`document.querySelector('[data-resource="diff"]')?.innerText.includes('after')`);
 			await b.click('[data-resource="diff"] [data-vcs-expand="down"]');
 			await visible('[data-resource="diff"] [data-vcs-line="new:12"]');
 			await b.reload();
 			await b.wait(`document.querySelector('[data-resource="diff"]')?.innerText.includes('after')`);
-			await show("uesyn.changes.navigator");
 		}
-		const changed = '[data-review-file="example.ts"]';
-		await visible(changed);
-		assert.equal(await b.evaluate(`document.querySelector('${changed} small')?.textContent`), "Modified");
-		for (const scheme of ["light", "dark"]) {
-			await b.colorScheme(scheme);
-			await visible('[data-git-filter="modified"]');
-			await b.wait(`document.querySelector('[data-git-filter="modified"]').textContent.includes('Modified (2)')`);
-			assert.ok(
-				await b.evaluate(`(() => {
-				const row = document.querySelector('${changed}');
-				const filters = document.querySelector('[data-git-filter="all"]').closest('[role="group"]');
-				return [row, filters].every(el => el.scrollWidth <= el.clientWidth + 1);
-			})()`),
-			);
-		}
-		const notes = '[data-review-file="NOTES"]';
-		await b.click('[data-git-filter="added"]');
-		await visible(notes);
-		await b.wait(`!document.querySelector('${changed}')`);
-		await b.click('[data-git-filter="modified"]');
-		await visible(changed);
-		await visible(notes);
-		await b.click('[data-git-filter="added"]');
-		await b.wait(`!document.querySelector('${notes}')`);
-		await b.click('[data-git-filter="all"]');
-		await visible(notes);
-		await b.click(changed);
-		await visible('[data-resource="diff"]');
-		if (mode === "without-threads")
-			await b.wait(`document.querySelector('[data-resource="diff"]')?.innerText.includes('value')`);
+		await ui.open(`${base}/${workingDiff(machine, folder, "example.ts")}`);
+		// The restored nested comparison stays mounted in a hidden tab.
+		const activeDiff = `[...document.querySelectorAll('[data-resource="diff"]')].find(el => el.checkVisibility())`;
+		if (mode === "without-threads") await b.wait(`${activeDiff}?.innerText.includes('value')`);
 		else await visible('[data-resource="diff"] [data-vcs-thread]');
 		if (mode === "providers") {
 			await visible('[data-resource="diff"] [data-probe-note]');
@@ -610,7 +614,7 @@ for (const mode of [
 		}
 		for (const scheme of ["light", "dark"]) {
 			await b.colorScheme(scheme);
-			await visible('[data-resource="diff"]');
+			await b.wait(`!!${activeDiff}`);
 			assert.equal(await b.evaluate(`document.querySelector('[data-review-viewed]') === null`), true);
 		}
 		if (["coding", "phone", "without-threads"].includes(mode)) {
@@ -620,8 +624,8 @@ for (const mode of [
 			const path = '[data-review-path="example.ts"]';
 			await visible(path);
 			const review = "[data-review-workspace]";
-			await visible("[data-review-base]");
-			assert.equal(await b.evaluate(`document.querySelector('${review} progress').max`), 2);
+			await visible("[data-review-target]");
+			assert.equal(await b.evaluate(`document.querySelector('${review} progress').max`), 3);
 			for (const scheme of ["light", "dark"]) {
 				await b.colorScheme(scheme);
 				assert.ok(
@@ -676,17 +680,19 @@ for (const mode of [
 			await b.wait(`document.querySelector('${main} strong')?.textContent.includes('nested #1.ts')`);
 			if (mode === "phone") await b.click(`${main} [data-review-back]`);
 			await b.click('[data-review-filter="all"]');
-			await b.wait(`!document.querySelector('[data-review-base]').disabled`);
+			await b.wait(`!document.querySelector('[data-review-target]').disabled`);
 			const git = fixtureGit(folder);
+			git("add", "NOTES");
 			git("commit", "-qam", "latest changes");
 			const head = git("rev-parse", "HEAD");
-			await b.click("[data-review-base]");
+			await b.click("[data-review-target]");
 			await visible(`[data-review-commit="${head}"]`);
 			await b.click(`[data-review-commit="${head}"]`);
-			await visible("[data-review-reset]");
-			await b.click("[data-review-reset] [data-things-confirm-go]");
-			await b.wait(`document.querySelector('[data-review-base]')?.textContent.includes('${head.slice(0, 8)}')`);
-			await b.wait(`document.querySelector('${review}')?.innerText.includes('No tracked changes')`);
+			await visible(`[data-review-target="${head}"]`);
+			await visible('[data-review-path="NOTES"][data-review-state="new"]');
+			await b.click("[data-review-target]");
+			await b.click('[data-review-choice="latest"]');
+			await b.wait(`document.querySelector('${review}')?.innerText.includes('No changes in this comparison')`);
 		}
 		assert.deepEqual(b.errors, []);
 	});

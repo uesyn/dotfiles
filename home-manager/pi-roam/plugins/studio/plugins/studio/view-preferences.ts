@@ -3,7 +3,6 @@ export const zones = ["center", "right", "below", "bottom", "floating"] as const
 export type Zone = (typeof zones)[number];
 export const files = "pi.files.pane";
 export const explorer = "uesyn.explorer.tree";
-export const changes = "uesyn.changes.navigator";
 export const vcs = "pi.vcs.changes";
 // Only replace the stock navigation panes, not file editors, diffs or their backends.
 export function stockNavigation(part: string | null) {
@@ -39,7 +38,6 @@ export function resolveLayout(
   // Claim every explicit assignment first, including those of temporarily missing views.
   const free = (id: string) => mounted.includes(id) && !used.has(id);
   if (personal.filer == null && layout?.filer === undefined && free(explorer)) left = explorer;
-  if (personal.right == null && layout?.right === undefined && free(changes)) choices.right.push(changes);
   if (personal.floating == null && layout?.floating === undefined && free(btw)) choices.floating.push(btw);
   return { left, choices };
 }

@@ -111,7 +111,7 @@ the shared-root installation has not yet been verified end-to-end.
 
 Home Manager installs [Studio](plugins/studio/plugins/studio/README.md) (`uesyn.studio`)
 as part of Studio Suite without changing the Start app. Use the Pi Roam **Plugins**
-page to manage individual plugins. Studio requires Explorer, Changes, Viewers,
+page to manage individual plugins. Studio requires Explorer, Review, Viewers,
 Threads, Btw and Worktree Session. Studio uses Worktree Session for both the project **+** and session deletion.
 Neither operation needs Global or project method settings. To use Studio at `/`, an owner can select **Preferences → This Pi
 → Start app → Studio** for everyone on this Pi. Explicit `?app=` links and
@@ -156,7 +156,7 @@ build result or the extracted archive. With the usual browser test setup run
 
 ## Review plugins
 
-Studio Suite includes the [Review Workbench](plugins/studio/docs/review.md) plugins: Explorer, Git changes, Viewers
+Studio Suite includes the [Review Workbench](plugins/studio/docs/review.md) plugins: Explorer, Review, Viewers
 and Threads.
 
 ## Threads plugin

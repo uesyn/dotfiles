@@ -4,15 +4,15 @@ Studio targets the Pi Roam revision pinned by this checkout (`295ba95`,
 1.12.0 with the public `WorkspaceChanges` API). The original npm 1.12.0
 release alone is insufficient. Studio requires all six
 companion plugins below. Each retains its own ID; disabling a dependency also
-affects Studio. Explorer and Changes replace the stock navigation panes only
-inside Studio. Personal and Global layout choices still control placement. See [Studio](plugins/studio/README.md)
-for layout, mobile navigation and session settings.
+affects Studio. Inside Studio, use Explorer for files and **Review** in the top bar
+for diffs. See [Studio](plugins/studio/README.md) for layout, mobile navigation
+and session settings.
 
 | Plugin | Role |
 | --- | --- |
 | Studio | Session navigation, tabs, split panels and floating dialogs |
 | Explorer | Persistent file tree |
-| Changes | Revision and diff navigation; requires Viewers |
+| [Review](plugins/changes/README.md) | Personal review progress and Git badges for Explorer |
 | Viewers | Files, comparisons, images and PDF documents |
 | Threads | Contextual review conversations |
 | Btw | Private side questions |

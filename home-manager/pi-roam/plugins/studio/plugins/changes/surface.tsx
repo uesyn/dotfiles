@@ -1,8 +1,8 @@
 import { Button, Checkbox, FileTree, IconButton, Tabs } from "@earendil-works/elanor-react";
 import { appendedPath } from "@earendil-works/pi-roam/v1";
-import { Vcs, type ChangedFile } from "@earendil-works/pi-roam/v1/vcs";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
+import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import {
-	ConfirmSheet,
 	createPortal,
 	SheetFrame,
 	SearchField,
@@ -39,12 +39,19 @@ import {
 	type ModeProps,
 } from "../../review-sdk/contract.web.ts";
 import { useLoad } from "../../review-sdk/load.ts";
-import { rangeOf } from "../../review-sdk/range.ts";
 import { useTurnEnds } from "../../review-sdk/turns.ts";
 import { Filters, states, statuses } from "./filters.tsx";
 import { compareLines } from "./lines.ts";
+import { comparisonPreference } from "./plugin.ts";
 import { messages } from "./messages.ts";
-import { Latest, type LatestList, type LatestView, type LatestRow } from "../../review-sdk/latest.ts";
+import {
+	isCommit,
+	Latest,
+	type Comparison,
+	type LatestList,
+	type LatestView,
+	type LatestRow,
+} from "../../review-sdk/latest.ts";
 import styles from "./changes.module.css";
 
 type At = { machine: GitBadgeProps["machine"]; folder: string };
@@ -62,9 +69,10 @@ export function TreeBadges({ session, machine, folder, conversation, children }:
 		if (found.kind !== "repository") return;
 		const { stack } = found;
 		const first = stack.revisions[0];
+		const last = stack.revisions.at(-1);
 		const range =
-			stack.base && !stack.cut
-				? rangeOf(stack.revisions, { kind: "all" })
+			stack.base && !stack.cut && first && last
+				? { from: last.revision, to: first.revision }
 				: first?.kind === "working"
 					? { from: first.revision, to: first.revision }
 					: undefined;
@@ -94,11 +102,44 @@ const tabSlot = changes.pageSlot<ReviewTabs>("review-tabs", { initial: { paths: 
 const filterSlot = changes.pageSlot<{
 	search: string;
 	filters: LatestRow["state"][];
-	git: ChangedFile["status"][];
+	git: LatestRow["status"][];
 	threaded: boolean;
 }>("review-filters", { initial: { search: "", filters: [], git: [], threaded: false } });
 type Place = ModeProps & Controls & At;
 export function Workspace(props: Place) {
+	const preference = useHeld(MyPreferences, { key: comparisonPreference.name }, ["current"] as const);
+	const [comparison, choose] = useState<Comparison>();
+	const action = useAction();
+	const { t } = useMessages(messages);
+	// Read the preference once per opening. A change in another tab must not
+	// replace a frozen diff or destroy a comment editor in this workspace.
+	useEffect(() => {
+		if (preference.kind === "ready" && !comparison)
+			choose(readPreferenceValue(comparisonPreference, preference.held.data.current));
+	}, [preference, comparison]);
+	if (!comparison) {
+		if (preference.kind === "failed") return <ErrorLine text={preference.error} />;
+		if (preference.kind === "unavailable") return <ErrorLine text={t("unavailable")} />;
+		return <span role="status">{t("loading")}</span>;
+	}
+	async function select(next: Comparison) {
+		if (props.editing || action.pending || next === comparison || preference.kind !== "ready") return;
+		if (isCommit(next)) return choose(next);
+		const result = await action.run((ctx) =>
+			preference.held.plain.set({ version: comparisonPreference.version, value: next }, ctx),
+		);
+		if (result.kind === "done") choose(next);
+	}
+	return (
+		<>
+			{action.error && <ErrorLine text={action.error} />}
+			<ComparisonView {...props} key={comparison} comparison={comparison} select={select} switching={action.pending} />
+		</>
+	);
+}
+
+type Selection = { comparison: Comparison; select: (next: Comparison) => void; switching: boolean };
+function ComparisonView(props: Place & Selection) {
 	const { session, conversation, folder, machine } = props;
 	const { t } = useMessages(messages);
 	const threads = useComponent(FileIndex);
@@ -111,14 +152,16 @@ export function Workspace(props: Place) {
 	const at = useMemo(() => ({ folder, machine }), [folder, machine]);
 	const key = useMemo(() => api && { api, at, revision, turns, serial }, [api, at, revision, turns, serial]);
 	const scan = useLoad(key, async ({ api, at }, ctx) => ({
-		...(await api.scan({ at }, ctx)),
+		...(await api.scan({ at, comparison: props.comparison }, ctx)),
 		checkedAt: Date.now(),
 	}));
 	const [last, remember] = useState<LatestList & { checkedAt: number }>();
+	// A HEAD advance must not unmount a draft tied to the previous diff.
+	const pinned = !!props.editing && !!last && scan.kind === "ready" && last.epoch !== scan.value.epoch;
 	useEffect(() => {
-		if (scan.kind === "ready" && !scan.stale) remember(scan.value);
-	}, [scan]);
-	const data = scan.kind === "ready" ? scan.value : last;
+		if (!pinned && scan.kind === "ready" && !scan.stale) remember(scan.value);
+	}, [scan, pinned]);
+	const data = scan.kind === "ready" && !pinned ? scan.value : last;
 	if (held.kind === "failed") return <ErrorLine text={held.error} />;
 	if (held.kind === "unavailable") return <ErrorLine text={t("denied")} />;
 	const Index = threads;
@@ -128,7 +171,6 @@ export function Workspace(props: Place) {
 			{api && data && (
 				<Queue
 					origin={props}
-
 					session={session}
 					key={data.epoch}
 					at={at}
@@ -137,7 +179,7 @@ export function Workspace(props: Place) {
 					counts={counts}
 					reload={reload}
 					failed={scan.kind === "failed"}
-					busy={scan.kind !== "ready" || scan.stale}
+					busy={pinned || props.switching || scan.kind !== "ready" || scan.stale}
 				/>
 			)}
 		</>
@@ -147,6 +189,7 @@ export function Workspace(props: Place) {
 			{scan.kind === "failed" ? (
 				<>
 					<ErrorLine text={scan.error} />
+					{!data && api && <ComparisonPicker origin={props} api={api} at={at} />}
 					<Button density="compact" onClick={reload}>
 						{t("refresh")}
 					</Button>
@@ -165,109 +208,101 @@ export function Workspace(props: Place) {
 	);
 }
 
-function BasePicker({
-	api,
-	at,
-	data,
-	blocked,
-	close,
-}: {
-	api: PlainAccess<typeof Latest>;
-	at: At;
-	data: LatestList;
-	blocked: boolean;
-	close: () => void;
-}) {
+type PickerProps = { origin: Place & Selection; api: PlainAccess<typeof Latest>; at: At; blocked?: boolean };
+function ComparisonPicker(props: PickerProps) {
 	const { t } = useMessages(messages);
-	const { base, epoch } = data;
+	const { origin, blocked } = props;
+	const target = origin.comparison;
+	return (
+		<PickerShell
+			title={t("compare")}
+			trigger={
+				<Button
+					hierarchy="tertiary"
+					density="compact"
+					data-review-target={target}
+					aria-haspopup="dialog"
+					disabled={origin.switching || origin.editing > 0 || blocked}
+				>
+					{isCommit(target) ? target.slice(0, 8) : target === "staged" ? t("staged") : t("latest")} ▾
+				</Button>
+			}
+		>
+			{(close) => <TargetList {...props} close={close} />}
+		</PickerShell>
+	);
+}
+function TargetList({ origin, api, at, close }: PickerProps & { close: () => void }) {
+	const { t } = useMessages(messages);
 	const history = useLoad(at, (at, ctx) => api.history({ at }, ctx));
-	const action = useAction(api);
 	const [term, search] = useState("");
-	const [partial, setPartial] = useState(false);
-	const [candidate, ask] = useState<{ id: string; count: number; title: string }>();
 	const query = term.trim().toLowerCase();
 	const commits = history.kind === "ready" ? history.value : [];
 	const matches = commits.filter((c) => c.id.includes(query) || c.title.toLowerCase().includes(query));
-	async function propose(id: string, title: string) {
-		if (id === base) {
-			close();
-			return;
-		}
-		setPartial(false);
-		const result = await action.run((ctx) => api.count({ at, epoch, base: id }, ctx));
-		if (result.kind !== "done") return;
-		if (result.value.partial) setPartial(true);
-		else ask({ id, title, count: result.value.count });
+	function select(target: Comparison) {
+		close();
+		origin.select(target);
 	}
 	return (
-		<>
-			<div className={styles.picker} data-review-picker="">
-				<SearchField placeholder={t("commitSearch")} clearLabel={t("clearSearch")} value={term} onChange={search} />
-				<div className={styles.pickerStatus}>
-					<span>
-						{t("currentBase")} <code>{base.slice(0, 8)}</code>
-					</span>
-					<span role="status">
-						{action.pending ? t("counting") : history.kind === "ready" ? t("commitCount", matches.length) : null}
-					</span>
-				</div>
-				{history.kind === "loading" && <span role="status">{t("loading")}</span>}
-				{history.kind === "failed" && <ErrorLine text={history.error} />}
-				{action.error && <ErrorLine text={action.error} />}
-				{partial && <small role="alert">{t("more")}</small>}
-				{history.kind === "ready" && !matches.length && <p>{t("noCommits")}</p>}
-				<div className={styles.commits} key={query}>
-					{matches.map(({ id, title }) => (
+		<div className={styles.picker} data-review-picker="">
+			<SearchField placeholder={t("commitSearch")} clearLabel={t("clearSearch")} value={term} onChange={search} />
+			<div className={styles.commits} key={query}>
+				{!query &&
+					(["latest", "staged"] as const).map((choice) => (
 						<Button
-							hierarchy="tertiary"
+							key={choice}
 							className={styles.commit}
-							key={id}
-							aria-current={id === base ? "true" : undefined}
-							data-review-commit={id}
-							disabled={blocked || action.pending}
-							onClick={() => void propose(id, title)}
+							hierarchy="tertiary"
+							data-review-choice={choice}
+							aria-current={
+								choice === origin.comparison || (choice === "latest" && origin.comparison === "tracked") || undefined
+							}
+							onClick={() => select(choice)}
 						>
 							<span className={styles.commitText}>
-								<span dir="auto">{title || t("untitled")}</span>
-								<span className={styles.meta}>
-									<code>{id.slice(0, 8)}</code>
-									{id === commits[0]?.id && <span>{t("head")}</span>}
-									{id === base && (
-										<span className={styles.current}>
-											<CheckIcon />
-											{t("currentBase")}
-										</span>
-									)}
-								</span>
+								{t(choice)}
+								<span className={styles.meta}>{t(choice === "latest" ? "worktree" : "indexOnly")}</span>
 							</span>
 						</Button>
 					))}
-				</div>
+				{history.kind === "loading" && <span role="status">{t("loading")}</span>}
+				{history.kind === "failed" && <ErrorLine text={history.error} />}
+				{history.kind === "ready" && (
+					<div className={styles.pickerStatus} role="status">
+						{matches.length ? t("commitCount", matches.length) : t("noCommits")}
+					</div>
+				)}
+				{matches.map(({ id, title }) => (
+					<Button
+						hierarchy="tertiary"
+						className={styles.commit}
+						key={id}
+						aria-current={id === origin.comparison || undefined}
+						data-review-commit={id}
+						onClick={() => select(id)}
+					>
+						<span className={styles.commitText}>
+							<span dir="auto">{title || t("untitled")}</span>
+							<span className={styles.meta}>
+								<code>{id.slice(0, 8)}</code>
+								{id === commits[0]?.id && <span>{t("head")}</span>}
+								{id === origin.comparison && (
+									<span className={styles.current}>
+										<CheckIcon />
+										{t("selectedTarget")}
+									</span>
+								)}
+							</span>
+						</span>
+					</Button>
+				))}
 			</div>
-			{candidate && (
-				<ConfirmSheet
-					title={t("choose")}
-					text={t(
-						"resetBase",
-						candidate.title,
-						base.slice(0, 8),
-						candidate.id.slice(0, 8),
-						data.rows.length,
-						candidate.count,
-					)}
-					act={t("applyBase")}
-					onClose={() => ask(undefined)}
-					onConfirm={(ctx) => api.change({ at, epoch, base: candidate.id }, ctx)}
-					data={{ "data-review-reset": "" }}
-				/>
-			)}
-		</>
+		</div>
 	);
 }
 
 type Shared = {
-	origin: Place;
-
+	origin: Place & Selection;
 	session: GitBadgeProps["session"];
 	at: At;
 	api: PlainAccess<typeof Latest>;
@@ -287,7 +322,7 @@ function Queue(props: Shared) {
 	const versions = useMemo(() => new Map(data.rows.map((r) => [r.path, r.stamp])), [data.rows]);
 
 	const side = useSessionSide();
-	const scope = JSON.stringify([side?.area, session, origin.conversation, data.epoch]);
+	const scope = JSON.stringify([side?.area, session, origin.conversation, data.epoch, origin.comparison]);
 	const [options, save] = usePageSlot(filterSlot, scope);
 	const { search, filters, git, threaded } = options;
 	const [tabs, setTabs] = usePageSlot(tabSlot, scope);
@@ -354,7 +389,9 @@ function Queue(props: Shared) {
 			open(row);
 			return;
 		}
-		const result = await action.run((ctx) => api.undo({ at, epoch, path: row.path, expected: row.generation }, ctx));
+		const result = await action.run((ctx) =>
+			api.undo({ at, comparison: origin.comparison, epoch, path: row.path, expected: row.generation }, ctx),
+		);
 		if (result.kind !== "done") reload();
 	}
 	const tabList = (mobile: boolean) =>
@@ -405,23 +442,7 @@ function Queue(props: Shared) {
 				createPortal(
 					<>
 						<div className={styles.range}>
-							<PickerShell
-								title={t("choose")}
-								trigger={
-									<Button
-										hierarchy="tertiary"
-										density="compact"
-										data-review-base=""
-										aria-haspopup="dialog"
-										disabled={blocked || origin.editing > 0}
-									>
-										<span className={layout.wide}>{t("base")}</span> {base.slice(0, 8)} ▾
-									</Button>
-								}
-							>
-								{(close) => <BasePicker api={api} at={at} data={data} blocked={blocked} close={close} />}
-							</PickerShell>
-							<span className={layout.wide}>→ {t("latest")}</span>
+							<ComparisonPicker origin={origin} at={at} api={api} blocked={action.pending} />
 						</div>
 						<span className={layout.space} />
 						{Threads && (
@@ -492,6 +513,19 @@ function Queue(props: Shared) {
 							value={done}
 							max={data.rows.length || 1}
 						/>
+						{(origin.comparison === "latest" || origin.comparison === "tracked") && (
+							<label>
+								<Checkbox.Root
+									data-review-include-untracked=""
+									disabled={!!origin.editing || busy || action.pending}
+									checked={origin.comparison === "latest"}
+									onCheckedChange={(v) => origin.select(v ? "latest" : "tracked")}
+								>
+									<Checkbox.Indicator />
+								</Checkbox.Root>{" "}
+								{t("includeUntracked")}
+							</label>
+						)}
 						{!data.rows.length ? (
 							<p>{t("emptyRange")}</p>
 						) : (
@@ -679,7 +713,13 @@ function Document({
 	const [editors, setEditors] = useState(0);
 	const blocked = busy || action.pending || editors > 0;
 	const { root, base, epoch } = data;
-	const target = (row: LatestRow) => ({ at, epoch, path: row.path, expected: row.generation });
+	const target = (row: LatestRow) => ({
+		at,
+		comparison: origin.comparison,
+		epoch,
+		path: row.path,
+		expected: row.generation,
+	});
 	const current = data.rows.find((row) => row.path === path);
 	const index = current ? rows.indexOf(current) : -1;
 	// Keep the displayed row as a navigation anchor even when marking it
@@ -755,7 +795,13 @@ function Document({
 				path,
 				reviewFolder: at.folder,
 				range: { from: base, to: stamp },
-				file: { path, status: opened.row.status, binary: false, additions, deletions },
+				file: {
+					path,
+					status: opened.row.status === "untracked" ? ("added" as const) : opened.row.status,
+					binary: false,
+					additions,
+					deletions,
+				},
 			},
 		};
 	}, [opened, at, base, root]);
