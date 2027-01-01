@@ -117,6 +117,17 @@ Session の作業ディレクトリ以下に限定し、別 worktree、入れ子
 
 SSH 用のイメージは Studio のパッケージルートから `docker build -f tests/review-machines/Dockerfile.ssh -t studio-review-ssh tests/review-machines` で作成し、`TEST_REVIEW_SSH_IMAGE=studio-review-ssh` を指定する。既定は `node:24-bookworm`。`--build-arg BASE=…` で Node.js、Git、UID 1000 のユーザーを含む Debian 系イメージに変更できる。
 
+## 大容量テキストの計測
+
+Studio のパッケージルートで `npm ci` 後、GNU time と一時領域 2 GiB 以上がある環境で実行する。
+
+```sh
+sh tests/with-roam.sh node --import @earendil-works/pi-roam/v1/testing/register tests/large-review.bench.mjs
+TRACKED=1 sh tests/with-roam.sh node --import @earendil-works/pi-roam/v1/testing/register tests/large-review.bench.mjs
+```
+
+テスト用の子プロセスだけ上限を 2 GiB にして、64 バイトの行を繰り返した未追跡ファイルを 300・500・1,024・2,048 MiB で各 3 回計測する。`TRACKED=1` は 300・500 MiB の追跡済みファイルの最終行を 1 文字変更して各 1 回計測する。一覧と末尾 1,000 行の取得・比較を別々に測る。出力は所要時間（ms）とマシン側プロセスの最大 RSS（KiB）。通信・ブラウザー描画は含まない。
+
 ## 画面の確認
 
 `PI_ROAM_BROWSER_TESTS=1` と `CHROMIUM_BIN` を設定し、`plugins/viewers/tests/workflow.mjs` の `studio-phone`、`studio-desktop`、`studio-tabs`、`studio-large-phone`、`studio-large-desktop` を実行する。`REVIEW_SHOTS` にリポジトリ外の絶対ディレクトリパスを指定すると、各画面を `<シナリオ>-<表示状態>.png` として保存する。未指定なら画像は保存しない。
