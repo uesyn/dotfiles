@@ -1,4 +1,4 @@
-import { fixtureGit, reviewRoot, subset } from "../../../tests/review.mjs";
+import { fixtureGit, reviewRoot, subset, workingDiff } from "../../../tests/review.mjs";
 import { example } from "../../../review-sdk/tests/pdf.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -157,7 +157,7 @@ for (const mode of [
 			await capture("entry");
 			assert.equal(
 				await b.evaluate(
-					`!!document.querySelector('[data-explorer] [data-review-mode],[data-review-changes] [data-review-mode]')`,
+					`!!document.querySelector('[data-explorer] [data-review-mode],[data-studio-tool^="uesyn.changes."]')`,
 				),
 				false,
 			);
@@ -348,22 +348,16 @@ for (const mode of [
 			return;
 		}
 		if (mode === "studio") await ui.open(`${base}?app=uesyn.studio.app`);
-		async function show(part) {
-			if (mode !== "studio") return ui.open(`${base}/-/~side/${part}`);
-			const button = `[data-studio-tool="${part}"]`;
-			await visible(button);
-			await b.click(button);
-		}
+		const show = (part) => ui.open(`${base}/-/~side/${part}`);
 		if (mode === "studio") {
 			// Workbench should integrate without a manual Filer assignment or pi.json.
 			await visible('[data-studio-lower="uesyn.explorer.tree"]');
-			await visible('[data-studio-tool="uesyn.changes.navigator"]');
-			assert.deepEqual(
-				await b.evaluate(
-					`Array.from(document.querySelectorAll('[data-studio-tool]'), el => el.dataset.studioTool).slice(0, 2)`,
-				),
-				["uesyn.explorer.tree", "uesyn.changes.navigator"],
+			await visible("[data-review-mode]");
+			assert.equal(
+				await b.evaluate(`document.querySelector('[data-studio-tool]').dataset.studioTool`),
+				"uesyn.explorer.tree",
 			);
+			assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool^="uesyn.changes."]')`), false);
 		} else await show("uesyn.explorer.tree");
 		if (media) {
 			const pdf = '[data-explorer] button[title$="/sample.pdf"]';
@@ -532,48 +526,25 @@ for (const mode of [
 			);
 			await visible('[data-resource="file"] [data-vcs-thread]');
 		}
-		await show("uesyn.changes.navigator");
+		if (mode === "studio") {
+			await b.click("[data-review-mode]");
+			await b.click('[data-review-path="example.ts"]');
+			await visible('[data-resource="review"] [data-vcs-thread]');
+			assert.deepEqual(b.errors, []);
+			return;
+		}
 		if (mode === "without-threads") {
-			const child = `[data-review-file="${nested}"]`;
-			await visible(child);
-			await b.click(child);
+			await ui.open(`${base}/${workingDiff(machine, folder, nested)}`);
 			await b.wait(`document.querySelector('[data-resource="diff"]')?.innerText.includes('after')`);
 			await b.click('[data-resource="diff"] [data-vcs-expand="down"]');
 			await visible('[data-resource="diff"] [data-vcs-line="new:12"]');
 			await b.reload();
 			await b.wait(`document.querySelector('[data-resource="diff"]')?.innerText.includes('after')`);
-			await show("uesyn.changes.navigator");
 		}
-		const changed = '[data-review-file="example.ts"]';
-		await visible(changed);
-		assert.equal(await b.evaluate(`document.querySelector('${changed} small')?.textContent`), "Modified");
-		for (const scheme of ["light", "dark"]) {
-			await b.colorScheme(scheme);
-			await visible('[data-git-filter="modified"]');
-			await b.wait(`document.querySelector('[data-git-filter="modified"]').textContent.includes('Modified (2)')`);
-			assert.ok(
-				await b.evaluate(`(() => {
-				const row = document.querySelector('${changed}');
-				const filters = document.querySelector('[data-git-filter="all"]').closest('[role="group"]');
-				return [row, filters].every(el => el.scrollWidth <= el.clientWidth + 1);
-			})()`),
-			);
-		}
-		const notes = '[data-review-file="NOTES"]';
-		await b.click('[data-git-filter="added"]');
-		await visible(notes);
-		await b.wait(`!document.querySelector('${changed}')`);
-		await b.click('[data-git-filter="modified"]');
-		await visible(changed);
-		await visible(notes);
-		await b.click('[data-git-filter="added"]');
-		await b.wait(`!document.querySelector('${notes}')`);
-		await b.click('[data-git-filter="all"]');
-		await visible(notes);
-		await b.click(changed);
-		await visible('[data-resource="diff"]');
-		if (mode === "without-threads")
-			await b.wait(`document.querySelector('[data-resource="diff"]')?.innerText.includes('value')`);
+		await ui.open(`${base}/${workingDiff(machine, folder, "example.ts")}`);
+		// The restored nested comparison stays mounted in a hidden tab.
+		const activeDiff = `[...document.querySelectorAll('[data-resource="diff"]')].find(el => el.checkVisibility())`;
+		if (mode === "without-threads") await b.wait(`${activeDiff}?.innerText.includes('value')`);
 		else await visible('[data-resource="diff"] [data-vcs-thread]');
 		if (mode === "providers") {
 			await visible('[data-resource="diff"] [data-probe-note]');
@@ -610,7 +581,7 @@ for (const mode of [
 		}
 		for (const scheme of ["light", "dark"]) {
 			await b.colorScheme(scheme);
-			await visible('[data-resource="diff"]');
+			await b.wait(`!!${activeDiff}`);
 			assert.equal(await b.evaluate(`document.querySelector('[data-review-viewed]') === null`), true);
 		}
 		if (["coding", "phone", "without-threads"].includes(mode)) {

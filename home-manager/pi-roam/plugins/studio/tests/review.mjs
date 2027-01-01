@@ -1,3 +1,4 @@
+import { route } from "../plugins/viewers/route.ts";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -34,4 +35,10 @@ export function fixtureGit(cwd) {
 			encoding: "utf8",
 			env: { PATH: process.env.PATH, HOME: cwd, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
 		}).trim();
+}
+
+export function workingDiff(machine, root, path) {
+	const range = { from: "working", to: "working" };
+	const parts = route.format({ kind: "diff", machine, root, path, range });
+	return `-/~side/uesyn.viewers.resource/${parts.map(encodeURIComponent).join("/")}`;
 }

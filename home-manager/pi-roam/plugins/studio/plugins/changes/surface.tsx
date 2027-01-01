@@ -39,7 +39,6 @@ import {
 	type ModeProps,
 } from "../../review-sdk/contract.web.ts";
 import { useLoad } from "../../review-sdk/load.ts";
-import { rangeOf } from "../../review-sdk/range.ts";
 import { useTurnEnds } from "../../review-sdk/turns.ts";
 import { Filters, states, statuses } from "./filters.tsx";
 import { compareLines } from "./lines.ts";
@@ -62,9 +61,10 @@ export function TreeBadges({ session, machine, folder, conversation, children }:
 		if (found.kind !== "repository") return;
 		const { stack } = found;
 		const first = stack.revisions[0];
+		const last = stack.revisions.at(-1);
 		const range =
-			stack.base && !stack.cut
-				? rangeOf(stack.revisions, { kind: "all" })
+			stack.base && !stack.cut && first && last
+				? { from: last.revision, to: first.revision }
 				: first?.kind === "working"
 					? { from: first.revision, to: first.revision }
 					: undefined;

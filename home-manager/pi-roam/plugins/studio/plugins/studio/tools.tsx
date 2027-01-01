@@ -18,7 +18,7 @@ import { messages } from "./messages.ts";
 
 import type { Side } from "./lower.tsx";
 import type { Placement } from "./placement.ts";
-import { explorer, changes, terminal, btw, stockNavigation } from "./view-preferences.ts";
+import { explorer, terminal, btw, stockNavigation } from "./view-preferences.ts";
 
 import styles from "./tools.module.css";
 
@@ -40,7 +40,7 @@ export function useShortcuts(menu: Side[], phone = false) {
   const entries = menu.filter((p) => p.part !== btw && (phone || p.part !== terminal));
   const { hidden, order } = usePersonal().activityBar ?? {};
   const omit = hidden ?? activityBar?.hidden ?? [];
-  const sequence = order ?? activityBar?.order ?? [explorer, changes, terminal];
+  const sequence = order ?? activityBar?.order ?? [explorer, terminal];
   const rank = (part: string) => (sequence.includes(part) ? sequence.indexOf(part) : sequence.length);
   entries.sort((a, b) => rank(a.part) - rank(b.part));
   const visible = entries.filter((e) => !omit.includes(e.part));

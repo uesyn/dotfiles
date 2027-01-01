@@ -159,13 +159,13 @@ the Home Manager `settings.nix` example). This is the value, not a whole file:
   "layout": {
     "filer": "uesyn.explorer.tree",
     "center": [],
-    "right": ["uesyn.changes.navigator"],
+    "right": [],
     "below": [],
     "bottom": ["pi.terminals.pane"],
     "floating": ["uesyn.btw.pane"]
   },
-  "activityBar": { "order": ["uesyn.explorer.tree", "uesyn.changes.navigator"], "hidden": [] },
-  "icons": { "uesyn.changes.navigator": "branch" }
+  "activityBar": { "order": ["uesyn.explorer.tree", "pi.terminals.pane"], "hidden": [] },
+  "icons": { "uesyn.threads.inbox": "inbox" }
 }
 ```
 
@@ -177,15 +177,14 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
   `lowerHeight` is 20–80 percent of the sidebar. `sessions.showBranches` only affects the list.
 - Layout uses singleton menu view IDs. `"filer": null` (or `""`) disables
   the Filer. Only `uesyn.explorer.tree` enables it explicitly. With no setting,
-  Explorer appears under Sessions unless assigned elsewhere. Git changes
-  defaults to upper right; Btw opens floating.
+  Explorer appears under Sessions unless assigned elsewhere. Btw opens floating.
   `right` and `below` are upper and lower right. Empty arrays clear assignments; Terminals is the
   automatic bottom tab unless assigned elsewhere. A repeated view goes to the first of Filer, Center,
   Upper right, Lower right, Bottom and Floating. Per-conversation views like Subagents
   open on demand, not as defaults.
-- With no shortcut settings Studio puts the preferred file and review tools
-  first, followed by Terminals on phones. The stock Files and Changes navigation panes are not
-  available in Studio. The file and VCS services remain available.
+- With no shortcut settings Studio puts Explorer first, followed by Terminals on phones.
+  Open [Review](../changes/README.md) from the top right, independently of the activity bar.
+  Studio hides the stock Files and Changes navigation panes but keeps the file and VCS services.
 - Activity bar lists unranked tools after `order`. `hidden` wins even for a
   ranked tool. Reordering skips unavailable plugins without moving their slots.
   `icons` maps view IDs to these icon IDs, independently

@@ -72,8 +72,7 @@ import { useDefaultsReady } from "./preferences.tsx";
 import { Actions, useTools, useShortcuts, type Targets } from "./tools.tsx";
 import { chat, layoutSlot, close, open, show, find, dismissDialog, selectMobile, route } from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
-import { zones } from "./view-preferences.ts";
-import { files, explorer, vcs, changes } from "./view-preferences.ts";
+import { zones, files, explorer } from "./view-preferences.ts";
 import { usePlacement } from "./placement.ts";
 import type { Drawer } from "./mobile.tsx";
 import { Views } from "./views.tsx";
@@ -227,9 +226,8 @@ function Area({
         const host = latest.current;
         if (typeof token === "string") host.launch(token, undefined, value as SideOpenOptions);
         else {
-          // Host commands still address the stock tokens. Their routes are not
-          // compatible with the suite's conversation-scoped navigation panes.
-          const part = token.part === files ? explorer : token.part === vcs ? changes : token.part;
+          // The stock Files route is not compatible with Explorer's conversation scope.
+          const part = token.part === files ? explorer : token.part;
           const entry = host.entries.find((e) => e.part === part);
           if (entry) host.launch(entry, part === token.part ? value : undefined, opts);
         }

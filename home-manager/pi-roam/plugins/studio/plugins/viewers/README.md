@@ -1,6 +1,6 @@
 # Viewers
 
-Explorer, Git changes and Threads open resources through `SessionParts`.
+Explorer and Threads open resources through `SessionParts`.
 The app chooses placement. A machine and absolute path identify a file. A
 comparison also identifies the repository, revision range and relative path.
 No content is serialized into links. Restored comparisons re-read the list

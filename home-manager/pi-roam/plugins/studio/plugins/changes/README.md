@@ -1,25 +1,8 @@
-# Git changes
+# Review
 
-From a session's + menu, open **Git changes**. This navigator uses the
-built-in `pi.vcs` service and requires Viewers. No second Git backend is
-installed. Choose the working tree, all changes, a revision, or Shift-click a
-second revision to select a range. Open a file for a dedicated diff preview.
-Refresh after terminal edits; the list also reloads after agent turns. Reload
-an existing preview explicitly to see a new patch.
-
-Choose one or more Git statuses to show files matching any selected status.
-Choose **All** to clear the filters. **Added** includes untracked files and
-counts grouped new folders by the number of files inside. Counts on a partial
-list only cover the listed results.
-
-The list shows Git status, not review progress. Threads uses its own comment
-store. The built-in Changes view and its comment store are unchanged.
-
-## Personal review
-
-Use **Review** on Studio's top bar (the check-circle on phones), or the
-standalone Review entry in a transcript host. Explorer and Git changes
-never start a review. First open fixes your Base to
+Open **Review** at the top right of Studio (the check-circle on phones),
+or use the standalone Review entry in a transcript host. Explorer shows
+Git status badges without starting a review. First open fixes your Base to
 HEAD for this session, machine, worktree and folder. Choose an earlier commit
 from Base to include earlier changes. The confirmation resets only your own
 progress; it never resets shared Threads. An unchanged Base keeps progress.

@@ -1,4 +1,4 @@
-import { fixtureGit, subset } from "../../../tests/review.mjs";
+import { fixtureGit, subset, workingDiff } from "../../../tests/review.mjs";
 import { example } from "../../../review-sdk/tests/pdf.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -194,7 +194,7 @@ test(
 );
 
 test("Expand context across layouts, preserve typed text and reject changed diffs", { skip: BROWSER_SKIP, timeout: 100000 }, async (t) => {
-	const root = await subset(t, ["threads", "changes", "viewers"]);
+	const root = await subset(t, ["threads", "viewers"]);
 	const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
 	t.after(() => ui.close(context));
 	const { browser: b, server } = ui;
@@ -218,8 +218,7 @@ test("Expand context across layouts, preserve typed text and reject changed diff
 	);
 	const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
 	t.after(() => h.close(context));
-	await ui.open(`/w/${pi}/${h.session}/-/~side/uesyn.changes.navigator`);
-	await b.click('[data-review-file="demo.txt"]');
+	await ui.open(`/w/${pi}/${h.session}/${workingDiff(machine, folder, "demo.txt")}`);
 	const line = (n) => `[data-vcs-line="new:${n}"]`;
 	const shown = (selector) => `!!document.querySelector('${selector}')`;
 	await b.wait(shown(line(37)));

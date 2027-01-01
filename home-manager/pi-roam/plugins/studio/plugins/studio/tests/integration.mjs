@@ -495,7 +495,7 @@ test(
                 layout,
                 activityBar: {
                   order: ["pi.terminals.pane", "uesyn.explorer.tree"],
-                  hidden: ["uesyn.changes.navigator"],
+                  hidden: ["uesyn.threads.inbox"],
                 },
                 icons: { "uesyn.explorer.tree": "branch" },
               },
@@ -504,7 +504,7 @@ test(
         }),
         { mode: 0o600 },
       );
-    configure(311, { filer: "uesyn.explorer.tree", right: ["uesyn.changes.navigator"] });
+    configure(311, { filer: "uesyn.explorer.tree", right: ["uesyn.threads.inbox"] });
     await page.open(url);
     const width = `document.querySelector('[data-studio-sidebar] [role="separator"][aria-orientation="vertical"]')?.getAttribute('aria-valuenow')`;
     await b.wait(`${width}==='311'`);
@@ -512,7 +512,7 @@ test(
     await b.wait(`document.querySelector('[data-studio-terminal]')?.checkVisibility()`);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool="pi.terminals.pane"]')`), false);
     assert.equal(
-      await b.evaluate(`!!document.querySelector('[data-studio-tool="uesyn.changes.navigator"]')`),
+      await b.evaluate(`!!document.querySelector('[data-studio-tool="uesyn.threads.inbox"]')`),
       false,
     );
     await b.wait(`document.querySelector('[data-studio-lower]')?.style.flexBasis==='35%'`);
@@ -934,7 +934,7 @@ test(
           "uesyn.studio.defaults": {
             value: {
               layout: { filer: "uesyn.explorer.tree" },
-              activityBar: { order: ["pi.debug.session-info"], hidden: ["uesyn.changes.navigator"] },
+              activityBar: { order: ["pi.debug.session-info"], hidden: ["uesyn.threads.inbox"] },
             },
           },
         },
@@ -956,7 +956,7 @@ test(
     );
     assert.equal(
       await b.evaluate(
-        `!!document.querySelector('[data-studio-tool="uesyn.explorer.tree"],[data-studio-tool="uesyn.changes.navigator"]')`,
+        `!!document.querySelector('[data-studio-tool="uesyn.explorer.tree"],[data-studio-tool="uesyn.threads.inbox"]')`,
       ),
       false,
     );
@@ -964,7 +964,7 @@ test(
     await b.wait(`(()=>{const row=document.querySelector('[data-studio-disclosure=more]');
       const box=row?.getBoundingClientRect();return box && row.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)) && !row.closest('[data-studio-list]').getAnimations().length})()`);
     await b.click("[data-studio-disclosure=more]");
-    await b.wait(`document.querySelector('[data-studio-tool="uesyn.changes.navigator"]')?.checkVisibility()`);
+    await b.wait(`document.querySelector('[data-studio-tool="uesyn.threads.inbox"]')?.checkVisibility()`);
     await b.escape();
     await b.wait(`!document.querySelector('[data-studio-list="views"]')`);
     await b.click('[data-studio-sheet="views"]');
@@ -1036,7 +1036,11 @@ test(
     const lower = '[data-studio-lower="uesyn.explorer.tree"]';
     await page.open(url);
     await visible(lower);
-    await visible('[data-studio-tool="uesyn.changes.navigator"]');
+    const checkReview = async () => {
+      await visible("[data-review-mode]");
+      assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool^="uesyn.changes."]')`), false);
+    };
+    await checkReview();
     assert.equal(
       await b.evaluate(
         `!!document.querySelector('[data-studio-tool="pi.files.pane"],[data-studio-tool="pi.vcs.changes"]')`,
@@ -1052,7 +1056,8 @@ test(
     await b.size(PHONE);
     await visible('[data-studio-filer="uesyn.explorer.tree"]');
     await b.click('[data-studio-sheet="views"]');
-    await visible('[data-studio-tool="uesyn.changes.navigator"]');
+    await visible('[data-studio-tool="uesyn.threads.inbox"]');
+    await checkReview();
     assert.equal(
       await b.evaluate(
         `!!document.querySelector('[data-studio-tool="uesyn.explorer.tree"],[data-studio-tool="pi.files.pane"]')`,

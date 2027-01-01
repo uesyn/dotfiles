@@ -1,9 +1,9 @@
 {
   "name": "uesyn.changes",
   "version": "0.1.0",
-  "title": "Git changes",
-  "description": "Browse revision ranges and open individual diffs.",
-  "icon": "published_with_changes",
+  "title": "Review",
+  "description": "Review changes since a base commit and track your own progress.",
+  "icon": "task_alt",
   "requires": [
     "pi.sessions",
     "pi.environments",

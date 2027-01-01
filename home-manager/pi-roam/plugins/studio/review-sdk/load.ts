@@ -1,4 +1,4 @@
-// A value the Changes pane asks the server for (`useLoad`): asked once per key through the caller's action, in a
+// A value a view asks the server for (`useLoad`): asked once per key through the caller's action, in a
 // context aborted when the key changes or the caller leaves, so an answer for a key no longer shown is dropped. The key
 // says what is asked (a range's files: the location, the range and the refresh's count); the value before stays shown
 // while the next one loads, so a refresh never blinks. Loads that would flood the page (a pane's patches) take turns
