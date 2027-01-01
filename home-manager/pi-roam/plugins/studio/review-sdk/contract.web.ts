@@ -23,7 +23,6 @@ export type Resource = FileResource | Comparison;
 export type Scope = { session: SessionId; machine: MachineId };
 export type FileIndexProps = Scope & {
 	folder: string;
-	hidden: boolean;
 	children: (counts: ReadonlyMap<string, number> | undefined, error?: string) => ReactNode;
 };
 export const FileIndex = plugin("uesyn.explorer").component<FileIndexProps>("file-index");

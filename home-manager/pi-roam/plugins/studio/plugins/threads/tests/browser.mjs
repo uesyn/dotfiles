@@ -2,7 +2,7 @@ import { fixtureGit, subset } from "../../../tests/review.mjs";
 import { example } from "../../../review-sdk/tests/pdf.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
@@ -13,6 +13,7 @@ import {
 	testHarness,
 	TEST_MODEL_PROVIDER,
 	DESKTOP,
+	PHONE,
 	BROWSER_SKIP,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
@@ -295,11 +296,6 @@ test(
 			for (const type of ["keyDown", "keyUp"]) await b.call("Input.dispatchKeyEvent", { type, key, code: key });
 		};
 		await b.wait(shown(row("nested")));
-		const filter = "[data-threads-filter]";
-		await b.click(filter);
-		await b.wait(`document.body.innerText.includes('No visible files with threads')`);
-		assert.equal(await b.evaluate(shown(row("nested"))), false);
-		await b.click(filter);
 		await b.click(row("broken-link"));
 		await b.wait(shown("[data-threads-link-error]"));
 		await b.evaluate(`document.querySelector('${row("nested")}').focus()`);
@@ -360,82 +356,28 @@ test(
 		await b.wait(shown(row("a.txt")));
 		// Native buttons must not add a border to every row or push refresh onto a second line.
 		assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('${row("a.txt")}')).borderTopWidth`), "0px");
-		const browse = await b.box("[data-threads-switch-browser]");
-		const refresh = await b.box("[data-threads-refresh]");
-		assert.equal(browse.y, refresh.y);
 		await b.click(row("nested"));
 		await b.wait(`!(${shown(row("sample.txt"))})`);
-		await b.evaluate(`document.querySelector('${filter}').focus()`);
-		await b.enter();
-		await b.wait(shown(row("sample.txt")));
-		assert.equal(await b.evaluate(`document.activeElement.matches('${filter}')`), true);
-		assert.equal(await b.evaluate(`document.querySelector('${filter}').getAttribute('aria-pressed')`), "true");
-		assert.equal(await b.evaluate(`document.querySelectorAll('${tree} [role=treeitem]').length`), 2);
-		assert.equal(await b.evaluate(shown(row("nested"))), true);
-		assert.equal(await b.evaluate(shown(row("a.txt"))), false);
-		await b.click(filter);
 		await b.wait(shown(row("nested") + "[aria-expanded=false]"));
 		await b.click(row("nested"));
 		await b.wait(shown(row("a.txt")));
+		await b.wait(`document.querySelector('${row("sample.txt")} [data-review-count]')?.textContent === "1"`);
 		await b.click(row("file-link"));
 		await b.wait(`document.querySelector('[data-files-shown]')?.innerText.includes('first')`);
-	},
-);
-
-test(
-	"Thread filter bypasses listing pages and prunes vanished branches on refresh",
-	{ skip: BROWSER_SKIP, timeout: 100000 },
-	async (t) => {
-		const root = await subset(t, ["threads", "explorer"]);
-		const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
-		t.after(() => ui.close(context));
-		const { browser: b, server } = ui;
-		const folder = join(server.home, "tree");
-		const nested = join(folder, "nested");
-		await mkdir(nested, { recursive: true });
-		await Promise.all(Array.from({ length: 205 }, (_, i) => writeFile(join(folder, `a${i}.txt`), "")));
-		const { pi, machine } = await server.host.root(
-			async (ctx) => ({
-				machine: (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
-				pi: await (await ctx.get(Things, {})).pi({}, ctx),
-			}),
-			context,
-		);
-		const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
-		t.after(() => h.close(context));
-		const { session } = h;
-		const client = await server.client(ui.as, context);
-		for (const [dir, path] of [
-			[folder, "zz.txt"],
-			[nested, "first.txt"],
-			[nested, "first.txt"],
-			[nested, "second.txt"],
-		]) {
-			await writeFile(join(dir, path), "test");
-			await client.root(
-				async (ctx) =>
-					(await ctx.get(Vcs, { session })).source(
-						{
-							machine,
-							root: dir,
-							anchor: { path, side: "new", line: 1, endLine: 1, quote: ["test"] },
-							body: "Check this",
-						},
-						ctx,
-					),
-				context,
-			);
-		}
 		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
-		await b.click("[data-threads-filter]");
-		const has = (name, count) =>
-			`!!document.querySelector('[data-threads-tree] [title$="/${name}"] [data-threads-count="${count}"]')`;
-		await b.wait(has("zz.txt", 1));
-		assert.equal(await b.evaluate(has("nested", 3)), true);
-		assert.equal(await b.evaluate(has("first.txt", 2)), true);
-		await unlink(join(nested, "first.txt"));
-		await unlink(join(nested, "second.txt"));
-		await b.click("[data-threads-refresh]");
-		await b.wait(`(${has("zz.txt", 1)}) && !document.querySelector('[data-threads-tree] [title$="/nested"]')`);
+		await b.wait(shown(row("nested")));
+		for (const viewport of [PHONE, DESKTOP]) {
+			await b.size(viewport);
+			for (const value of ["dark", "light"]) {
+				await b.call("Emulation.setEmulatedMedia", {
+					features: [{ name: "prefers-color-scheme", value }],
+				});
+				const browse = await b.box("[data-threads-switch-browser]");
+				const hidden = await b.box("[data-threads-hidden]");
+				const refresh = await b.box("[data-threads-refresh]");
+				assert.equal(browse.y, hidden.y);
+				assert.equal(hidden.y, refresh.y);
+			}
+		}
 	},
 );

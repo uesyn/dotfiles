@@ -24,11 +24,11 @@ import { messages } from "./messages.ts";
 import styles from "./vcs.module.css";
 
 const fields = ["comments"] as const;
-export function ThreadIndex({ session, machine, folder, hidden, children }: FileIndexProps) {
+export function ThreadIndex({ session, machine, folder, children }: FileIndexProps) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(Vcs, { session }, fields);
 	const rows = hold.kind === "ready" ? hold.held.data.comments.rows : undefined;
-	const counts = useMemo(() => rows && threadedPaths(rows, machine, folder, hidden), [rows, machine, folder, hidden]);
+	const counts = useMemo(() => rows && threadedPaths(rows, machine, folder), [rows, machine, folder]);
 	return children(
 		counts,
 		hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? t("unavailable") : undefined,

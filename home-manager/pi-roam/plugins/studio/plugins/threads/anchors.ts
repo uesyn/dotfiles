@@ -31,25 +31,11 @@ export function threadsOf(comments: readonly Comment[]): Thread[] {
 	return starts.map((start) => ({ start, replies: replies.get(start.comment) ?? [] }));
 }
 
-// Files.entry has no hidden flag. Match pi.files 1.11's hidden-names policy for each component,
-// including project dotfiles that are visible in a normal FolderListing.
-const projectNames = new Set([
-    ".gitignore", ".gitattributes", ".gitmodules", ".mailmap", ".github", ".gitlab", ".gitlab-ci.yml", ".pi",
-    ".editorconfig", ".prettierignore", ".eslintignore", ".stylelintignore", ".markdownlint.json", ".browserslistrc", ".babelrc",
-    ".npmrc", ".nvmrc", ".node-version", ".python-version", ".ruby-version", ".tool-versions", ".dockerignore",
-    ".devcontainer", ".husky", ".pre-commit-config.yaml", ".env",
-]);
-function hiddenName(name: string) {
-	if (/^(thumbs\.db|desktop\.ini)$/i.test(name)) return true;
-	return name.startsWith(".") && !projectNames.has(name) && !/^\.(env\.|prettierrc|eslintrc|stylelintrc)/.test(name);
-}
-
 /** Count visible thread starts once, regardless of reply count or source vs. Git anchor roots. */
 export function threadedPaths(
 	comments: readonly Comment[],
 	machine: Comment["anchor"]["machine"],
 	folder: string,
-	hidden: boolean,
 ) {
 	const counts = new Map<string, number>();
 	for (const { parent, anchor } of comments) {
@@ -57,7 +43,7 @@ export function threadedPaths(
 		const path = appendedPath(anchor.root, anchor.path);
 		if (!path) continue;
 		const names = pathBelow(folder, path);
-		if (!names?.length || (!hidden && names.some(hiddenName))) continue;
+		if (!names?.length) continue;
 		counts.set(path, (counts.get(path) ?? 0) + 1);
 	}
 	return counts;

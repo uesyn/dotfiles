@@ -155,7 +155,7 @@ export function Workspace(props: Place) {
 			{!data ? (
 				scan.kind !== "failed" && <span role="status">{t("loading")}</span>
 			) : Index ? (
-				<Index session={session} machine={machine} folder={data.root} hidden>
+				<Index session={session} machine={machine} folder={data.root}>
 					{panel}
 				</Index>
 			) : (
