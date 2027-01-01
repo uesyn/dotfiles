@@ -116,6 +116,10 @@
         pi-roam-studio =
           nixpkgs.legacyPackages.${system}.callPackage ./home-manager/pi-roam/plugins/studio/package.nix
             { };
+        pi-roam-location-picker =
+          nixpkgs.legacyPackages.${system}.callPackage
+            ./home-manager/pi-roam/plugins/location-picker/package.nix
+            { };
         pi-roam-notifications =
           nixpkgs.legacyPackages.${system}.callPackage
             ./home-manager/pi-roam/plugins/notifications/package.nix

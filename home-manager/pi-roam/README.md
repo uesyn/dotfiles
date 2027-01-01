@@ -127,6 +127,13 @@ under `kinds."uesyn.studio.defaults".value`. Use
 **Customize layout → Reset Studio preferences** to drop personal overrides.
 Worktree Session contributes project actions instead of replacing `StartComposer`.
 
+### Location Picker
+
+[Location Picker](plugins/location-picker/README.md) is installed separately from Studio.
+It adds **Select in file browser…** to the location menu in standard project forms
+and other users of the public Sessions picker. Disable `uesyn.location-picker`
+to restore the stock picker without changing Studio.
+
 ### Studio Suite distribution
 
 `nix build .#pi-roam-studio` assembles [Studio Suite](plugins/studio/README.md).

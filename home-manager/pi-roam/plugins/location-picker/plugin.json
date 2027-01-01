@@ -1,0 +1,9 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "uesyn.location-picker",
+  "version": "0.1.0",
+  "title": "Location Picker",
+  "description": "Browse machine folders alongside quick location search across Pi Roam.",
+  "icon": "folder_open",
+  "requires": ["pi.sessions", "pi.files", "pi.environments", "pi.commands"]
+}

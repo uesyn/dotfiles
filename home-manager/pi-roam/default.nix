@@ -40,6 +40,9 @@ in
     xdg.configFile."pi/plugins/uesyn.notifications" = {
       source = pkgs.callPackage ./plugins/notifications/package.nix { };
     };
+    xdg.configFile."pi/plugins/uesyn.location-picker".source =
+      pkgs.callPackage ./plugins/location-picker/package.nix
+        { };
     xdg.configFile."pi/plugins/studio-suite" = {
       source = pkgs.callPackage ./plugins/studio/package.nix { };
     };
