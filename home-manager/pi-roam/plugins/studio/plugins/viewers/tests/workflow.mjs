@@ -21,6 +21,9 @@ import {
 
 for (const mode of [
 	"coding",
+	"studio-phone",
+	"studio-desktop",
+	"studio-tabs",
 	"studio",
 	"without-threads",
 	"phone",
@@ -35,7 +38,7 @@ for (const mode of [
 		const names = ["explorer"];
 		if (mode !== "explorer-only") names.push("changes", "viewers");
 		if (!["explorer-only", "without-threads", "media"].includes(mode)) names.push("threads");
-		if (mode === "studio") names.push("studio", "btw", "worktree-session");
+		if (mode.startsWith("studio")) names.push("studio", "btw", "worktree-session");
 		const suite = mode === "studio" && process.env.STUDIO_SUITE;
 		const root = suite ? resolve(suite) : await subset(t, names);
 		const plugins = [root];
@@ -81,7 +84,7 @@ for (const mode of [
 			{
 				plugins: [...plugins, TEST_MODEL_PROVIDER],
 				...(media ? { allowWarnings: "PDF.js uses its bundled handler" } : {}),
-				viewport: mode === "phone" ? PHONE : DESKTOP,
+				viewport: mode.endsWith("phone") ? PHONE : DESKTOP,
 				as: owner,
 			},
 			ctx,
@@ -90,6 +93,7 @@ for (const mode of [
 		const { browser: b, server } = ui;
 		const folder = join(server.home, "project");
 		const nested = "src/nested #1.ts";
+		const wideTabs = Array.from({ length: 6 }, (_, i) => `src/${i}-review-with-a-long-filename-for-tab-overflow.ts`);
 		const context = Array.from({ length: 30 }, (_, i) => `context ${i}\n`).join("");
 		const suffix = mode === "providers" ? context : "";
 		await mkdir(folder);
@@ -105,8 +109,22 @@ for (const mode of [
 			await writeFile(join(folder, nested), "before\n" + tail);
 			git("add", "example.ts", nested);
 			git("commit", "-qm", "base");
+			if (mode.startsWith("studio-"))
+				for (const title of [
+					"Keep the review list visible on desktop while switching between files",
+					"Display changes in the main panel",
+					"Remove the combined review action and keep the current file open after confirmation",
+					"Fix keyboard navigation in the file tree",
+					"Show the active commit in the base picker",
+				]) {
+					git("commit", "--allow-empty", "-qm", title);
+				}
 			await writeFile(join(folder, "example.ts"), "const value = 2;\n" + suffix);
 			await writeFile(join(folder, nested), "after\n" + tail);
+			if (mode === "studio-tabs") {
+				for (const file of wideTabs) await writeFile(join(folder, file), "export const flag = true;\n");
+				git("add", ...wideTabs);
+			}
 			await writeFile(join(folder, "NOTES"), "other file");
 			if (mode === "studio") await symlink("missing.ts", join(folder, "broken-link"));
 		}
@@ -125,6 +143,210 @@ for (const mode of [
 		t.after(() => h.close(ctx));
 		const base = `/w/${pi}/${h.session}`;
 		const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+		if (mode.startsWith("studio-")) {
+			const mobile = mode === "studio-phone";
+			const capture = async (name) => {
+				const dir = process.env.REVIEW_SHOTS;
+				if (!dir) return;
+				await mkdir(dir, { recursive: true });
+				await b.screenshot(join(dir, `${mode}-${name}.png`));
+			};
+			await ui.open(`${base}?app=uesyn.studio.app`);
+			const drawer = '[data-studio-filer="uesyn.explorer.tree"]';
+			await visible("[data-review-mode]");
+			await capture("entry");
+			assert.equal(
+				await b.evaluate(
+					`!!document.querySelector('[data-explorer] [data-review-mode],[data-review-changes] [data-review-mode]')`,
+				),
+				false,
+			);
+			await b.click("[data-review-mode]");
+			await visible("[data-review-mode-panel]");
+			const item = '[data-review-path="example.ts"]';
+			await visible(item);
+			if (mode === "studio-tabs") {
+				const main = '[data-resource="review"]';
+				const key = async (key, windowsVirtualKeyCode) => {
+					for (const type of ["keyDown", "keyUp"])
+						await b.call("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode });
+				};
+				const selected = async (path) => {
+					await b.wait(`document.querySelector('${main} strong')?.textContent===${JSON.stringify(path)}`);
+					await visible(`${main} [data-vcs-diff]`);
+				};
+				const folderRow = '[data-review-tree] [role="treeitem"][aria-expanded]';
+				await b.click(folderRow);
+				await b.wait(`!document.querySelector('[data-review-path="${nested}"]')`);
+				await b.click(folderRow);
+				await visible(`[data-review-path="${nested}"]`);
+				await b.click(item);
+				await selected("example.ts");
+				await b.click(`${main} [data-review-confirm]`);
+				await b.wait(`document.querySelector('${main} [data-review-confirm]')?.textContent.includes('Undo')`);
+				// The undo reply may arrive before the refreshed list. The footer must
+				// reopen the correct generation and allow confirming the same diff again.
+				await b.wait(`!document.querySelector('${main} [data-review-confirm]').disabled`);
+				await b.click(`${main} [data-review-confirm]`);
+				await b.wait(`document.querySelector('[data-review-tree] progress').value===0`);
+				await b.wait(
+					`document.querySelector('${main} [data-review-confirm]:enabled')?.textContent.includes('Mark reviewed')`,
+				);
+				await b.click(`${main} [data-review-confirm]`);
+				await b.wait(`document.querySelector('[data-review-tree] progress').value===1`);
+				await b.evaluate(`document.querySelector('${item}').focus()`);
+				await key("ArrowUp", 38);
+				await b.wait(`document.activeElement.matches('[data-review-path="${nested}"]')`);
+				await b.enter();
+				await selected(nested);
+				for (const scheme of ["light", "dark"]) {
+					await b.colorScheme(scheme);
+					await capture(scheme);
+				}
+				await b.evaluate(`document.querySelector('[data-review-tab="${nested}"]').focus()`);
+				await key("ArrowLeft", 37);
+				await b.wait(`document.activeElement.matches('[data-review-tab="example.ts"]')`);
+				await b.enter();
+				await selected("example.ts");
+				await b.click(`[data-review-tab="${nested}"]`);
+				await selected(nested);
+				const checkbox = '[data-review-check="example.ts"]';
+				await b.click(checkbox);
+				await b.wait(`document.querySelector('[data-review-tree] progress').value===0`);
+				assert.equal(await b.evaluate(`document.querySelector('${main} strong').textContent`), nested);
+				await b.click(checkbox);
+				await selected("example.ts");
+				assert.equal(await b.evaluate(`document.querySelector('[data-review-tree] progress').value`), 0);
+				await b.click('[data-review-dismiss="example.ts"]');
+				await selected(nested);
+				for (const path of wideTabs) {
+					await b.click(`[data-review-path="${path}"]`);
+					await selected(path);
+				}
+				const inView = async (path) =>
+					b.wait(
+						`(()=>{const box=document.querySelector('[data-review-tab="${path}"][aria-selected="true"]')?.parentElement.getBoundingClientRect();const left=document.querySelector('[data-review-tree]').getBoundingClientRect().right;return !!box && box.left>=left-1 && box.right<=document.querySelector('[data-review-mode-panel]').getBoundingClientRect().right+1})()`,
+					);
+				await inView(wideTabs.at(-1));
+				await capture("overflow");
+				await b.click(`[data-review-path="${nested}"]`);
+				await selected(nested);
+				await inView(nested);
+				assert.equal(await b.evaluate(`document.querySelectorAll('[data-review-tab]').length`), wideTabs.length + 1);
+				assert.deepEqual(b.errors, []);
+				return;
+			}
+			await b.click("[data-review-base]");
+			const active = '[data-review-commit][aria-current="true"]';
+			await visible(active);
+			for (const scheme of ["light", "dark"]) {
+				await b.colorScheme(scheme);
+				await capture(`base-${scheme}`);
+			}
+			await b.type("[data-review-picker] input", "keyboard");
+			await b.wait(`document.querySelectorAll('[data-review-commit]').length===1`);
+			// Test SearchField while it has focus, not during the return from a nested confirmation.
+			if (!mobile) {
+				await b.escape();
+				await b.wait(`document.querySelector('[data-review-picker] input')?.value === ''`);
+				await b.type("[data-review-picker] input", "keyboard");
+				await b.wait(`document.querySelectorAll('[data-review-commit]').length===1`);
+			}
+			await b.click("[data-review-commit]");
+			await b.settled("[data-review-reset] [data-things-confirm-go]");
+			await b.escape();
+			await b.wait(`!document.querySelector('[data-review-reset]')`);
+			// The desktop popover may already be fading out after the confirmation.
+			// Click the empty deck, not a control inside the departing popover.
+			if (mobile) await b.escape();
+			else await b.click("[data-review-mode-panel]");
+			await b.wait(`!document.querySelector('[data-review-picker]')`);
+			const refine = "[data-review-refine]";
+			await b.click(refine);
+			const search = '[data-review-tree] input[type="search"]';
+			await visible(search);
+			await b.type(search, "nested");
+			await b.wait(`!document.querySelector('${item}')`);
+			await visible('[data-review-path="src/nested #1.ts"]');
+			await b.click('[data-review-tree] [aria-label="Clear search"]');
+			await visible(item);
+			await b.click(refine);
+			await capture("list");
+			await b.click('[data-review-filter="new"]');
+			await b.click(item);
+			const main = '[data-resource="review"]';
+			await visible(`${main} [data-vcs-diff]`);
+			assert.equal(
+				await b.evaluate(
+					`!!document.querySelector('[data-explorer] [data-vcs-diff], [data-studio-drawer-view] [data-resource="review"], [data-studio-lower] [data-resource="review"]')`,
+				),
+				false,
+			);
+			if (mobile) await b.wait(`document.querySelector('${drawer}').getAttribute('aria-pressed')==='false'`);
+			else await visible(item);
+			for (const scheme of ["light", "dark"]) {
+				await b.colorScheme(scheme);
+				await visible(`${main} [data-review-confirm]`);
+				assert.ok(
+					await b.evaluate(
+						`(()=>{const box=s=>document.querySelector(s).getBoundingClientRect();const head=box('[data-review-heading]'),foot=box('[data-review-footer]'),diff=box('[data-resource="review"] [data-vcs-diff]');return head.bottom<=diff.top&&diff.bottom<=foot.top&&foot.bottom<=innerHeight+1&&foot.right<=innerWidth+1;})()`,
+					),
+				);
+				await capture(scheme);
+			}
+			await b.click(`${main} [data-review-confirm]`);
+			await b.wait(`document.querySelector('${main} [data-review-confirm]')?.textContent.includes('Undo')`);
+			assert.equal(await b.evaluate(`document.querySelector('${main} strong').textContent`), "example.ts");
+			await b.click(`${main} [aria-label="Previous file"]`);
+			await b.wait(`document.querySelector('${main} strong')?.textContent.includes('nested #1.ts')`);
+			const chooseTab = async (path) => {
+				if (mobile) await b.click("[data-review-tabs]");
+				const tab = (mobile ? "[data-review-menu] " : "") + `[data-review-tab="${path}"]`;
+				await visible(tab);
+				await b.click(tab);
+			};
+			await chooseTab("example.ts");
+			await b.wait(`document.querySelector('${main} strong')?.textContent==='example.ts'`);
+			await b.click(`${main} [data-vcs-line="new:1"]`);
+			await b.type(`${main} [data-vcs-comment-text]`, "draft across tabs");
+			await b.wait(`document.querySelector('[data-review-close]').disabled`);
+			if (mobile) {
+				await b.evaluate(
+					`new Promise(resolve=>{window.addEventListener('popstate',()=>resolve(true),{once:true});history.back()})`,
+				);
+				await b.wait(`document.querySelector('${main} [data-vcs-comment-text]')?.value==='draft across tabs'`);
+			}
+			await chooseTab("src/nested #1.ts");
+			await visible(`${main} [data-vcs-diff]`);
+			await chooseTab("example.ts");
+			await b.wait(`document.querySelector('${main} [data-vcs-comment-text]')?.value==='draft across tabs'`);
+			await b.click(`${main} [data-vcs-cancel]`);
+			await b.wait(`!document.querySelector('[data-review-close]').disabled`);
+			if (!mobile) {
+				await b.click("[data-review-max]");
+				await b.wait(`document.querySelector('[data-review-max]').getAttribute('aria-pressed')==='true'`);
+			}
+			await b.click("[data-review-close]");
+			await b.wait(
+				`!document.querySelector('[data-review-mode-panel]')&&!document.querySelector('[data-resource="review"]')`,
+			);
+			await b.click("[data-review-mode]");
+			await visible(`${main} [data-vcs-diff]`);
+			await chooseTab("src/nested #1.ts");
+			await b.wait(`document.querySelector('${main} strong')?.textContent.includes('nested #1.ts')`);
+			if (mobile) await b.click(`${main} [data-review-back]`);
+			await visible('[data-review-path="src/nested #1.ts"]');
+			if (mobile) await b.click("[data-review-tabs]");
+			const closeTab = (mobile ? "[data-review-menu] " : "") + '[data-review-dismiss="example.ts"]';
+			await visible(closeTab);
+			await b.click(closeTab);
+			await b.wait(`!document.querySelector('[data-review-dismiss="example.ts"]')`);
+			if (mobile) await b.escape();
+			await b.wait(`document.querySelector('[data-review-filter="new"]').getAttribute('aria-pressed')==='true'`);
+			await b.wait(`document.querySelector('progress').value===1`);
+			assert.deepEqual(b.errors, []);
+			return;
+		}
 		if (mode === "studio") await ui.open(`${base}?app=uesyn.studio.app`);
 		async function show(part) {
 			if (mode !== "studio") return ui.open(`${base}/-/~side/${part}`);
@@ -137,7 +359,9 @@ for (const mode of [
 			await visible('[data-studio-lower="uesyn.explorer.tree"]');
 			await visible('[data-studio-tool="uesyn.changes.navigator"]');
 			assert.deepEqual(
-				await b.evaluate(`Array.from(document.querySelectorAll('[data-studio-tool]'), el => el.dataset.studioTool).slice(0, 2)`),
+				await b.evaluate(
+					`Array.from(document.querySelectorAll('[data-studio-tool]'), el => el.dataset.studioTool).slice(0, 2)`,
+				),
 				["uesyn.explorer.tree", "uesyn.changes.navigator"],
 			);
 		} else await show("uesyn.explorer.tree");
@@ -187,7 +411,7 @@ for (const mode of [
 						await b.click("[data-area-go]");
 						await b.wait(`document.querySelector('input[name=page]').value==='1'`);
 					} else await b.click('[aria-label="Previous page"]');
-					await b.click("[data-threads-batch]");
+					await b.click("[data-threads-list]");
 					await visible("[data-threads-inbox]");
 					await b.evaluate(
 						`[...document.querySelectorAll('[data-threads-inbox] button')].find(b=>b.textContent.includes('sample.pdf')).click()`,
@@ -199,7 +423,7 @@ for (const mode of [
 			} else {
 				assert.equal(
 					await b.evaluate(
-						`!!document.querySelector('[data-vcs-comment-form], [data-threads-batch], [aria-label="Select an area"]')`,
+						`!!document.querySelector('[data-vcs-comment-form], [data-threads-list], [aria-label="Select an area"]')`,
 					),
 					false,
 				);
@@ -237,7 +461,7 @@ for (const mode of [
 		await visible('[data-resource="file"]');
 		if (mode !== "without-threads") {
 			const line = '[data-resource="file"] [data-vcs-line="new:1"]';
-			await visible('[data-resource="file"] [data-threads-batch]');
+			await visible('[data-resource="file"] [data-threads-list]');
 			await visible(line);
 			if (mode === "providers") {
 				await visible("[data-probe-note]");
@@ -286,21 +510,21 @@ for (const mode of [
 				await writeFile(join(folder, "example.ts"), "const value = 2;\n" + suffix);
 			}
 			await b.click("[data-vcs-comment-save]");
-			await visible("[data-vcs-thread]");
+			await visible('[data-vcs-thread][data-state="open"]');
 			if (mode === "providers") {
 				await visible("[data-probe-note]");
 				await visible("[data-probe-bookmark]");
 				await b.wait(`!document.querySelector('[data-probe-finish]')`);
 			}
-			await b.click('[data-resource="file"]:has([data-vcs-thread]) [data-threads-batch]');
+			await b.click('[data-resource="file"]:has([data-vcs-thread]) [data-threads-list]');
 			await b.wait(`document.querySelector('[data-threads-inbox]')?.innerText.includes('review this value')`);
 		} else await b.wait(`document.querySelector('[data-resource]')?.innerText.includes('value')`);
 		if (mode === "providers") {
-			await b.type("[data-threads-inbox] textarea", "not for the next batch");
-			await b.evaluate(
-				`[...document.querySelectorAll('[data-threads-inbox] button')].find(el=>el.textContent.trim()==='Clear').click()`,
+			assert.equal(await b.evaluate(`!!document.querySelector('[data-threads-inbox] textarea')`), false);
+			assert.equal(
+				await b.evaluate(`document.querySelector('[data-threads-inbox]').innerText.includes('Drafts')`),
+				false,
 			);
-			await b.wait(`document.querySelector('[data-threads-inbox] textarea').value===''`);
 		}
 		if (mode === "coding") {
 			await b.evaluate(
@@ -322,6 +546,30 @@ for (const mode of [
 		}
 		const changed = '[data-review-file="example.ts"]';
 		await visible(changed);
+		assert.equal(await b.evaluate(`document.querySelector('${changed} small')?.textContent`), "Modified");
+		for (const scheme of ["light", "dark"]) {
+			await b.colorScheme(scheme);
+			await visible('[data-git-filter="modified"]');
+			await b.wait(`document.querySelector('[data-git-filter="modified"]').textContent.includes('Modified (2)')`);
+			assert.ok(
+				await b.evaluate(`(() => {
+				const row = document.querySelector('${changed}');
+				const filters = document.querySelector('[data-git-filter="all"]').closest('[role="group"]');
+				return [row, filters].every(el => el.scrollWidth <= el.clientWidth + 1);
+			})()`),
+			);
+		}
+		const notes = '[data-review-file="NOTES"]';
+		await b.click('[data-git-filter="added"]');
+		await visible(notes);
+		await b.wait(`!document.querySelector('${changed}')`);
+		await b.click('[data-git-filter="modified"]');
+		await visible(changed);
+		await visible(notes);
+		await b.click('[data-git-filter="added"]');
+		await b.wait(`!document.querySelector('${notes}')`);
+		await b.click('[data-git-filter="all"]');
+		await visible(notes);
 		await b.click(changed);
 		await visible('[data-resource="diff"]');
 		if (mode === "without-threads")
@@ -360,8 +608,86 @@ for (const mode of [
 			await b.click('[data-resource="file"] [data-threads-open-changes]');
 			await visible('[data-resource="diff"]');
 		}
-		await b.click("[data-review-viewed]");
-		await b.wait(`document.querySelector('[data-review-viewed]')?.getAttribute('aria-checked') === 'true'`);
+		for (const scheme of ["light", "dark"]) {
+			await b.colorScheme(scheme);
+			await visible('[data-resource="diff"]');
+			assert.equal(await b.evaluate(`document.querySelector('[data-review-viewed]') === null`), true);
+		}
+		if (["coding", "phone", "without-threads"].includes(mode)) {
+			await show("uesyn.changes.review");
+			await visible("[data-review-mode]");
+			await b.click("[data-review-mode]");
+			const path = '[data-review-path="example.ts"]';
+			await visible(path);
+			const review = "[data-review-workspace]";
+			await visible("[data-review-base]");
+			assert.equal(await b.evaluate(`document.querySelector('${review} progress').max`), 2);
+			for (const scheme of ["light", "dark"]) {
+				await b.colorScheme(scheme);
+				assert.ok(
+					await b.evaluate(`(() => {
+					const row = document.querySelector('${path}');
+					return row.querySelector('[data-git-status]').dataset.gitStatus === 'modified' &&
+					[row.parentElement, document.querySelector('${review}')].every(el => el.scrollWidth <= el.clientWidth + 1);
+				})()`),
+				);
+			}
+			await b.click(path);
+			const main = '[data-resource="review"]';
+			await visible(`${main} [data-vcs-diff="unified"]`);
+			assert.equal(await b.evaluate(`!!document.querySelector('[data-review-tree] [data-vcs-diff]')`), false);
+			if (mode === "coding") {
+				await b.click(`${main} [data-vcs-line="new:1"]`);
+				await b.type(`${main} [data-vcs-comment-text]`, "review this version");
+				await b.click(`${main} [data-vcs-comment-save]`);
+				await b.wait(`document.querySelector('${main}').innerText.includes('review this version')`);
+				await b.click(`${main} [aria-label="Previous file"]`);
+				await b.wait(`document.querySelector('${main} strong')?.textContent.includes('nested #1.ts')`);
+				await b.click("[data-review-mode-panel] [data-threads-list]");
+				await visible('[data-review-thread-file="example.ts"]');
+				await b.click('[data-review-thread-file="example.ts"]');
+				await b.wait(`document.querySelector('${main} strong')?.textContent==='example.ts'`);
+			}
+			await b.wait(`!document.querySelector('[data-review-confirm]').disabled`);
+			await writeFile(join(folder, "example.ts"), "const value = 3;\n");
+			await b.click(mode === "coding" ? "[data-review-recheck]" : "[data-review-confirm]");
+			await visible("[data-review-stale]");
+			assert.equal(await b.evaluate(`document.querySelector('[data-review-confirm]').disabled`), true);
+			await b.click("[data-review-stale] button");
+			await b.wait(`!document.querySelector('[data-review-confirm]').disabled`);
+			await b.click("[data-review-confirm]");
+			await b.wait(`document.querySelector('[data-review-confirm]')?.textContent.includes('Undo')`);
+			if (mode === "phone") await b.click(`${main} [data-review-back]`);
+			await visible(`[data-review-state="reviewed"]${path}`);
+			await writeFile(join(folder, "example.ts"), "const value = 4;\n");
+			await b.click("[data-review-refresh]");
+			await visible(`[data-review-state="again"]${path}`);
+			await visible('[role="treeitem"][aria-level="2"][data-review-path="src/nested #1.ts"]');
+			await b.click('[data-review-filter="new"]');
+			await visible(`[data-review-state="again"]${path}`);
+			await b.click(path);
+			await visible(`${main} [data-review-stale] button`);
+			await b.click(`${main} [data-review-stale] button`);
+			await b.wait(`!document.querySelector('${main} [data-review-confirm]').disabled`);
+			await b.click(`${main} [data-review-confirm]`);
+			await b.wait(`document.querySelector('${main} [data-review-confirm]')?.textContent.includes('Undo')`);
+			assert.equal(await b.evaluate(`document.querySelector('${main} strong').textContent`), "example.ts");
+			await b.click(`${main} [aria-label="Previous file"]`);
+			await b.wait(`document.querySelector('${main} strong')?.textContent.includes('nested #1.ts')`);
+			if (mode === "phone") await b.click(`${main} [data-review-back]`);
+			await b.click('[data-review-filter="all"]');
+			await b.wait(`!document.querySelector('[data-review-base]').disabled`);
+			const git = fixtureGit(folder);
+			git("commit", "-qam", "latest changes");
+			const head = git("rev-parse", "HEAD");
+			await b.click("[data-review-base]");
+			await visible(`[data-review-commit="${head}"]`);
+			await b.click(`[data-review-commit="${head}"]`);
+			await visible("[data-review-reset]");
+			await b.click("[data-review-reset] [data-things-confirm-go]");
+			await b.wait(`document.querySelector('[data-review-base]')?.textContent.includes('${head.slice(0, 8)}')`);
+			await b.wait(`document.querySelector('${review}')?.innerText.includes('No tracked changes')`);
+		}
 		assert.deepEqual(b.errors, []);
 	});
 }
