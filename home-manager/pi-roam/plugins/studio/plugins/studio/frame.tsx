@@ -5,6 +5,8 @@ import { ShownThings } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import {
   createPortal,
+  useComponent,
+  plugin,
   CommandScope,
   useAction,
   Menu,
@@ -78,6 +80,9 @@ import { Views } from "./views.tsx";
 import { messages } from "./messages.ts";
 import styles from "./layout.module.css";
 
+// Optional by name: Studio is also distributed without the review suite.
+const reviewMode = plugin("uesyn.changes").component<SessionPartProps & { compact: boolean }>("review-mode");
+
 // The host follows the live workspace and main agent rather than caching a
 // session object. Never write defaults before the person's slot has loaded.
 type FrameTargets = Targets & { drawer?: Drawer };
@@ -120,6 +125,8 @@ function Area({
   const [layout, edit] = usePageSlot(layoutSlot, session);
   const { drawer } = targets;
   const phone = !!drawer;
+  const Review = useComponent(reviewMode);
+  const reviewTarget = drawer ? drawer.button : targets.terminalSlot;
   const text = useMessageText();
   const { entries, menu, singles } = useTools(parts);
   const placement = usePlacement(singles, session);
@@ -247,6 +254,10 @@ function Area({
     <SessionSideProvider value={side}>
       <OpenConversationProvider value={talk}>
         <SubagentAddress value={null}>
+          {Review && reviewTarget && createPortal(
+            <Review session={session} conversation={conversation} compact={phone} />,
+            reviewTarget,
+          )}
           {drawer &&
             embedded &&
             drawer.button &&

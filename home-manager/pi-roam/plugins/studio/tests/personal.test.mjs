@@ -1,0 +1,281 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BACKGROUND_CONTEXT as ctx, sessionOf, Workspace, withTicks } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { OneThing, Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { owner, person, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { Personal } from "../plugins/changes/personal.ts";
+import { subset, fixtureGit } from "./review.mjs";
+import { latestRange, confirmLatest } from "../plugins/changes/latest.ts";
+import { snapshotVersion } from "../plugins/changes/version.ts";
+import { chmod, mkdir, readFile, stat, symlink, unlink, utimes, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { machineCall } from "../plugins/changes/machine.ts";
+import { remote } from "./review-machines/remote.mjs";
+
+test("personal range: first open wins, stale views fail and only my progress resets", async (t) => {
+	let server = await testServer({ plugins: [await subset(t, ["changes", "viewers"])] }, ctx);
+	t.after(() => server.close(ctx));
+	const user = await owner(server, ctx);
+	const session = await server.host.root(async (c) => {
+		const things = await c.get(Things, {});
+		return sessionOf(
+			(
+				await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{
+						workspace: await things.pi({}, c),
+						name: "Review",
+						input: { model: null, location: null },
+						by: { kind: "person", person: user.person },
+					},
+					c,
+				)
+			).workspace,
+		);
+	}, ctx);
+	const peer = await person(server, { name: "reviewer", in: [session], role: "editor" }, ctx);
+	const machine = await server.host.root(
+		async (c) => (await c.get(OneThing, { kind: ThisDevice.name })).thing.value,
+		ctx,
+	);
+	const a = { session, person: user.person, machine, worktree: "w", folder: server.home };
+	const b = { ...a, person: peer.person };
+	const run = (owner, method, args = {}) =>
+		server.host.root(async (c) => (await c.get(Personal, {}))[method]({ owner, ...args }, c), ctx);
+	const remove = (subject) => server.host.root(async (c) => (await c.get(Personal, {})).remove(subject, c), ctx);
+	const base = "a".repeat(40),
+		next = "b".repeat(40);
+	assert.equal(await run(a, "select", { base: "HEAD" }), null);
+	const [first, second] = await Promise.all([run(a, "select", { base }), run(a, "select", { base: next })]);
+	assert.deepEqual(first, second);
+	const other = await run(b, "select", { base });
+	const mark = { path: "file", expected: 0, version: { kind: "deleted" } };
+	assert.equal(await run(a, "mark", { ...mark, epoch: other.epoch }), false);
+	for (const [o, r] of [
+		[a, first],
+		[b, other],
+	])
+		assert.equal(await run(o, "mark", { ...mark, epoch: r.epoch }), true);
+	assert.deepEqual(await run(a, "select", { base: first.base, expected: first.epoch }), first);
+	assert.equal((await run(a, "read")).marks.length, 1);
+	const changed = await run(a, "select", { base: first.base === base ? next : base, expected: first.epoch });
+	assert.notEqual(changed.epoch, first.epoch);
+	assert.equal(await run(a, "select", { base, expected: first.epoch }), null);
+	const back = await run(a, "select", { base: first.base, expected: changed.epoch });
+	assert.notEqual(back.epoch, first.epoch);
+	assert.equal(await run(a, "mark", { ...mark, epoch: first.epoch }), false);
+	server = await server.restart(ctx);
+	assert.deepEqual(await run(a, "read"), { range: back, marks: [] });
+	assert.equal((await run(b, "read")).marks.length, 1);
+	assert.equal(await run(b, "mark", { ...mark, epoch: other.epoch, expected: 1, version: null }), true);
+	assert.equal(await run(b, "mark", { ...mark, epoch: other.epoch }), false);
+	const host = (await remote(t, "local")).testHost();
+	const root = join(host.home, "work");
+	await mkdir(root);
+	const git = fixtureGit(root);
+	git("init", "-q");
+	const file = join(root, "tracked");
+	await writeFile(file, "A");
+	git("add", ".");
+	git("commit", "-qm", "A");
+	await server.host.root(async (c) => {
+		const access = {
+			owner: { ...a, folder: root },
+			store: await c.get(Personal, {}),
+			on: host,
+			root,
+			check: async () => {},
+		};
+		const outside = { ...access, owner: { ...access.owner, folder: host.home } };
+		assert.equal(await latestRange(outside, c), undefined);
+		const initial = await latestRange(access, c);
+		const alias = join(host.home, "alias");
+		await symlink(root, alias, "dir");
+		const linked = { ...access, owner: { ...access.owner, folder: alias } };
+		assert.deepEqual((await latestRange(linked, c)).range, initial.range);
+		assert.equal(initial.files.length, 0);
+		await writeFile(file, "B");
+		git("commit", "-qam", "B");
+		const changed = await latestRange(access, c);
+		assert.deepEqual(changed.range, initial.range);
+		assert.notEqual(changed.head, initial.head);
+		const ticket = {
+			path: "tracked",
+			epoch: initial.range.epoch,
+			expected: 0,
+			version: snapshotVersion({ kind: "file", text: "B", executable: false }),
+		};
+		await writeFile(file, "C");
+		assert.equal(await confirmLatest(access, ticket, c), false);
+		await writeFile(file, "B");
+		// Agent edits after the final machine read, during the authority check.
+		// Only the observed B may be recorded. A later scan must not treat C as B.
+		const racing = { ...access, check: () => writeFile(file, "C") };
+		assert.equal(await confirmLatest(racing, ticket, c), true);
+		const after = await latestRange(access, c);
+		assert.deepEqual(after.files[0].mark.version, ticket.version);
+		assert.equal(await readFile(file, "utf8"), "C");
+		await writeFile(file, "B");
+		assert.equal((await latestRange(access, c)).files[0].mark.generation, 1);
+		const reset = await latestRange(access, c, { base: changed.head, expected: ticket.epoch });
+		assert.equal(reset.files.length, 0);
+		assert.equal(await confirmLatest(access, ticket, c), false);
+	}, ctx);
+	await remove({ person: peer.person });
+	assert.equal(await run(b, "read"), null);
+	assert.equal(await run(b, "select", { base }), null);
+	assert.deepEqual((await run(a, "read")).range, back);
+	// Archive is reversible. Only permanent removal should revoke this epoch.
+	const parent = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
+	const client = await server.client(user, ctx);
+	await client.root(async (c) => {
+		const move = withTicks(await c.get(Workspace, { workspace: parent }), "move");
+		await move.archiveWorkspace({ workspace: session, archived: true }, c);
+		assert.deepEqual((await run(a, "read")).range, back);
+		await move.removeWorkspace({ workspace: session }, c);
+	}, ctx);
+	for (let n = 0; n < 100 && (await run(a, "read")); n++) await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.equal(await run(a, "read"), null);
+	assert.equal(await run(a, "select", { base }), null);
+	assert.deepEqual(server.errors, []);
+});
+
+test("Latest: scoped tracked net changes, stable after commit, no untracked replacement reads", async (t) => {
+	const r = await remote(t, "local");
+	const host = r.testHost(),
+		root = join(host.home, "repo"),
+		folder = join(root, "src");
+	await mkdir(folder, { recursive: true });
+	const git = fixtureGit(root);
+	const latest = (args) => machineCall(host, root, "", { kind: "latest", folder, ...args }, ctx);
+	git("init", "-q");
+	await assert.rejects(latest({}));
+	const put = (path, body) => writeFile(join(root, path), body);
+	for (const path of ["outside", "src/change", "src/cancel", "src/remove", "src/deleted"]) await put(path, "original");
+	git("add", ".");
+	git("commit", "-qm", "start");
+	// Forcing a stat mismatch without a content change used to make git diff
+	// replace the original index even with --no-optional-locks.
+	const indexPath = join(root, ".git/index");
+	const identity = async () => {
+		const s = await stat(indexPath, { bigint: true });
+		return [s.dev, s.ino, s.ctimeNs, await readFile(indexPath)];
+	};
+	const original = await identity();
+	await utimes(join(folder, "change"), 1, 1);
+	const { base, files } = await latest({ observe: true });
+	assert.deepEqual(await identity(), original);
+	// numstat reports two zero counts for a mode-only edit. It is not a revert.
+	await chmod(join(folder, "change"), 0o755);
+	const mode = await latest({ base, observe: true });
+	assert.equal(mode.files[0].version.executable, true);
+	await chmod(join(folder, "change"), 0o644);
+	assert.deepEqual(await identity(), original);
+	assert.deepEqual(files, []);
+	for (const path of ["outside", "src/change", "src/cancel", "src/added #1"]) await put(path, "staged");
+	git("add", ".");
+	git("rm", "--cached", "-q", "src/remove");
+	await put("src/change", "working");
+	await put("src/cancel", "original");
+	await put("src/untracked", "hidden");
+	await unlink(join(folder, "deleted"));
+	const index = () => readFile(join(root, ".git/index"));
+	const before = await index();
+	const result = await latest({ base });
+	assert.deepEqual(
+		result.files.map((f) => [f.path, f.status]),
+		[
+			["src/added #1", "added"],
+			["src/change", "modified"],
+			["src/deleted", "deleted"],
+			["src/remove", "deleted"],
+		],
+	);
+	assert.equal((await latest({ base, path: "src/remove" })).preview.current.kind, "deleted");
+	assert.equal((await latest({ base, path: "src/change" })).preview.current.text, "working");
+	assert.equal((await latest({ base, path: "src/untracked" })).preview, undefined);
+	await assert.rejects(latest({ base, path: "outside" }));
+	await assert.rejects(latest({ base: "HEAD" }));
+	assert.deepEqual(await index(), before);
+	git("add", "-u");
+	git("commit", "-qm", "changes");
+	assert.deepEqual((await latest({ base })).files, result.files);
+	assert.deepEqual((await latest({})).files, []);
+});
+
+// Test-only PATH shim: the real command completes, then the editor acts before
+// the stdout pipe closes. No sleep or changes to the production program.
+test("Latest: a staged deletion or a revert between diff and read invalidates the preview", async (t) => {
+	const host = (await remote(t, "local")).testHost();
+	const root = join(host.home, "repo");
+	await mkdir(root);
+	const git = fixtureGit(root);
+	git("init", "-q");
+	const path = "tracked",
+		file = join(root, path);
+	await writeFile(file, "A");
+	git("add", path);
+	git("commit", "-qm", "start");
+	const base = git("rev-parse", "HEAD");
+	const shim = join(host.home, "git");
+	const on = {
+		...host,
+		env: {
+			exec: (argv, options, c) =>
+				host.env.exec(argv, { ...options, env: { ...options.env, PATH: host.home + ":" + process.env.PATH } }, c),
+		},
+	};
+	for (const [action, expected] of [
+		["git rm -q --cached tracked; printf untracked >tracked", "untracked"],
+		["printf A >tracked", "A"],
+	]) {
+		await writeFile(file, "changed");
+		git("add", path);
+		await writeFile(
+			shim,
+			`#!/bin/sh
+set -eu
+PATH="\${PATH#*:}"
+export PATH
+git "$@"
+case " $* " in
+  *" diff "*) if [ ! -f fired ]; then touch fired; ${action}; fi;;
+esac
+`,
+			{ mode: 0o700 },
+		);
+		const result = await machineCall(on, root, "", { kind: "latest", folder: root, base, path }, ctx);
+		assert.equal(await readFile(file, "utf8"), expected);
+		assert.equal(result.preview, undefined);
+		await unlink(join(root, "fired"));
+	}
+});
+
+test("permanent cleanup requires matching ownership and refuses unexpected directory entries", async (t) => {
+	const { randomUUID } = await import("node:crypto");
+	const host = (await remote(t, "local")).testHost();
+	const parent = join(host.home, ".studio-review"),
+		storage = "a".repeat(64),
+		dir = join(parent, storage);
+	await mkdir(parent, { mode: 0o700 });
+	await mkdir(dir, { mode: 0o700 });
+	const homeId = randomUUID(),
+		volume = randomUUID();
+	await writeFile(join(parent, "volume"), homeId);
+	await writeFile(join(parent, "ticket"), randomUUID());
+	await writeFile(join(parent, `owner-${storage}`), volume);
+	await writeFile(join(dir, "volume"), volume);
+	const clean = (id) => machineCall(host, host.home, storage, { kind: "destroy", homeId, volume: id }, ctx);
+	await assert.rejects(clean(randomUUID()));
+	const foreign = join(dir, "unexpected");
+	await writeFile(foreign, "keep");
+	await assert.rejects(clean(volume));
+	assert.equal(await readFile(foreign, "utf8"), "keep");
+	await unlink(foreign);
+	assert.equal(await clean(volume), true);
+	await assert.rejects(stat(dir), { code: "ENOENT" });
+	assert.equal(await clean(volume), true);
+});

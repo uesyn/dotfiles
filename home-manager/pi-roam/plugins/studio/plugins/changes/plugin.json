@@ -1,11 +1,13 @@
 {
   "name": "uesyn.changes",
   "version": "0.1.0",
-  "title": "Review changes",
+  "title": "Git changes",
   "description": "Browse revision ranges and open individual diffs.",
-  "icon": "call_split",
+  "icon": "published_with_changes",
   "requires": [
     "pi.sessions",
+    "pi.environments",
+    "pi.files",
     "pi.transcript",
     "pi.vcs",
     "uesyn.viewers"

@@ -7,7 +7,8 @@ export const changes = "uesyn.changes.navigator";
 export const vcs = "pi.vcs.changes";
 // Only replace the stock navigation panes, not file editors, diffs or their backends.
 export function stockNavigation(part: string | null) {
-  return part === files || part === vcs;
+  // The standalone review launcher is already in Studio's toolbar.
+  return part === files || part === vcs || part === "uesyn.changes.review";
 }
 export const terminal = "pi.terminals.pane";
 export const btw = "uesyn.btw.pane";
