@@ -4,8 +4,7 @@ import { plugin } from "@earendil-works/pi-roam/v1";
 export const messages = plugin("uesyn.review-sdk").messages({
 	en: {
 		loading: "Loading…",
-		tree: "Tree",
-		browse: "Browse folders",
+		directoryLink: "The tree cannot expand links to folders.",
 		showHidden: "Show hidden files",
 		hideHidden: "Hide hidden files",
 		unavailable: "Folder unavailable",
@@ -41,8 +40,7 @@ export const messages = plugin("uesyn.review-sdk").messages({
 	},
 	ja: {
 		loading: "読み込み中…",
-		tree: "ツリー",
-		browse: "フォルダーを参照",
+		directoryLink: "フォルダーへのリンクはツリーで展開できません。",
 		showHidden: "隠しファイルを表示",
 		hideHidden: "隠しファイルを非表示",
 		unavailable: "フォルダーを利用できません",

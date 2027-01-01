@@ -1,4 +1,4 @@
-// Explorer badges and Review refresh when the conversation stops being busy.
+// Review refreshes when the conversation stops being busy.
 // Terminal edits alone do not trigger a refresh.
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";

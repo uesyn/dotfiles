@@ -1,8 +1,7 @@
 # Review
 
 Open **Review** at the top right of Studio (the circled check mark on phones),
-or use the standalone Review entry in a transcript host. Explorer shows
-Git status badges without starting a review. Use the review target menu to choose:
+or use the standalone Review entry in a transcript host. Use the review target menu to choose:
 
 - **Working Tree** (default): the net difference between HEAD and the working tree,
   including non-ignored untracked files (`U`). Clear **Include untracked files**

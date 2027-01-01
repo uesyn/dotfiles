@@ -66,10 +66,6 @@ test(
 		await b.wait(hidden);
 		await b.click("[data-threads-hidden]");
 		await b.wait(`!(${hidden}) && !!document.querySelector('${nested}')`);
-		await b.click("[data-threads-switch-browser]");
-		await b.wait(`!document.querySelector('[data-threads-tree]') && document.body.innerText.includes('example.png')`);
-		await b.click("[data-threads-switch-browser]");
-		await b.wait(`!!document.querySelector('${nested}')`);
 		await b.click(nested);
 		await b.wait(`document.body.innerText.includes("example.pdf")`);
 		await b.click(nested);
@@ -382,10 +378,8 @@ test(
 				await b.call("Emulation.setEmulatedMedia", {
 					features: [{ name: "prefers-color-scheme", value }],
 				});
-				const browse = await b.box("[data-threads-switch-browser]");
 				const hidden = await b.box("[data-threads-hidden]");
 				const refresh = await b.box("[data-threads-refresh]");
-				assert.equal(browse.y, hidden.y);
 				assert.equal(hidden.y, refresh.y);
 			}
 		}

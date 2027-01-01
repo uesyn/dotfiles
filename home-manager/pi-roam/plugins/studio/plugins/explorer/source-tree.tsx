@@ -1,11 +1,10 @@
 // Explorer’s working tree. Counts come from an optional page component.
-import { Button, FileTree, IconButton, Text } from "@earendil-works/elanor-react";
+import { FileTree, IconButton, Text } from "@earendil-works/elanor-react";
 import { bool, lastName, parentPath, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { Files, FolderListing, type FolderEntry } from "@earendil-works/pi-roam/v1/files";
 import {
 	ErrorLine,
-	FolderOpenIcon,
 	VisibilityIcon,
 	VisibilityOffIcon,
 	LinkIcon,
@@ -22,73 +21,24 @@ import {
 	type PlainAccess,
 } from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
-import { FilePicker } from "@earendil-works/pi-roam/v1/web/files";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { FileIndex } from "./contract.web.ts";
-import { LoadSlots } from "./load.ts";
-import { messages } from "./messages.ts";
-import "./tree.css";
+import { FileIndex } from "../../review-sdk/contract.web.ts";
+import { LoadSlots } from "../../review-sdk/load.ts";
+import { messages } from "../../review-sdk/messages.ts";
+import styles from "./source-tree.module.css";
 
 // pi.files keeps its own preference private. Store ours per person/device through the public page API.
 const ShowHidden = plugin("uesyn.explorer").pageSlot("show-hidden", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
 });
-type Scope = { badges?: ReadonlyMap<string, string>; session: SessionId; machine: MachineId; current: string | undefined; onPick: (path: string) => void };
-export function SourceBrowser({ folder, ...scope }: Scope & { folder: string | undefined }) {
+type Scope = { session: SessionId; machine: MachineId; current: string | undefined; onPick: (path: string) => void };
+export function SourceBrowser({ folder, ...scope }: Scope & { folder: string }) {
 	const { t } = useMessages(messages);
-	const Picker = useComponent(FilePicker);
 	const Index = useComponent(FileIndex);
-	const [start, setStart] = useState<string>();
 	const [expanded, setExpanded] = useState<string[]>([]);
 	const [hidden, setHidden] = usePageSlot(ShowHidden);
 	const scroll = useRef(0);
-	const { current } = scope;
-	const controls = (
-		<>
-			{folder && !start && (
-				<span className="pi-review-tree-browseRoot" title={folder}>
-					{lastName(folder) || folder}
-				</span>
-			)}
-			{folder &&
-				Picker &&
-				(start ? (
-					<Button hierarchy="tertiary" data-threads-switch-browser="" onClick={() => setStart(undefined)}>
-						{t("tree")}
-					</Button>
-				) : (
-					<IconButton
-						hierarchy="tertiary"
-						data-threads-switch-browser=""
-						aria-label={t("browse")}
-						title={t("browse")}
-						onClick={() => setStart((current && parentPath(current)) || folder)}
-					>
-						<FolderOpenIcon />
-					</IconButton>
-				))}
-		</>
-	);
-	if (!folder || start)
-		return Picker ? (
-			<div className="pi-review-tree-changes">
-				<div className="pi-review-tree-browseBar">{controls}</div>
-				<Picker
-					frame="inline"
-					workspace={scope.session}
-					machine={scope.machine}
-					start={start ?? (current ? parentPath(current) : folder)}
-					onPick={(path) => {
-						if (start) setStart(parentPath(path) ?? start);
-						scope.onPick(path);
-					}}
-					onClose={() => setStart(undefined)}
-				/>
-			</div>
-		) : (
-			<NotAvailable />
-		);
 	const tree = (counts?: ReadonlyMap<string, number>) => (
 		<Tree
 			counts={counts}
@@ -98,9 +48,7 @@ export function SourceBrowser({ folder, ...scope }: Scope & { folder: string | u
 			onExpanded={setExpanded}
 			scroll={scroll}
 			hidden={hidden}
-			onBrowse={setStart}
 		>
-			{controls}
 			<IconButton
 				hierarchy="tertiary"
 				data-threads-hidden=""
@@ -228,7 +176,7 @@ function TreeViewport({
 	return (
 		<div
 			ref={viewport}
-			className="pi-review-tree-fileScroll"
+			className={styles.viewport}
 			data-threads-tree=""
 			onScroll={({ currentTarget }) => {
 				if (shown && currentTarget.clientHeight) scroll.current = currentTarget.scrollTop;
@@ -240,7 +188,6 @@ function TreeViewport({
 }
 
 function Tree({
-	badges,
 	counts,
 	folder,
 	session,
@@ -251,7 +198,6 @@ function Tree({
 	onExpanded,
 	hidden,
 	scroll,
-	onBrowse,
 	children,
 }: Scope & {
 	counts?: ReadonlyMap<string, number>;
@@ -260,7 +206,6 @@ function Tree({
 	onExpanded: (paths: string[]) => void;
 	hidden: boolean;
 	scroll: RefObject<number>;
-	onBrowse: (folder: string) => void;
 	children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
@@ -297,10 +242,10 @@ function Tree({
 			}
 			setLookup(undefined);
 			// Do not recursively expand a directory link: its target may be an ancestor.
-			if (result.value.kind === "directory") onBrowse(result.value.path);
+			if (result.value.kind === "directory") setLookup({ path: entry.path, error: t("directoryLink") });
 			else onPick(result.value.path);
 		},
-		[api, cancelLookup, link.overlap, onPick, onBrowse],
+		[api, cancelLookup, link.overlap, onPick, t],
 	);
 	const row = useCallback(
 		({ node }: { node: Node }) => {
@@ -309,7 +254,7 @@ function Tree({
 			if (!entry)
 				return (
 					<FileTree.Item>
-						<FileTree.ItemLabel className="pi-review-tree-hint">{node.name}</FileTree.ItemLabel>
+						<FileTree.ItemLabel className={styles.hint}>{node.name}</FileTree.ItemLabel>
 					</FileTree.Item>
 				);
 			const symlink = entry.kind === "symlink";
@@ -322,20 +267,19 @@ function Tree({
 				>
 					<FileTree.ItemIcon>{symlink ? <LinkIcon /> : undefined}</FileTree.ItemIcon>
 					<FileTree.ItemLabel>{node.name}</FileTree.ItemLabel>
-					{badges?.has(node.id) && <small data-review-badge="">{badges.get(node.id)}</small>}
 					{counts?.has(entry.path) && (
-						<span className="pi-review-tree-treeCount" data-review-count="">
+						<span className={styles.count} data-review-count="">
 							{counts.get(entry.path)}
 						</span>
 					)}
 				</FileTree.Item>
 			);
 		},
-		[open, api, counts, badges],
+		[open, api, counts],
 	);
 	return (
-		<div className="pi-review-tree-changes">
-			<div className="pi-review-tree-browseBar">
+		<div className={styles.container}>
+			<div className={styles.toolbar}>
 				{children}
 				<IconButton
 					hierarchy="tertiary"
@@ -370,7 +314,7 @@ function Tree({
 					<NotAvailable />
 				) : (
 					<FileTree.Root<Node>
-						className="pi-review-tree-browseTree"
+						className={styles.tree}
 						aria-label={folder}
 						items={items}
 						currentId={current ?? null}

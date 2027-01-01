@@ -12,7 +12,7 @@ and session settings.
 | --- | --- |
 | Studio | Session navigation, tabs, split panels and floating dialogs |
 | Explorer | Persistent file tree |
-| [Review](plugins/changes/README.md) | Personal review progress and Git badges for Explorer |
+| [Review](plugins/changes/README.md) | Personal review progress for Git changes |
 | Viewers | Files, comparisons, images and PDF documents |
 | Threads | Contextual review conversations |
 | Btw | Private side questions |

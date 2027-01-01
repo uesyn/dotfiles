@@ -1,6 +1,4 @@
-/* Dependencies are bundled independently without Chord CSS-module scoping.
- * Explicit names prevent different facets from colliding on minified classes. */
-.pi-review-tree-changes {
+.container {
 	display: flex;
 	flex: 1 1 0;
 	flex-direction: column;
@@ -8,39 +6,27 @@
 	min-block-size: 0;
 	min-inline-size: 0;
 }
-.pi-review-tree-treeCount {
+.count {
 	margin-inline-start: auto;
-}
-
-.pi-review-tree-treeCount {
 	flex: none;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }
-.pi-review-tree-fileScroll {
+.viewport {
 	flex: 1 1 0;
 	min-block-size: 0;
 	overflow: auto;
 }
-.pi-review-tree-browseBar {
+.toolbar {
 	display: flex;
 	align-items: center;
+	justify-content: flex-end;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
-.pi-review-tree-browseRoot {
-	flex: 1;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font: var(--semantic-typography-ui-secondary);
-	color: var(--semantic-color-text-secondary);
-}
-
 /* Keep native keyboard activation without the browser's button chrome. */
-.pi-review-tree-browseTree button[role="treeitem"] {
+.tree button[role="treeitem"] {
 	appearance: none;
 	border: 0;
 	background-color: transparent;
@@ -49,37 +35,37 @@
 }
 
 /* Elanor supplies the hover, selection and focus layer. Extend it across the indent. */
-.pi-review-tree-browseTree button[role="treeitem"]::after {
+.tree button[role="treeitem"]::after {
 	inset-inline-start: 0;
 }
 
-.pi-review-tree-browseTree button[aria-current="page"]::after {
+.tree button[aria-current="page"]::after {
 	background: transparent;
 }
 
-.pi-review-tree-browseBar [aria-pressed="true"],
-.pi-review-tree-browseTree button[aria-current="page"] {
+.toolbar [aria-pressed="true"],
+.tree button[aria-current="page"] {
 	background: var(--semantic-color-background-fill-secondary-information);
 	color: var(--semantic-color-text-on-secondary-fill-information);
 }
 
 @media (pointer: fine) {
-	.pi-review-tree-browseTree button[role="treeitem"] {
+	.tree button[role="treeitem"] {
 		font: var(--semantic-typography-ui-secondary);
 	}
 }
 
 @media (pointer: coarse) {
-	.pi-review-tree-browseBar button {
+	.toolbar button {
 		min-inline-size: var(--semantic-dimension-size-large);
 		min-block-size: var(--semantic-dimension-size-large);
 	}
 
-	.pi-review-tree-browseTree {
+	.tree {
 		margin-inline: var(--semantic-dimension-space-padding-small);
 	}
 }
 
-.pi-review-tree-hint {
+.hint {
 	color: var(--semantic-color-text-secondary);
 }
