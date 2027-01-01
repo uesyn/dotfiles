@@ -1,6 +1,6 @@
-import { plugin } from "@earendil-works/pi-roam/v1";
+import { locationPicker } from "./plugin.ts";
 
-export const messages = plugin("uesyn.location-picker").messages({
+export const messages = locationPicker.messages({
   en: {
     change: "Change location",
     scratch: "Scratch folder",
@@ -19,6 +19,7 @@ export const messages = plugin("uesyn.location-picker").messages({
     forward: "Forward",
     up: "Parent folder",
     hidden: "Show hidden folders",
+    folders: "Folders",
     filter: "Filter folders",
     clear: "Clear filter",
     empty: "No folders to show.",
@@ -49,6 +50,7 @@ export const messages = plugin("uesyn.location-picker").messages({
     forward: "進む",
     up: "親フォルダへ",
     hidden: "隠しフォルダを表示",
+    folders: "フォルダ",
     filter: "フォルダを絞り込む",
     clear: "絞り込みを解除",
     empty: "表示するフォルダがありません。",

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": { "./contract": "./contract.ts" },
   "dependencies": {
     "ipaddr.js": "1.9.1",
     "supports-color": "7.2.0",
@@ -18,5 +19,10 @@
     "@earendil-works/pi-roam": {
       "optional": true
     }
-  }
+  },
+  "description": "Opt-in Web Push for main conversation replies and failures.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "pi-roam-plugin"
+  ]
 }

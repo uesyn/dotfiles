@@ -20,7 +20,6 @@
 	--inset: var(--semantic-dimension-space-padding-medium);
 }
 .bar,
-.history,
 .stats,
 .note,
 .empty {
@@ -33,21 +32,22 @@
 	border-bottom: 1px solid var(--semantic-color-border-secondary);
 	justify-content: flex-end;
 }
-.history {
+.bar .history {
 	margin-inline-end: auto;
-	position: relative;
-	color: var(--semantic-color-text-secondary);
-	min-width: 0;
-	max-width: 60%;
+	min-inline-size: var(--semantic-dimension-size-medium);
+	max-inline-size: 60%;
 }
-.history select {
-	background: var(--semantic-color-background-surface);
-	color: inherit;
-	font: var(--semantic-typography-ui-secondary);
-	border: none;
-	min-width: 0;
+.historyLabel,
+.optionLabel {
+	min-inline-size: 0;
+	overflow: hidden;
 	text-overflow: ellipsis;
-	cursor: pointer;
+	white-space: nowrap;
+}
+.historyMenu {
+	max-inline-size: min(var(--semantic-dimension-size-max-width-popover), var(--available-width));
+	max-block-size: var(--available-height);
+	overflow-y: auto;
 }
 .thread:not([hidden]) {
 	display: flex;
@@ -68,6 +68,7 @@
 	overflow-anchor: none;
 	scrollbar-width: thin;
 	padding: var(--inset);
+	-webkit-user-select: text;
 	user-select: text;
 	overflow-wrap: anywhere;
 }
@@ -84,13 +85,6 @@
 	gap: var(--semantic-dimension-space-gap-medium);
 }
 .turn + .turn {
-	/* Same chat typography as pi.transcript/answer-markdown.module.css. */
-	--semantic-typography-prose-primary-font-family: var(
-		--semantic-typography-ui-primary-font-family
-	);
-	--semantic-typography-prose-secondary-font-family: var(
-		--semantic-typography-ui-secondary-font-family
-	);
 	margin-top: var(--inset);
 }
 .empty,
@@ -111,8 +105,7 @@
 	min-width: 0;
 	font: var(--semantic-typography-ui-tertiary);
 }
-.note svg,
-.history svg {
+.note svg {
 	flex: none;
 	width: 1rem;
 	height: 1rem;
@@ -123,38 +116,28 @@
 }
 .viewportLog .bottom {
 	position: absolute;
-	bottom: 8px;
+	bottom: var(--semantic-dimension-space-gap-small);
 	left: 50%;
 	transform: translateX(-50%);
 	border-radius: var(--semantic-dimension-radius-full);
 }
 @container (max-width: 24rem) {
-	.history select {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		opacity: 0;
-	}
-	.history {
-		padding: 12px;
-	}
-	.history:focus-within {
-		outline: 1px solid currentColor;
+	.historyLabel {
+		display: none;
 	}
 	.bar {
-		gap: 2px;
+		gap: var(--semantic-dimension-space-gap-x-small);
 	}
 }
-
 @media (pointer: coarse) {
 	.bar button,
 	.bar .history {
-		min-width: 40px;
-		min-height: 40px;
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
 		justify-content: center;
 	}
 	.bar {
-		padding-block: 2px;
+		padding-block: var(--semantic-dimension-space-padding-x-small);
 	}
 }
 @container (max-width: 16rem) {

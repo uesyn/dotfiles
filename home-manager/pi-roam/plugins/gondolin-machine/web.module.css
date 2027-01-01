@@ -61,12 +61,6 @@
 	font: var(--semantic-typography-ui-primary);
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
-.confirm {
-	margin-top: var(--semantic-dimension-space-gap-medium);
-	padding: var(--semantic-dimension-space-padding-medium);
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-secondary);
-}
 .mountSummary {
 	margin: 0;
 	padding-inline-start: var(--semantic-dimension-space-padding-large);
@@ -103,12 +97,5 @@
 .policyError { color: var(--semantic-color-text-negative); margin: 0; }
 .policyList { margin: 0; padding-inline-start: var(--semantic-dimension-space-padding-xx-large); }
 .policyList li + li { margin-top: var(--semantic-dimension-space-padding-small); }
-.conditionValue, .networkPolicy select { min-width: 0; max-width: 100%; color: var(--semantic-color-text-primary); background: var(--semantic-color-background-canvas); }
 .networkPolicy label { font: var(--semantic-typography-ui-secondary); }
-.conditionValue, .networkPolicy select {
-	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small);
-	padding: var(--semantic-dimension-space-padding-small);
-	font: var(--semantic-typography-ui-secondary);
-}
 .networkPolicy .card h4 { margin: 0; font: var(--semantic-typography-ui-primary); }

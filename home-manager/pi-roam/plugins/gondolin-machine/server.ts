@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { callerKeyOf, type Context, contribute, defineFacet, forbidden, PluginError } from "@earendil-works/pi-roam/v1";
 import { OwnerAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -57,7 +58,12 @@ export class MachineSerial {
 		try {
 			return await next;
 		} finally {
-			if (this.pending.get(machine) === next) this.pending.delete(machine);
+			// Admission rejects new calls once removed (target §22). All method
+			// handlers enqueue synchronously; keep the guard through the last queued call.
+			if (this.pending.get(machine) === next) {
+				this.pending.delete(machine);
+				this.deleted.delete(machine);
+			}
 		}
 	}
 	assertPresent(machine: GondolinMachineId): void {
@@ -65,9 +71,6 @@ export class MachineSerial {
 	}
 	markDeleted(machine: GondolinMachineId): void {
 		this.deleted.add(machine);
-	}
-	markMade(machine: GondolinMachineId): void {
-		this.deleted.delete(machine);
 	}
 }
 
@@ -96,7 +99,12 @@ export default defineFacet((host) => {
 	contribute(host, gondolinPlugin.id("connector"), (part) => {
 		const states = part.writable<Readonly<Record<string, VmState>>>({});
 		part.contribute(VmStates, states);
-		const manager = new GondolinManager((machine, state) => states.set({ ...states.value, [machine]: state }));
+		const manager = new GondolinManager((machine, state) => {
+			const next = { ...states.value };
+			if (state === "stopped") delete next[machine];
+			else next[machine] = state;
+			states.set(next);
+		});
 		const store = part.get(LocalSettings["~owner"].Store, {});
 		part.open(
 			async () => {
@@ -129,22 +137,25 @@ export default defineFacet((host) => {
 			const { owner } = self.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
 			const settings = LocalSettings.at(self, thing);
 			const states = self.registry(VmStates);
+			const configure = (config: LocalConfig, ctx: Parameters<typeof settings.update>[1], expected?: LocalConfig) =>
+				serial.run(thing, async () => {
+					requireOwner(owner.value);
+					serial.assertPresent(thing);
+					if (!activeManager) throw problem(messages.message("managerUnavailable"));
+					if (activeManager.state(thing) !== "stopped") throw problem(messages.message("mustStop"));
+					validateNetworkPolicy(config.networkPolicy);
+					await settings.update((current) => {
+						if (expected && !isDeepStrictEqual(current, expected)) throw problem(messages.message("settingsChanged"));
+						return config;
+					}, ctx);
+					return null;
+				});
 			return {
 				status: machineStatus(self, thing),
 				vmState: () => self.derive([states], ([current]) => current[thing] ?? "stopped"),
 				config: () => self.derive([owner, settings.value], ([allowed, config]) => (allowed ? config : null)),
-				configure: async (config, ctx) => {
-					return serial.run(thing, async () => {
-						requireOwner(owner.value);
-						serial.assertPresent(thing);
-						if (!activeManager) throw problem(messages.message("managerUnavailable"));
-						if (activeManager.state(thing) !== "stopped")
-							throw problem(messages.message("mustStop"));
-						validateNetworkPolicy(config.networkPolicy);
-						await settings.update(() => config, ctx);
-						return null;
-					});
-				},
+				configure: (config, ctx) => configure(config, ctx),
+				configureIfCurrent: ({ expected, config }, ctx) => configure(config, ctx, expected),
 				start: async (ctx) =>
 					serial.run(thing, async () => {
 						requireOwner(owner.value);
@@ -173,7 +184,6 @@ export default defineFacet((host) => {
 				);
 				validateNetworkPolicy(input.networkPolicy);
 				await LocalSettings.start(thing, input, ctx);
-				serial.markMade(thing);
 			});
 		},
 		deleted: async (thing, ctx) => {

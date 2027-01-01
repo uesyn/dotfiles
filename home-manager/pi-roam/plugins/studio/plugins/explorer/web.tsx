@@ -1,4 +1,4 @@
-import { defineFacet, idOf, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, idOf, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import { Machine, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { ErrorLine, FolderIcon, NotAvailable, plugin, useComponent, useMessages, useThings, PluginTexts } from "@earendil-works/pi-roam/v1/web";
 import { ConversationPicker, useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -14,8 +14,17 @@ import styles from "./explorer.module.css";
 
 const token = plugin("uesyn.explorer").sidePart<ConversationKey | undefined>("tree");
 function Explorer({ session, conversation, route }: SidePartProps<ConversationKey | undefined>) {
-	const { t } = useMessages(messages);
 	const selected = route.value ?? conversation;
+	return (
+		<div className={styles.pane} data-explorer="">
+			<ConversationPicker session={session} value={selected} onPick={route.go} />
+			<ExplorerTree session={session} selected={selected} />
+		</div>
+	);
+}
+
+function ExplorerTree({ session, selected }: { session: SessionId; selected: ConversationKey }) {
+	const { t } = useMessages(messages);
 	const location = useConversationLocation(session, selected);
 	const devices = useThings(session, { kind: ThisDevice });
 	const open = useOpenFile();
@@ -26,7 +35,11 @@ function Explorer({ session, conversation, route }: SidePartProps<ConversationKe
 	if (location.kind !== "ready") return <NotAvailable />;
 	const local = devices.kind === "ready" ? devices.rows.at(-1) : undefined;
 	const machine = location.chosen?.machine ?? (local && idOf(Machine, local));
-	if (!machine) return devices.kind === "loading" ? <>{t("loading")}</> : <NotAvailable />;
+	if (!machine) {
+		if (devices.kind === "failed") return <ErrorLine text={devices.error} />;
+		if (devices.kind === "loading") return <>{t("loading")}</>;
+		return <NotAvailable />;
+	}
 	const folder = location.chosen?.folder;
 	const scope = JSON.stringify([session, selected, machine, folder]);
 	const tree = (badges?: ReadonlyMap<string, string>) => (
@@ -43,15 +56,11 @@ function Explorer({ session, conversation, route }: SidePartProps<ConversationKe
 			}}
 		/>
 	);
+	if (!Badges || !folder || !location.key) return tree();
 	return (
-		<div className={styles.pane} data-explorer="">
-			<ConversationPicker session={session} value={selected} onPick={route.go} />
-			{Badges && folder && location.key ? (
-				<Badges key={scope} session={session} machine={machine} folder={folder} conversation={location.key}>
-					{tree}
-				</Badges>
-			) : tree()}
-		</div>
+		<Badges key={scope} session={session} machine={machine} folder={folder} conversation={location.key}>
+			{tree}
+		</Badges>
 	);
 }
 export default defineFacet((_host, self) => {

@@ -1,9 +1,16 @@
-import { Button, Stack } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { Stack } from "@earendil-works/elanor-react";
+import { checkValue, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
+	ActionRow,
 	ComputerIcon,
 	ErrorLine,
+	InputRow,
 	type MakeProps,
+	PickRow,
+	PluginTexts,
+	RowList,
+	RowNote,
+	RowSheet,
 	type ThingSettingsProps,
 	thingPage,
 	useAction,
@@ -12,10 +19,10 @@ import {
 	useMe,
 	useMessages,
 	useWatch,
-	PluginTexts,
+	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
-import { ContainerMachine, type Details, Discovery, type LocalConfig, type Runtime } from "./contract.ts";
+import { ContainerMachine, type Details, Discovery, LocalConfig, type Runtime } from "./contract.ts";
 import { messages, pluginTexts } from "./messages.ts";
 import styles from "./web.module.css";
 
@@ -50,7 +57,7 @@ function Settings({ held, readOnly }: ThingSettingsProps<typeof ContainerMachine
 	const saved = useWatch(held.can.edit?.config);
 	const action = useAction(held);
 	const edit = held.can.edit;
-	if (saved === null) return <p>{t("ownerOnly")}</p>;
+	if (saved === null) return <RowNote>{t("ownerOnly")}</RowNote>;
 	if (!saved || !edit) return null;
 	return (
 		<>
@@ -86,6 +93,7 @@ function Form({
 	const [config, setConfig] = useState(initial);
 	const [items, setItems] = useState<Details[]>();
 	const [revision, refresh] = useState(0);
+	const [showInfo, setShowInfo] = useState(false);
 	const [passed, setPassed] = useState(false);
 	const { runtime, id, created, user, cwd } = config;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: Refresh forces a new discovery request via revision.
@@ -102,7 +110,7 @@ function Form({
 			current = false;
 		};
 	}, [api, runtime, revision, overlap, tested]);
-	if (!owner) return <p>{t("ownerOnly")}</p>;
+	if (!owner) return <RowNote>{t("ownerOnly")}</RowNote>;
 	const selected = items?.find((item) => item.id === id && item.created === created);
 	const change = (next: LocalConfig) => {
 		setConfig(next);
@@ -110,103 +118,89 @@ function Form({
 		tested?.();
 	};
 	const busy = blocked || pending || !api;
-	const valid =
-		cwd.startsWith("/") && (!user || /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*(:[a-zA-Z0-9_][a-zA-Z0-9_.-]*)?$/.test(user));
+	const valid = checkValue(LocalConfig, config) === undefined;
+	const pick = (value: string) => {
+		const row = items?.find((item) => item.id === value);
+		if (row && row !== selected) change({ ...empty, runtime, id: row.id, created: row.created, cwd: row.cwd });
+	};
 	return (
 		<Stack align="stretch" gap="small">
-			<fieldset className={styles.fields} disabled={busy}>
-				<label>
-					{t("runtime")}
-					<select value={runtime} onChange={(e) => change({ ...empty, runtime: e.target.value as Runtime })}>
-						<option value="docker">Docker</option>
-						<option value="podman">Podman</option>
-						<option value="container">Apple container</option>
-					</select>
-				</label>
-				<label>
-					{t("runningContainer")}
-					<select
+			<fieldset className={styles.fields} disabled={busy} aria-label={t("kindTitle")}>
+				<RowList>
+					<PickRow<Runtime>
+						label={t("runtime")}
+						value={runtime}
+						options={[
+							{ value: "docker", label: "Docker" },
+							{ value: "podman", label: "Podman" },
+							{ value: "container", label: "Apple container" },
+						]}
+						onPick={busy ? undefined : (value) => value !== runtime && change({ ...empty, runtime: value })}
+					/>
+					<PickRow
+						label={t("runningContainer")}
 						value={selected?.id ?? ""}
-						onChange={(e) => {
-							const row = items?.find((item) => item.id === e.target.value);
-							if (row) change({ ...empty, runtime, id: row.id, created: row.created, cwd: row.cwd });
-						}}
-					>
-						<option value="" disabled>
-							{items?.length === 0 ? t("noContainers") : t("selectContainer")}
-						</option>
-						{items?.map((row) => (
-							<option key={row.id} value={row.id}>
-								{row.name} · {row.image} · {row.id.slice(0, 12)}
-							</option>
-						))}
-					</select>
-				</label>
-				<Button disabled={busy} onClick={() => refresh((n) => n + 1)}>
-					{t("refresh")}
-				</Button>
-				{id && !selected && items && (
-					<p role="alert">{t("unavailable", id.slice(0, 12))}</p>
-				)}
-				{selected && (
-					<>
-						<label>
-							{t("user")}
-							<input
+						placeholder={items?.length === 0 ? t("noContainers") : t("selectContainer")}
+						options={(items ?? []).map((row) => ({
+							value: row.id,
+							label: `${row.name} · ${row.image} · ${row.id.slice(0, 12)}`,
+						}))}
+						onPick={busy || !items?.length ? undefined : pick}
+					/>
+					<ActionRow label={t("refresh")} disabled={busy} onChoose={() => refresh((n) => n + 1)} />
+					{selected && (
+						<>
+							<InputRow
+								label={t("user")}
 								value={user}
-								maxLength={128}
 								placeholder={selected.user || t("defaultUser")}
-								onChange={(e) => change({ ...config, user: e.target.value })}
+								onChange={(user) => change({ ...config, user })}
 							/>
-						</label>
-						<label>
-							{t("workingDirectory")}
-							<input value={cwd} maxLength={4096} onChange={(e) => change({ ...config, cwd: e.target.value })} />
-						</label>
-						{!valid && <p>{t("invalidConfig")}</p>}
-						<details>
-							<summary>{t("information")}</summary>
-							<p>
-								{selected.image} · {selected.id}
-							</p>
-							{Object.entries({
-								[t("mounts")]: selected.mounts,
-								[t("networks")]: selected.networks,
-								[t("ports")]: selected.ports,
-							}).map(([title, rows]) => (
-								<div key={title}>
-									<strong>{title}</strong>
-									{rows.length ? Array.from(new Set(rows)).map((row) => <div key={row}>{row}</div>) : " —"}
-								</div>
-							))}
-						</details>
-						<small>{t("accessHint")}</small>
-					</>
-				)}
+							<InputRow label={t("workingDirectory")} value={cwd} onChange={(cwd) => change({ ...config, cwd })} />
+							<ValueRow label={t("information")} onChoose={() => setShowInfo(true)} />
+						</>
+					)}
+				</RowList>
 			</fieldset>
+			{id && !selected && items && <ErrorLine text={t("unavailable", id.slice(0, 12))} />}
+			{selected && !valid && <ErrorLine text={t("invalidConfig")} />}
+			{selected && <RowNote>{t("accessHint")}</RowNote>}
+			{selected && showInfo && (
+				<RowSheet Icon={ComputerIcon} title={t("information")} line={selected.name} onClose={() => setShowInfo(false)}>
+					{() => (
+						<RowList>
+							<ValueRow label={selected.image} description={<span className={styles.details}>{selected.id}</span>} />
+							{(["mounts", "networks", "ports"] as const).map((key) => (
+								<ValueRow
+									key={key}
+									label={t(key)}
+									description={<span className={styles.details}>{[...new Set(selected[key])].join("\n") || "—"}</span>}
+								/>
+							))}
+						</RowList>
+					)}
+				</RowSheet>
+			)}
 			<ErrorLine text={error} />
 			{selected && api && (
-				<Button
-					disabled={busy || !valid}
-					onClick={async () => {
-						setPassed(false);
-						tested?.();
-						const r = await run((ctx) => api.test(config, ctx));
-						if (r.kind === "done") {
-							setPassed(true);
-							tested?.({ config, name: selected.name });
-						}
-					}}
-				>
-					{t("testConnection")}
-				</Button>
+				<RowList>
+					<ActionRow
+						label={t("testConnection")}
+						disabled={busy || !valid}
+						onChoose={async () => {
+							setPassed(false);
+							tested?.();
+							const r = await run((ctx) => api.test(config, ctx));
+							if (r.kind === "done") {
+								setPassed(true);
+								tested?.({ config, name: selected.name });
+							}
+						}}
+					/>
+					{save && <ActionRow label={t("saveReconnect")} disabled={busy || !passed} onChoose={() => save(config)} />}
+				</RowList>
 			)}
-			{passed && <output>{t("connected", cwd)}</output>}
-			{save && (
-				<Button disabled={busy || !passed} onClick={() => save(config)}>
-					{t("saveReconnect")}
-				</Button>
-			)}
+			{passed && <RowNote><output>{t("connected", cwd)}</output></RowNote>}
 		</Stack>
 	);
 }

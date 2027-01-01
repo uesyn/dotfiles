@@ -31,8 +31,8 @@ export type Targets = {
 };
 export function useTools(parts: readonly SessionPart[]) {
   const { decorate } = useIcons();
-  const entries = parts.filter((p): p is Side => p.slot === "side" && !stockNavigation(p.part)).map(decorate);
-  const menu = entries.filter((p) => p.opens === "menu");
+  const entries = parts.filter((p): p is Side => p.slot === "side").map(decorate);
+  const menu = entries.filter((p) => p.opens === "menu" && !stockNavigation(p.part));
   return { entries, menu, singles: menu.filter((p) => p.tabs === "one") };
 }
 export function useShortcuts(menu: Side[], phone = false) {

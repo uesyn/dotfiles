@@ -40,7 +40,7 @@ import {
 	type ViewerExtension,
 	Viewer,
 } from "../../review-sdk/contract.web.ts";
-import { Host, Editor, mediaOptions, project, type Layers } from "./annotations.tsx";
+import { Boundary, Host, Editor, Unavailable, mediaOptions, project, type Layers } from "./annotations.tsx";
 import { type Surface, projector } from "../../review-sdk/annotations.ts";
 import { expand, matchesPatch, withContext, type Expansion, type Direction } from "../../review-sdk/diff-context.ts";
 import type { Gap } from "../../review-sdk/patch.ts";
@@ -132,34 +132,56 @@ function Content(props: RenderProps) {
 	// The parent remounts on navigation or Reload. Keep provider bindings stable on unrelated renders.
 	const [doc] = useState(props);
 	const extensions = useRegistry(ViewerExtensions);
-	const active = useMemo(
-		() => Array.from(extensions?.values() ?? [], (item) => item.value).filter((ext) => ext.accepts(doc.resource)),
-		[extensions, doc],
-	);
-	const Renderer = active.find((ext) => ext.renderer)?.renderer;
+	const { active, failed } = useMemo(() => {
+		const active: ViewerExtension[] = [];
+		const failed: string[] = [];
+		// Predicates run before React can isolate individual contributions.
+		for (const { value: ext } of extensions?.values() ?? []) {
+			try {
+				if (ext.accepts(doc.resource)) active.push(ext);
+			} catch {
+				failed.push(ext.id);
+			}
+		}
+		return { active, failed };
+	}, [extensions, doc]);
+	const replacement = active.find((ext) => ext.renderer);
+	const Renderer = replacement?.renderer;
 	const { resource, session } = doc;
 	const media: RenderMedia | undefined =
 		resource.kind === "file" && isMedia(resource.path)
 			? (options) => <MediaSurface {...options} session={session} machine={resource.machine} path={resource.path} />
 			: undefined;
+	const builtIn = (
+		<Host doc={doc} extensions={active}>
+			{(layers) =>
+				media ? (
+					media(mediaOptions(doc, layers))
+				) : resource.kind === "file" ? (
+					<Source session={session} resource={resource} layers={layers} />
+				) : (
+					<Patch session={session} resource={resource} layers={layers} />
+				)
+			}
+		</Host>
+	);
 	return (
 		<>
-			{active.map(({ id, toolbar: Action }) => (Action ? <Action key={id} {...doc} media={media} /> : null))}
-			{Renderer ? (
-				<Renderer {...doc} media={media} />
-			) : (
-				<Host doc={doc} extensions={active}>
-					{(layers) =>
-						media ? (
-							media(mediaOptions(doc, layers))
-						) : resource.kind === "file" ? (
-							<Source session={session} resource={resource} layers={layers} />
-						) : (
-							<Patch session={session} resource={resource} layers={layers} />
-						)
-					}
-				</Host>
+			{failed.map((id) => (
+				<Unavailable key={id} label={id} />
+			))}
+			{active.map(({ id, toolbar: Action }) =>
+				Action ? (
+					<Boundary key={id} label={id}>
+						<Action {...doc} media={media} />
+					</Boundary>
+				) : null,
 			)}
+			{replacement && Renderer ? (
+				<Boundary key={replacement.id} label={replacement.id} fallback={builtIn}>
+					<Renderer {...doc} media={media} />
+				</Boundary>
+			) : builtIn}
 		</>
 	);
 }
@@ -205,14 +227,15 @@ function Patch({ session, resource, layers }: { session: SessionId; resource: Di
 	return (
 		<>
 			<div className={styles.bar}>
-				<button
-					type="button"
+				<Button
+					density="compact"
+					hierarchy="tertiary"
 					data-vcs-open-file=""
 					disabled={!fullPath || file.status === "deleted"}
 					onClick={() => fullPath && open(machine, fullPath)}
 				>
 					{path}
-				</button>
+				</Button>
 				<small>
 					{t(file.status)} +{file.additions} −{file.deletions}
 				</small>

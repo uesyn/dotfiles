@@ -40,7 +40,7 @@ export const Directory = obj({ storage: id, homeId: id, volume: id });
 const range = obj({ base: id, epoch: id });
 const mark = obj({ path: id, generation: int({ min: 1 }), version: union([Version, nul()]) });
 export const Personal = changes.local("personal-review", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		garbage: method(obj({ machine: id }), arr(obj({ job: id, directory: Directory }))),
@@ -50,6 +50,8 @@ export const Personal = changes.local("personal-review", {
 		// Omit expected only on initial discovery. A second concurrent opener
 		// receives the winner even if HEAD moved during discovery.
 		select: method(obj({ owner, base: id, expected: opt(id) }), union([range, nul()])),
+		// A point lookup returns generation zero for a path with no progress yet.
+		lookup: method(obj({ owner, path: opt(id) }), union([obj({ range, generation: int({ min: 0 }) }), nul()])),
 		read: method(obj({ owner }), union([obj({ range, marks: arr(mark) }), nul()])),
 		mark: method(
 			obj({ owner, epoch: id, path: id, expected: int({ min: 0 }), version: union([Version, nul()]) }),

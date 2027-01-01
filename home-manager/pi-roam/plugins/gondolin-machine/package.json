@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Local Gondolin VM and pi-env transport prototype for a Pi Roam machine plugin",
+  "description": "Local Gondolin virtual machines for Pi Roam sessions.",
   "scripts": {
     "test": "node --test test/*.test.js && node --import @earendil-works/pi-roam/v1/testing/register --test test/*.test.ts",
     "check": "tsc --noEmit && pi-roam plugin check"
@@ -30,5 +30,9 @@
     "external": [
       "@earendil-works/gondolin"
     ]
-  }
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "pi-roam-plugin"
+  ]
 }

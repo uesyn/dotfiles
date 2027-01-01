@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Stack } from "@earendil-works/elanor-react";
 import { defineFacet, PAGE_SIGN_IN_STORAGE, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	ConfirmSheet,
+	ErrorLine,
 	ValueRow,
 	InputRow,
 	PiSettings,
@@ -18,7 +19,10 @@ import {
 	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
-import { p, scope, api } from "./contract.ts";
+import { challenge, delay } from "./pairing.ts";
+import { settingsQueue } from "./settings.ts";
+import { scope, api } from "./contract.ts";
+import { notificationsPlugin as p } from "./plugin.ts";
 import { validSubject, type Preferences } from "./policy.ts";
 import { messages, pluginTexts } from "./messages.ts";
 
@@ -35,10 +39,24 @@ type Status = {
 	prefs: Preferences;
 	devices: { id: string; label: string; current: boolean; fingerprint: string }[];
 };
-async function call(action: string, fields: object = {}) {
-	const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
+function useLifetime() {
+	const lifetime = useRef<AbortSignal | null>(null);
+	useLayoutEffect(() => {
+		const controller = new AbortController();
+		lifetime.current = controller.signal;
+		return () => controller.abort();
+	}, []);
+	return lifetime;
+}
+async function call(
+	signal: AbortSignal | null,
+	action: string,
+	fields: object = {},
+	token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE),
+) {
 	if (!token) throw new NotificationError(messages.message("signIn"));
 	const response = await fetch(api, {
+		signal,
 		method: "POST",
 		redirect: "error",
 		headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
@@ -51,99 +69,111 @@ async function call(action: string, fields: object = {}) {
 }
 // The PushManager belongs to the browser profile, not a sign-in. All tabs
 // must serialize subscription changes, including the proof round trip.
-function exclusive<T>(task: () => Promise<T>) {
-	return navigator.locks.request(scope, task);
+function exclusive<T>(signal: AbortSignal, task: () => Promise<T>) {
+	return navigator.locks.request(scope, { signal }, task);
 }
 async function fingerprint(subscription: PushSubscription) {
 	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(subscription.endpoint));
 	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
-type Replacement = { reg: ServiceWorkerRegistration; key: string; previous: string };
-async function enable(ask: (replacement: Replacement) => void) {
-	if ((await Notification.requestPermission()) !== "granted")
-		throw new NotificationError(messages.message("permission"));
-	const { key } = await call("key");
-	const reg = await navigator.serviceWorker.register(scope + "sw.js", { scope });
-	for (let i = 0; reg.active?.state !== "activated" && i < 100; i++) await new Promise((f) => setTimeout(f, 100));
-	if (reg.active?.state !== "activated") throw new NotificationError(messages.message("workerFailed"));
-	return exclusive(async () => {
-		const existing = await reg.pushManager.getSubscription();
-		if (existing) {
-			ask({ reg, key, previous: await fingerprint(existing) });
-			return false;
-		}
-		await pair(reg, key);
+const settings = settingsQueue();
+function change(action: "prefs" | "save-contact" | "remove", fields: object, localFingerprint?: string) {
+	// Never pick up a different sign-in while waiting for a write or the browser lock.
+	const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
+	const send = () => call(null, action, fields, token);
+	return settings.write(() => {
+		if (!localFingerprint) return send();
+		return navigator.locks.request(scope, async () => {
+			await send();
+			const r = await navigator.serviceWorker.getRegistration(scope);
+			if (r?.scope !== new URL(scope, location.href).href) return;
+			const local = await r.pushManager.getSubscription();
+			if (local && (await fingerprint(local)) === localFingerprint) await local.unsubscribe();
+		});
 	});
 }
-async function replace({ reg, key, previous }: Replacement) {
+type Replacement = { reg: ServiceWorkerRegistration; key: string; previous: string };
+async function enable(signal: AbortSignal, ask: (replacement: Replacement) => void) {
+	if ((await Notification.requestPermission()) !== "granted")
+		throw new NotificationError(messages.message("permission"));
+	const { key } = await call(signal, "key");
+	const reg = await navigator.serviceWorker.register(scope + "sw.js", { scope });
+	for (let i = 0; reg.active?.state !== "activated" && i < 100; i++) await delay(100, signal);
+	if (reg.active?.state !== "activated") throw new NotificationError(messages.message("workerFailed"));
+	return exclusive(signal, async () => {
+		const existing = await reg.pushManager.getSubscription();
+		if (existing) {
+			const previous = await fingerprint(existing);
+			signal.throwIfAborted();
+			ask({ reg, key, previous });
+			return false;
+		}
+		await pair(signal, reg, key);
+	});
+}
+async function replace(signal: AbortSignal, { reg, key, previous }: Replacement) {
 	// Another tab may have switched subscriptions while the sheet was open.
 	const existing = await reg.pushManager.getSubscription();
-	if (!existing || (await fingerprint(existing)) !== previous || !(await existing.unsubscribe()))
+	if (!existing || (await fingerprint(existing)) !== previous)
+		throw new NotificationError(messages.message("changed"));
+	signal.throwIfAborted();
+	if (!(await existing.unsubscribe()))
 		throw new NotificationError(messages.message("changed"));
 	// Chromium can finish unsubscribe() before provider-side retirement settles.
 	// A replacement started immediately afterwards sometimes receives HTTP 410.
-	await new Promise((resolve) => setTimeout(resolve, 3000));
-	await pair(reg, key);
+	await delay(3000, signal);
+	await pair(signal, reg, key);
 }
-async function pair(reg: ServiceWorkerRegistration, key: string) {
+async function pair(signal: AbortSignal, reg: ServiceWorkerRegistration, key: string) {
+	signal.throwIfAborted();
 	const subscription = await reg.pushManager.subscribe({ applicationServerKey: key, userVisibleOnly: true });
-	const abort = new AbortController();
-	try {
-		const proof = new Promise<string>((resolve) =>
-			navigator.serviceWorker.addEventListener(
-				"message",
-				(e) => {
-					if (e.source === reg.active && e.data?.type === "pair" && typeof e.data.challenge === "string")
-						resolve(e.data.challenge);
-				},
-				{ signal: abort.signal },
-			),
-		);
-		await call("pair", { subscription });
-		const challenge = await Promise.race([
-			proof,
-			new Promise<never>((_, reject) => {
-				const timer = setTimeout(
-					() => reject(new NotificationError(messages.message("timeout"))),
-					45000,
-				);
-				abort.signal.addEventListener("abort", () => clearTimeout(timer));
-			}),
-		]);
-		await call("confirm", { subscription, challenge });
-	} finally {
-		// A lost reply is not proof that confirmation failed. Leave the subscription
-		// intact; replacement requires an explicit confirmation on the next attempt.
-		abort.abort();
-	}
+	// A lost reply is not proof of failure. Leave the subscription intact;
+	// replacement requires explicit confirmation on the next attempt.
+	const proof = await challenge(
+		navigator.serviceWorker,
+		reg,
+		(request) => call(request, "pair", { subscription }),
+		signal,
+		new NotificationError(messages.message("timeout")),
+	);
+	await call(signal, "confirm", { subscription, challenge: proof });
 }
 function Notifications() {
 	const { t } = useMessages(messages);
+	const lifetime = useLifetime();
 	const [replacement, ask] = useState<Replacement>();
 	const [status, set] = useState<Status>(),
 		[busy, pending] = useState(false),
-		[notice, say] = useState<{ message: Notice; recovery?: boolean }>();
+		[notice, say] = useState<{ message: Notice; error?: boolean; recovery?: boolean }>();
 	const text = notice && (
 		<>
-			{t.render(notice.message)}
+			{notice.error ? <ErrorLine text={t.render(notice.message)} /> : t.render(notice.message)}
 			{notice.recovery && <p>{t("recovery")}</p>}
 		</>
 	);
 	const places = useRolePlaces(PI_WORKSPACE, { containers: true });
 	const supported =
 		"Notification" in window && "PushManager" in window && "serviceWorker" in navigator && !!navigator.locks;
-	async function run(task: () => Promise<unknown>, success?: Notice, recovery = false) {
+	async function run(task: (signal: AbortSignal) => Promise<unknown>, success?: Notice, recovery = false) {
+		const signal = lifetime.current;
+		if (!signal || signal.aborted) return;
 		pending(true);
 		say(undefined);
 		try {
-			if ((await task()) === false) return;
-			const result: Status = await call("status");
+			if ((await task(signal)) === false) return;
+			const result: Status = await settings.read(signal, (s) => call(s, "status"));
+			signal.throwIfAborted();
 			set(result);
 			if (success) say({ message: success });
 		} catch (e) {
-			say({ message: e instanceof NotificationError ? e.notice : messages.message("unavailable"), recovery });
+			if (signal.aborted) return;
+			say({
+				message: e instanceof NotificationError ? e.notice : messages.message("unavailable"),
+				error: true,
+				recovery,
+			});
 		} finally {
-			pending(false);
+			if (!signal.aborted) pending(false);
 		}
 	}
 	useEffect(() => {
@@ -152,7 +182,7 @@ function Notifications() {
 	if (!status)
 		return (
 			<Stack gap="small">
-				<RowNote>{text || t("loading")}</RowNote>
+				{text || <RowNote>{t("loading")}</RowNote>}
 				{notice && <Button onClick={() => void run(async () => {})}>{t("retry")}</Button>}
 			</Stack>
 		);
@@ -160,7 +190,7 @@ function Notifications() {
 	const current = devices.find((d) => d.current);
 	const update = (
 		patch: Partial<Omit<Preferences, "projects">> & { project?: { id: string; selected: boolean } },
-	) => void run(() => call("prefs", { patch }));
+	) => void run(() => change("prefs", { patch }));
 	return (
 		<Stack gap="medium" align="stretch">
 			<RowNote>{t("privacy")}</RowNote>
@@ -173,7 +203,7 @@ function Notifications() {
 					disabled={busy}
 					onClick={() =>
 						void run(
-							current ? () => call("test") : () => enable(ask),
+							(signal) => (current ? call(signal, "test") : enable(signal, ask)),
 							current ? messages.message("accepted") : messages.message("enabled"),
 						)
 					}
@@ -189,7 +219,7 @@ function Notifications() {
 					onClose={() => ask(undefined)}
 					onConfirm={() =>
 						run(
-							() => exclusive(() => replace(replacement)),
+							(signal) => exclusive(signal, () => replace(signal, replacement)),
 							messages.message("enabled"),
 							true,
 						)
@@ -203,16 +233,7 @@ function Notifications() {
 					hierarchy="secondary"
 					disabled={busy}
 					onClick={() =>
-						void run(async () => {
-							if (!d.current || !supported) return call("remove", { id: d.id });
-							await exclusive(async () => {
-								await call("remove", { id: d.id });
-								const r = await navigator.serviceWorker.getRegistration(scope);
-								if (r?.scope !== new URL(scope, location.href).href) return;
-								const local = await r.pushManager.getSubscription();
-								if (local && (await fingerprint(local)) === d.fingerprint) await local.unsubscribe();
-							});
-						})
+						void run(() => change("remove", { id: d.id }, d.current && supported ? d.fingerprint : undefined))
 					}
 				>
 					{t("remove", d.current ? t("current") : d.label || t("other"))}
@@ -258,44 +279,46 @@ function Notifications() {
 }
 function ContactForm({ close }: { close: () => void }) {
 	const { t } = useMessages(messages);
+	const lifetime = useLifetime();
 	const [current, set] = useState<{ subject: string; locked: boolean; open: boolean }>();
 	const [draft, edit] = useState(""),
 		[error, say] = useState<Notice>(),
 		[busy, pending] = useState(false);
 	useEffect(() => {
-		let mounted = true;
-		void call("contact")
+		const signal = lifetime.current!;
+		void settings
+			.read(signal, (s) => call(s, "contact"))
 			.then((data) => {
-				if (mounted) {
+				if (!signal.aborted) {
 					set(data);
 					edit(data.subject);
 				}
 			})
 			.catch(() => {
-				if (mounted) say(messages.message("readFailed"));
+				if (!signal.aborted) say(messages.message("readFailed"));
 			});
-		return () => {
-			mounted = false;
-		};
 	}, []);
 	const subject = draft.trim();
 	const valid = validSubject(subject);
 	const fixed = current?.locked || !current?.open;
 	async function save() {
+		const signal = lifetime.current!;
+		if (signal.aborted) return;
 		pending(true);
 		say(undefined);
 		try {
-			await call("save-contact", { subject, expected: current?.subject });
-			close();
+			await change("save-contact", { subject, expected: current?.subject });
+			if (!signal.aborted) close();
 		} catch {
-			say(messages.message("saveFailed"));
+			if (!signal.aborted) say(messages.message("saveFailed"));
 		} finally {
-			pending(false);
+			if (!signal.aborted) pending(false);
 		}
 	}
 	return (
 		<Stack gap="small" align="stretch">
 			<RowNote>{t("contactInfo")}</RowNote>
+			{!current && !error && <RowNote>{t("loadingContact")}</RowNote>}
 			{current && (
 				<>
 					<RowList>
@@ -323,7 +346,7 @@ function ContactForm({ close }: { close: () => void }) {
 					)}
 				</>
 			)}
-			{error && <div role="alert">{t.render(error)}</div>}
+			{error && <ErrorLine text={t.render(error)} />}
 		</Stack>
 	);
 }

@@ -44,7 +44,8 @@ export class GondolinManager {
 	state(machine: GondolinMachineId): VmState { return this.states.get(machine) ?? "stopped"; }
 	private setState(machine: GondolinMachineId, state: VmState): void {
 		if (this.state(machine) === state) return;
-		this.states.set(machine, state);
+		if (state === "stopped") this.states.delete(machine);
+		else this.states.set(machine, state);
 		this.onState(machine, state);
 	}
 	private cancelMonitor(entry: Entry): void {

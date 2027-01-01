@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { completionState, defaults, preferences, selected, transition, validSubject } from "../policy.ts";
-import { subscription, publicAddress } from "../push.ts";
+import { send, subscription, publicAddress } from "../push.ts";
 import { worker } from "../sw.ts";
 import { runInNewContext } from "node:vm";
 
@@ -66,6 +66,9 @@ test("manual stop and reset are silent; failures are distinct even without new e
 		assert.equal(await transition(answered, conversation, assert.fail), undefined);
 		assert.equal(await transition(failed, conversation, assert.fail), undefined);
 	}
+});
+test("a cancelled delivery never begins provider lookup or authorization", async () => {
+	await assert.rejects(send(null, null, "", assert.fail, Date.now() + 60000, AbortSignal.abort()), { name: "AbortError" });
 });
 test("only known provider origins and exact subscription paths", () => {
 	const keys = { auth: "a".repeat(22), p256dh: "b".repeat(87) };

@@ -13,10 +13,13 @@ let
       ./messages.ts
       ./package.json
       ./plugin.json
+      ./plugin.ts
+      ./pairing.ts
       ./policy.ts
       ./push.ts
       ./README.md
       ./server.ts
+      ./settings.ts
       ./store.ts
       ./sw.ts
       ./web.tsx

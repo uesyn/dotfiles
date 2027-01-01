@@ -55,4 +55,6 @@ it("refuses queued starts after deletion and does not block other machines", asy
 	resume.resolve();
 	await deleting;
 	await assert.rejects(late, /deleted/);
+	// Admission now owns rejection. The per-queue tombstone should have retired.
+	assert.doesNotThrow(() => serial.assertPresent(id));
 });

@@ -1,6 +1,6 @@
 # Review
 
-Open **Review** at the top right of Studio (the checklist icon on phones),
+Open **Review** at the top right of Studio (the circled check mark on phones),
 or use the standalone Review entry in a transcript host. Explorer shows
 Git status badges without starting a review. Use the review target menu to choose:
 

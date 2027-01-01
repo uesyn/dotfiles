@@ -113,6 +113,20 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>, deliveries: Deliverie
 			}
 			async function post(body: string, saved: Promise<{ comment: CommentId }>, ctx: Ctx<PiRoamPrincipal>) {
 				const row = await saved;
+				// SessionRemoved may have cleared this session while the insert was in flight.
+				// Check after commit; archived sessions still have a workspace and keep their rows.
+				let removed: boolean;
+				try {
+					removed = (await things.archivedOf({ workspaces: [session] }, ctx)).length === 0;
+				} catch {
+					// A failed lookup does not undo the insert. People can retry delivery by ID;
+					// agents already wrote an open comment and have nothing to send.
+					return caller.kind === "person" ? { ...row, pending: true } : row;
+				}
+				if (removed) {
+					await store.clear({ session }, ctx);
+					throw forbidden("Threads: session removed", { message: messages.message("notPresent") });
+				}
 				if (caller.kind !== "person") return row;
 				try {
 					await deliver(row.comment, body, ctx);

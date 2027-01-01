@@ -3,7 +3,6 @@ import type {
 	Message,
 	ToolCall,
 	ExecutionEnv,
-	Models,
 	ToolExecutionApi,
 	ToolResultMessage,
 } from "@earendil-works/pi-roam/v1/worker";
@@ -50,10 +49,16 @@ export function enabledRead(agent: Agent) {
 		.find((e) => e.name === "pi.tools.coding")
 		?.tools?.find((x) => x.name === "read");
 }
+// A side question isn't a Durable tool task. Keep the adapter exhaustive so
+// API additions require an explicit decision; never give read the task runtime.
+type ReadRuntime = Pick<ToolExecutionApi, "taskId" | "conversationId" | "models" | "now">;
+function unsupported(): never {
+	throw new Error("Unsupported side-question read operation");
+}
 export async function readOnly(
 	call: ToolCall,
 	agent: Agent,
-	models: Models,
+	rt: ReadRuntime,
 	env: ExecutionEnv | undefined,
 	ctx: Context,
 ): Promise<ToolResultMessage> {
@@ -84,13 +89,35 @@ export async function readOnly(
 		const file = await env.canonicalPath(absolute.value, ctx);
 		if (!file.ok || !inside(root.value, file.value)) return denied;
 		// Invoke only Pi's own guarded registration (checks current grant and read switch).
-		// No executor, commit API or other tool dispatch is supplied.
-		const api = {
+		const api: ToolExecutionApi = {
 			env,
-			models,
+			get models() { return rt.models; },
 			agent: async () => agent,
 			callId: call.id,
-		} as unknown as ToolExecutionApi;
+			taskId: rt.taskId,
+			conversationId: rt.conversationId,
+			caller: "model",
+			now: () => rt.now(),
+			wake: undefined,
+			checkpoint: undefined,
+			outputWindow: undefined,
+			get registry(): never { return unsupported(); },
+			output: unsupported,
+			retainedOutput: unsupported,
+			diagnostic: unsupported,
+			details: unsupported,
+			commit: unsupported,
+			memo: unsupported,
+			readSignal: unsupported,
+			createTask: unsupported,
+			getTask: unsupported,
+			waitForTask: unsupported,
+			conversation: unsupported,
+			executeTool: unsupported,
+			watchDoc: unsupported,
+			snapshot: unsupported,
+			snapshotAsOf: unsupported,
+		};
 		const result = await tool.execute({ ...args, path: file.value }, api, ctx);
 		if (result.kind || result.isError || !result.output) return denied;
 		return { ...base, isError: false, content: result.output };

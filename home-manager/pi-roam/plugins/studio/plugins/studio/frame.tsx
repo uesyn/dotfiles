@@ -1,4 +1,4 @@
-import { IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { SessionElevations, NO_TIME, type SessionId, type ThingId } from "@earendil-works/pi-roam/v1";
 import { messages as codingMessages } from "@earendil-works/pi-roam/v1/coding";
 import { ShownThings } from "@earendil-works/pi-roam/v1/harness";
@@ -26,6 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
 import {
+  useConversationLocation,
   MainConversationOf,
   NOT_TOLD,
   SessionPlaceCommands,
@@ -70,9 +71,9 @@ import {
 } from "react";
 import { useDefaultsReady } from "./preferences.tsx";
 import { Actions, useTools, useShortcuts, type Targets } from "./tools.tsx";
-import { chat, layoutSlot, close, open, show, find, dismissDialog, selectMobile, route } from "./panels.ts";
+import { applyCenter, chat, layoutSlot, close, open, show, find, dismissDialog, selectMobile, route } from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
-import { zones, files, explorer } from "./view-preferences.ts";
+import { zones, files, explorer, revealExplorer } from "./view-preferences.ts";
 import { usePlacement } from "./placement.ts";
 import type { Drawer } from "./mobile.tsx";
 import { Views } from "./views.tsx";
@@ -154,17 +155,13 @@ function Area({
   }, [ready, phone, formerDialog, left, edit]);
   // Remember which defaults this session has already seen: closing or
   // dragging a configured tab is not an invitation to create it again.
-  const center = plans.center.targets;
+  const center = plans.center;
   useEffect(() => {
     if (!ready) return;
-    if (center.length === layout.center.length && center.every((p, i) => p.part === layout.center[i])) return;
-    edit((old) => {
-      let next = old;
-      for (const p of center)
-        if (!old.center.includes(p.part)) next = open(next, p, "center", { focus: false });
-      return { ...next, center: center.map((p) => p.part) };
-    });
-  }, [ready, center, layout.center, edit]);
+    const next = applyCenter(layout, center.configured, center.targets);
+    if (next !== layout)
+      edit((old) => (old === layout ? next : applyCenter(old, center.configured, center.targets)));
+  }, [ready, center, layout, edit]);
   function launch(item: Side | ThingId, value?: unknown, options?: SideOpenOptions, group?: PaneGroupId) {
     if (drawer && targets.sidebarVisible && item !== embedded && options?.focus !== false) drawer.show(false);
     if (typeof item === "string") {
@@ -215,9 +212,11 @@ function Area({
   // A stable side is important: plugins may subscribe to events or register
   // commands for the lifetime of this area, not on every divider adjustment.
   const area = useId();
-  const latest = useRef({ launch, entries });
+  const where = useConversationLocation(session, conversation);
+  const root = where.kind === "ready" ? where.chosen : null;
+  const latest = useRef({ launch, entries, root, conversation });
   useLayoutEffect(() => {
-    latest.current = { launch, entries };
+    latest.current = { launch, entries, root, conversation };
   });
   const side = useMemo<SessionSide>(
     () => ({
@@ -226,10 +225,13 @@ function Area({
         const host = latest.current;
         if (typeof token === "string") host.launch(token, undefined, value as SideOpenOptions);
         else {
-          // The stock Files route is not compatible with Explorer's conversation scope.
-          const part = token.part === files ? explorer : token.part;
-          const entry = host.entries.find((e) => e.part === part);
-          if (entry) host.launch(entry, part === token.part ? value : undefined, opts);
+          if (token.part === files && revealExplorer(value, host.conversation, host.root)) {
+            const filer = host.entries.find((e) => e.part === explorer);
+            // Only an unaddressed open should keep Explorer's previous conversation.
+            if (filer) return host.launch(filer, value === undefined ? undefined : host.conversation, opts);
+          }
+          const entry = host.entries.find((e) => e.part === token.part);
+          if (entry) host.launch(entry, value, opts);
         }
       },
     }),
@@ -327,6 +329,7 @@ function Area({
             session={session}
             conversation={conversation}
             entries={entries}
+            menu={menu}
             layout={layout}
             edit={edit}
             mobile={drawer && { rail: targets.rail, embedded, launch, shortcuts }}
@@ -411,7 +414,7 @@ function Access({ session }: { session: SessionId }) {
       <Menu.Root>
         <Menu.Trigger
           render={
-            <button type="button" className={styles.access} aria-label={t("elevatedCount", rows.length)} />
+            <Button hierarchy="tertiary" className={styles.access} aria-label={t("elevatedCount", rows.length)} />
           }
         >
           <BoltIcon />

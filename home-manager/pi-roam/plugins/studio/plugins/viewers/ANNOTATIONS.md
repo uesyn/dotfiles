@@ -25,7 +25,7 @@ export default defineFacet((_host, self) => collect(self, ViewerExtensions, [{
 }]));
 ```
 
-- 型の正本は `../../review-sdk/annotations.ts` と `../../review-sdk/contract.web.ts`。`annotations` は `Binding` を受ける React コンポーネント。`toolbar` は一致する全拡張、置換 `renderer` は最初の一致だけを採用する。置換 renderer は標準 Annotation Host を経由しない。
+- 型の正本は `../../review-sdk/annotations.ts` と `../../review-sdk/contract.web.ts`。`annotations` は `Binding` を受ける React コンポーネント。`toolbar` は一致する全拡張、置換 `renderer` は最初の一致だけを採用する。置換 renderer は標準 Annotation Host を経由しない。`accepts` が例外を投げた拡張はスキップする。`toolbar` の描画失敗は個別に表示し、置換 `renderer` の描画失敗時は標準ビューに戻す。
 - Threads は Viewers なしでも動くので、未宣言の registry に `collect` せず、標準 `Components` の `ReviewAnnotations` トークン経由で同じ契約に参加する。この任意ブリッジは一実装だけ。通常の追加 Provider は registry を使う。
 - `publish(layer)` は差分でなく全置換。`publish(undefined)` は取り下げ。表示順は登録順、次に `marks` の順。ID は Provider 内で一意にする。重複があるとそのバッチの印だけを棄却する。controller、カード、マーカー、ツールの描画例外は React の境界で分離する。通信やイベント処理の例外は Provider 自身で扱う。
 

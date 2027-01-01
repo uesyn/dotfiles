@@ -124,15 +124,15 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 							'document.querySelector("[data-btw]")?.innerText.includes("end of answer")',
 						);
 						await b.click('[data-btw] button[aria-label="New question"]');
-						await b.wait('!!document.querySelector("[data-btw] select")');
+						await b.wait('!!document.querySelector("[data-btw-history]")');
 						assert.ok(
 							await b.evaluate(
 								`document.querySelector('[data-btw]').scrollWidth <= innerWidth`,
 							),
 						);
-						await b.evaluate(
-							`(()=>{const s=document.querySelector('[data-btw] select');s.selectedIndex=0;s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-						);
+						await b.click("[data-btw-history]");
+						await b.wait(`!!document.querySelector('[data-btw-option="0"]')`);
+						await b.click('[data-btw-option="0"]');
 						await b.wait(
 							`document.querySelector('${active}').innerText.includes('end of answer')`,
 						);
@@ -149,11 +149,21 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					await b.click('[data-btw] button[aria-label="New question"]');
 					await b.click('[data-btw] button[aria-label="New question"]');
 					await b.wait(
-						`document.querySelectorAll('[data-btw] option').length===2`,
+						`document.querySelectorAll('[data-btw-thread]').length===2`,
+					);
+					assert.equal(
+						await b.evaluate(`document.querySelectorAll('[data-btw] [data-selectable]').length`),
+						1,
+					);
+					assert.equal(
+						await b.evaluate(
+							`getComputedStyle(document.querySelector('[data-btw-thread]:not([hidden]) [data-selectable]')).userSelect`,
+						),
+						"text",
 					);
 					await b.click('[data-btw] [aria-label="Discard draft"]');
 					await b.wait(
-						`document.querySelectorAll('[data-btw] option').length===1`,
+						`document.querySelectorAll('[data-btw-thread]').length===1`,
 					);
 					await b.click('[data-btw] button[aria-label="New question"]');
 					await b.type(
@@ -164,7 +174,7 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					await b.wait(`!!document.querySelector('[data-things-confirm-go]')`);
 					await b.click("[data-things-confirm-go]");
 					await b.wait(
-						`document.querySelectorAll('[data-btw] option').length===1`,
+						`document.querySelectorAll('[data-btw-thread]').length===1`,
 					);
 					// A fresh page must restore persisted messages, not the previous component's state.
 					await page.open("/at/w/" + workspace);
@@ -181,7 +191,7 @@ for (const viewport of [PHONE, { ...PHONE, width: 320, height: 568 }, DESKTOP])
 					await b.wait(`!!document.querySelector('[data-things-confirm-go]')`);
 					await b.click("[data-things-confirm-go]");
 					await b.wait(
-						`!document.querySelector('[data-things-confirm-go]') && !!document.querySelector('[data-btw-input]') && !document.querySelector('[data-btw] select')`,
+						`!document.querySelector('[data-things-confirm-go]') && !!document.querySelector('[data-btw-input]') && !document.querySelector('[data-btw-history]')`,
 					);
 					assert.equal(
 						await b.evaluate(

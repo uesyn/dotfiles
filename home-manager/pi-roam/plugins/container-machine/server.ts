@@ -9,8 +9,8 @@ import {
 import { ContainerMachine, type ContainerMachineId, Discovery, LocalConfig } from "./contract.ts";
 import { containerError, messages } from "./messages.ts";
 import { containerPlugin } from "./plugin.ts";
-import { list, verify } from "./runtime.ts";
-import { connectMachine, containerConnector } from "./server-connector.ts";
+import { list } from "./runtime.ts";
+import { containerConnector, placeConfig } from "./server-connector.ts";
 import { serveTargets } from "./targets.ts";
 
 function requireOwner(owner: boolean) {
@@ -29,8 +29,7 @@ export default defineFacet((host) => {
 		() => ({
 			list: (runtime, ctx) => list(runtime, ctx.abortSignal),
 			test: async (config, ctx) => {
-				const test = await connectMachine(config, "test", ctx);
-				await test.close();
+				await placeConfig(config, ctx);
 				return null;
 			},
 		}),
@@ -69,20 +68,20 @@ export default defineFacet((host) => {
 				config: () => self.derive([owner, settings.value], ([allowed, config]) => (allowed ? config : null)),
 				configure: async (config, ctx) => {
 					requireOwner(owner.value);
-					await verify(config, ctx.abortSignal);
+					const placed = await placeConfig(config, ctx);
 					requireOwner(owner.value);
-					await settings.update(() => config, ctx);
+					await settings.update(() => placed, ctx);
 					await reconnectMachine(thing, ctx);
 					return null;
 				},
 			};
 		},
 		making: async ({ thing, input, by }, ctx) => {
-			requireOwner(
-				by.kind === "person" && (await ctx.get(OwnerAccess, { callerKey: callerKeyOf(by) })).owner.value,
-			);
-			await verify(input, ctx.abortSignal);
-			await Settings.start(thing, input, ctx);
+			const access = by.kind === "person" ? await ctx.get(OwnerAccess, { callerKey: callerKeyOf(by) }) : undefined;
+			requireOwner(access?.owner.value === true);
+			const placed = await placeConfig(input, ctx);
+			requireOwner(access?.owner.value === true);
+			await Settings.start(thing, placed, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await machineGone(thing, ctx);

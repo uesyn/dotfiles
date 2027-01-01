@@ -35,9 +35,12 @@ export async function send(
 	body: string,
 	authorize: () => Promise<boolean>,
 	expires: number,
+	signal?: AbortSignal,
 ) {
+	signal?.throwIfAborted();
 	const url = new URL(subscription(sub).endpoint);
 	const ips = await lookup(url.hostname, { all: true });
+	signal?.throwIfAborted();
 	if (!ips.length || ips.some((i) => !publicAddress(i.address))) throw Error("address");
 	const ip = ips.find((i) => i.family === 4) ?? ips[0]!;
 	const options = push.generateRequestDetails(sub, body, {
@@ -45,6 +48,8 @@ export async function send(
 		vapidDetails: keys,
 	});
 	if (!(await authorize()) || Date.now() >= expires) return 0;
+	signal?.throwIfAborted();
+	const timeout = AbortSignal.timeout(12000);
 	return new Promise<number>((resolve, reject) => {
 		const req = request(
 			{
@@ -54,7 +59,7 @@ export async function send(
 				path: url.pathname,
 				headers: { ...options.headers, Host: url.hostname },
 				agent: false,
-				signal: AbortSignal.timeout(12000),
+				signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
 			},
 			(res) => {
 				res.on("error", () => {});

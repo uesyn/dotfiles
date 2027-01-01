@@ -69,6 +69,22 @@ for (const viewport of [DESKTOP, PHONE])
 					await b.wait(`!!document.querySelector('[data-start-branch]')`);
 				};
 				await openStart();
+				// Returning from another window catches a branch created outside Pi.
+				const proposed = await b.evaluate<string>(`document.querySelector('[data-start-branch]').value`);
+				git("branch", proposed);
+				await b.evaluate(`(() => {
+					const input = document.querySelector('[data-start-branch]');
+					input.focus();
+					input.setSelectionRange(1, 3);
+					window.dispatchEvent(new Event('focus'));
+				})()`);
+				await b.wait(`document.body.innerText.includes('Branch already exists')`);
+				assert.equal(
+					await b.evaluate(`document.activeElement === document.querySelector('[data-start-branch]') &&
+						document.activeElement.selectionStart === 1 && document.activeElement.selectionEnd === 3`),
+					true,
+				);
+				git("branch", "-d", proposed);
 				// A failed refresh must not silently switch an isolated session to Local.
 				const refresh = () => b.click('[aria-label="Refresh branches"]');
 				await rename(folder, `${folder}-away`);
@@ -126,6 +142,9 @@ for (const viewport of [DESKTOP, PHONE])
 					`document.body.innerText.includes('Local only') && document.body.innerText.includes('faux-thinking') && document.body.innerText.includes('high')`,
 				);
 				assert.equal(await b.evaluate(`!!document.querySelector('[data-start-branch]')`), false);
+				await click("Use Local");
+				await refresh();
+				await b.wait(`document.body.innerText.includes('Use Local')`);
 			} catch (error) {
 				console.log(await b.evaluate("document.body.innerText.slice(-1000)"), page.server.pageErrors);
 				throw error;

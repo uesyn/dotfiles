@@ -31,35 +31,6 @@
   block-size: var(--semantic-dimension-size-icon);
   color: var(--accent);
 }
-.tree .name,
-.tree .session {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-  padding: 0;
-  background: none;
-  border: none;
-  border-radius: var(--semantic-dimension-radius-medium);
-  min-inline-size: 0;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
-}
-.tree :is(.name, .session):hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.tree :is(.name, .session):focus-visible {
-  outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-  outline-offset: -2px;
-}
-.tree button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
 .tree :is(.session, .name) svg,
 .status svg {
   width: 16px;
@@ -186,10 +157,11 @@
   min-height: var(--semantic-dimension-size-medium);
 }
 .project .name {
+  color: var(--ink);
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 6px;
+  gap: var(--semantic-dimension-space-padding-small);
   font: var(--semantic-typography-ui-secondary);
   font-weight: 610;
   flex: 1;
@@ -214,6 +186,7 @@
   color: var(--muted);
 }
 .tree .session {
+  min-inline-size: 0;
   display: flex;
   justify-content: flex-start;
   gap: var(--semantic-dimension-space-padding-medium);
@@ -614,38 +587,24 @@
   min-width: 0;
   border-top: 1px solid var(--edge);
 }
-.lowerTitle {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+.lower .lowerTitle {
+  justify-content: flex-start;
+  gap: var(--semantic-dimension-space-padding-small);
   width: 100%;
-  height: 34px;
+  min-height: var(--semantic-dimension-size-medium);
   flex: none;
-  border: 0;
-  padding: 0 10px;
-  cursor: pointer;
-  background: transparent;
   color: var(--muted);
-  font: inherit;
   font: var(--semantic-typography-ui-secondary);
   font-weight: 650;
   text-transform: uppercase;
   letter-spacing: 0.105em;
 }
-.lowerTitle:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
 .lowerTitle svg {
-  width: 15px;
-  height: 15px;
+  width: var(--semantic-dimension-size-icon);
+  height: var(--semantic-dimension-size-icon);
 }
 .lowerTitle[aria-expanded="false"] svg:first-child {
   transform: rotate(-90deg);
-}
-.lowerTitle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 .lowerBody {
   flex: 1;
@@ -717,28 +676,11 @@
   padding: var(--semantic-dimension-space-padding-small);
 }
 .access {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  width: 28px;
-  height: 28px;
-  border-radius: 5px;
-}
-.access:hover {
-  background: var(--edge);
+  gap: var(--semantic-dimension-space-padding-x-small);
 }
 .access svg {
-  width: 17px;
-  height: 17px;
-}
-
-.access {
-  display: flex;
-  width: auto;
-  gap: 4px;
+  width: var(--semantic-dimension-size-icon);
+  height: var(--semantic-dimension-size-icon);
 }
 
 .sessionRow {

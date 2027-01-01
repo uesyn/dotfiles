@@ -259,6 +259,14 @@ export default defineFacet((host, facet) => {
 					} else tx.put(ranges, { scope, session, person, ...next });
 					return next;
 				}, ctx),
+			lookup: ({ owner, path }, ctx) =>
+				self.tx(async (tx) => {
+					const range = await tx.get(ranges, { scope: ownerKey(owner) });
+					if (!range) return null;
+					const { base, epoch } = range;
+					const mark = path === undefined ? undefined : await tx.get(marks, { epoch, path });
+					return { range: { base, epoch }, generation: mark?.generation ?? 0 };
+				}, ctx),
 			read: ({ owner }, ctx) =>
 				self.tx(async (tx) => {
 					const range = await tx.get(ranges, { scope: ownerKey(owner) });

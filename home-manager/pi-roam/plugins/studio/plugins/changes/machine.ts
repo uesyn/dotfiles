@@ -1,5 +1,6 @@
-import type { Context } from "@earendil-works/pi-roam/v1";
+import { type Context, invalid } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
+import { messages } from "./messages.ts";
 import type { Version } from "./version.ts";
 import type { Comparison, Content } from "../../review-sdk/latest.ts";
 
@@ -331,6 +332,23 @@ type Reply = {
 	};
 	destroy: boolean;
 };
+export const unavailable = () => invalid("args", "Review unavailable", { message: messages.message("unavailable") });
+
+// Translate only machine failures. Authorization and epoch checks have their own refusals.
+export async function reviewCall<R extends Exclude<Request, { kind: "destroy" }>>(
+	on: MachineHost,
+	root: string,
+	request: R,
+	ctx: Context,
+): Promise<Reply[R["kind"]]> {
+	try {
+		return await machineCall(on, root, "", request, ctx);
+	} catch {
+		ctx.abortSignal?.throwIfAborted();
+		throw unavailable();
+	}
+}
+
 export async function machineCall<R extends Request>(
 	on: MachineHost,
 	root: string,

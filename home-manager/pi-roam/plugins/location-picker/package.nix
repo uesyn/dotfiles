@@ -3,6 +3,9 @@ let
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
+      ./package.json
+      ./tsconfig.json
+      ./plugin.ts
       ./plugin.json
       ./web.tsx
       ./browser.tsx

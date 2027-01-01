@@ -1,6 +1,6 @@
-# Notifications (experimental)
+# Notifications
 
-`uesyn.notifications` sends a generic Web Push after a main conversation answers or fails in a Coding project. It does not send the session name, answer, project name or failure detail. The encrypted update contains the workspace ID path to the session. Clicking focuses a matching Pi Roam window or navigates the most recently focused Pi Roam window, reloading it. A new window opens only if none is available. Pairing, test and older notifications target the home page. No separate daemon or Firebase account is needed.
+Experimental: `uesyn.notifications` sends a generic Web Push after a main conversation answers or fails in a Coding project. It does not send the session name, answer, project name or failure detail. The encrypted update contains the workspace ID path to the session. Clicking focuses a matching Pi Roam window or navigates the most recently focused Pi Roam window, reloading it. A new window opens only if none is available. Pairing, test and older notifications target the home page. No separate daemon or Firebase account is needed.
 
 ## Installation
 

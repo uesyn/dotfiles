@@ -1,4 +1,4 @@
-import { IconButton, Tabs } from "@earendil-works/elanor-react";
+import { Button, IconButton, Tabs } from "@earendil-works/elanor-react";
 import { useState, useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   AppsIcon,
@@ -44,13 +44,14 @@ export function Sheet({
   placeTrigger?: (button: ReactNode) => ReactNode;
   children: SheetContent;
 }) {
+  const { t } = useMessages(messages);
   const [open, setOpen] = useState(false);
   // A second dialog (New…) must not compete with RowSheet for focus or history.
   const afterClose = useRef<(() => void) | undefined>(undefined);
   const Icon = icons[name];
   const props = {
     "data-studio-sheet": name,
-    "aria-label": count === undefined ? title : `${title} (${count})`,
+    "aria-label": count === undefined ? title : t("titleWithCount", title, count),
     "aria-haspopup": "dialog" as const,
     "aria-expanded": open,
     onClick: () => setOpen(true),
@@ -59,9 +60,9 @@ export function Sheet({
     <>
       {placeTrigger ? (
         placeTrigger(
-          <button type="button" className={styles.phoneTitle} {...props}>
+          <Button hierarchy="tertiary" className={styles.phoneTitle} {...props}>
             {trigger}
-          </button>,
+          </Button>,
         )
       ) : (
         <IconButton {...props}>

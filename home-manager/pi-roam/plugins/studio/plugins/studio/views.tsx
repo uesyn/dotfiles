@@ -67,6 +67,7 @@ import styles from "./layout.module.css";
 type Edit = (f: (l: Layout) => Layout) => void;
 type Props = SessionPartProps & {
   entries: Side[];
+  menu: Side[];
   layout: Layout;
   edit: Edit;
   mobile?: {
@@ -83,7 +84,7 @@ function DialogCommands({ dismiss }: { dismiss: () => void }) {
   useCommand({ id: "pi.layout.close", title: messages.message("closeDialog") }, dismiss);
   return null;
 }
-export function Views({ session, conversation, entries, layout, edit, mobile, add, children }: Props) {
+export function Views({ session, conversation, entries, menu, layout, edit, mobile, add, children }: Props) {
   const { t } = useMessages(messages);
   const text = useMessageText();
   const [names, setNames] = useState(new Map<PaneId, string>());
@@ -121,9 +122,9 @@ export function Views({ session, conversation, entries, layout, edit, mobile, ad
             !r.fixed && r.letIn && !r.hidden && !layout.views.some((v) => v.thing === r.thing && !v.dialog),
         )
       : [];
-  const menu = entries.filter((p) => {
+  const addable = menu.filter((p) => {
     const existing = p.tabs === "one" && find(layout, p);
-    return p.opens === "menu" && (!existing || existing.dialog);
+    return !existing || existing.dialog;
   });
   const reporters: ReactNode[] = [];
   // Move the live composer between desktop and phone docks, rather than
@@ -215,7 +216,7 @@ export function Views({ session, conversation, entries, layout, edit, mobile, ad
             <Menu.Portal>
               <Menu.Positioner align="start" sideOffset={4}>
                 <Menu.Popup>
-                  {menu.map((p) => (
+                  {addable.map((p) => (
                     <Menu.Item
                       key={p.part}
                       icon={<p.icon />}

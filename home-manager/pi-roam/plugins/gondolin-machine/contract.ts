@@ -85,7 +85,7 @@ export const DEFAULT_CONFIG: LocalConfig = { memory: "1G", cpus: 2, networkPolic
 export const VmState = oneOf("stopped", "starting", "running", "stopping", "stop_failed", "unknown", "error");
 export type VmState = Static<typeof VmState>;
 
-export const GondolinMachine = gondolinPlugin.thing("local", {
+const GondolinMachineV1 = gondolinPlugin.thing("local", {
 	implements: Machine,
 	version: 1,
 	make: { atLeast: admin, for: "people" },
@@ -102,4 +102,10 @@ export const GondolinMachine = gondolinPlugin.thing("local", {
 		},
 	},
 });
+
+// Keep configure for existing holders. Settings pages save against their observed snapshot.
+export const GondolinMachine = GondolinMachineV1.evolve((e) =>
+	e.addMethod("configureIfCurrent", obj({ expected: LocalConfig, config: LocalConfig }), nul())
+		.changeTick("edit", { gives: ["config", "vmState", "configure", "configureIfCurrent", "start", "stop"] }),
+);
 export type GondolinMachineId = IdOf<typeof GondolinMachine>;

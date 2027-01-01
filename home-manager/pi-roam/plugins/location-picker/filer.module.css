@@ -39,6 +39,8 @@
   overscroll-behavior: contain;
 }
 .path {
+  -webkit-user-select: text;
+  user-select: text;
   color: var(--semantic-color-text-secondary);
   max-block-size: 4lh;
   overflow: auto;

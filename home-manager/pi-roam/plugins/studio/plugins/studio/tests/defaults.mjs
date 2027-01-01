@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkValue } from "@earendil-works/pi-roam/v1/server";
-import { files, explorer, vcs, moveTool, resolveLayout } from "../view-preferences.ts";
+import { files, explorer, vcs, moveTool, resolveLayout, revealExplorer } from "../view-preferences.ts";
 import { iconNames, PersonalSettings, Preferences } from "../defaults.ts";
 
 test("Activity icons work as defaults and personal overrides; only people can request native", () => {
@@ -99,4 +99,21 @@ test("live Workbench and Btw suggestions never displace explicit choices", () =>
     bottom: [],
     floating: [],
   });
+});
+
+test("Explorer only substitutes for Files at the current conversation start", () => {
+  const root = { machine: "local", folder: "/project" };
+  const spot = { machine: root.machine, path: root.folder };
+  assert.ok(revealExplorer(undefined, "1", null));
+  assert.ok(revealExplorer({ conversation: "1" }, "1", root));
+  assert.ok(revealExplorer({ conversation: "1", spot }, "1", root));
+  assert.equal(revealExplorer({ conversation: "1", spot }, "1", null), false);
+  assert.equal(revealExplorer({ conversation: "2", spot }, "1", root), false);
+  assert.ok(revealExplorer({ spot }, "1", root));
+  assert.ok(revealExplorer({}, "1", root));
+  assert.equal(revealExplorer({ spot }, "1", null), false);
+  for (const other of [{ ...spot, machine: "remote" }, { ...spot, path: "/other" }]) {
+    assert.equal(revealExplorer({ conversation: "1", spot: other }, "1", root), false);
+    assert.equal(revealExplorer({ spot: other }, "1", root), false);
+  }
 });

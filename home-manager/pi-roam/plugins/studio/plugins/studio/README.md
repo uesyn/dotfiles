@@ -101,7 +101,8 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
   Explorer under Sessions, or **Off**. Use **Add tab** and × for Center,
   Upper right, Lower right, Bottom and Floating. A single-tab menu view can be assigned
   once; the arrow in the picker names the previous section. Adding a Center
-  default opens its tab once per session, without taking focus. Right, bottom and floating assignments
+  default opens its tab once per session, without taking focus. A closed tab stays closed
+  if its plugin is disabled and later enabled again. Right, bottom and floating assignments
   specify where a view opens, not which views to launch. Changing the defaults
   never moves or closes existing tabs. Close an existing tab to let its new
   default (including Filer) take effect.
@@ -185,7 +186,9 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
   open on demand, not as defaults.
 - With no shortcut settings Studio puts Explorer first, followed by Terminals on phones.
   Open [Review](../changes/README.md) from the top right, independently of the activity bar.
-  Studio hides the stock Files and Changes navigation panes but keeps the file and VCS services.
+  Studio hides the stock Files and Changes menu items and shortcuts. Plugins can still open
+  Changes and addressed Files panes. Browsing the current conversation root reveals Explorer
+  when available; other directories and conversations use Files to preserve their location.
 - Activity bar lists unranked tools after `order`. `hidden` wins even for a
   ranked tool. Reordering skips unavailable plugins without moving their slots.
   `icons` maps view IDs to these icon IDs, independently

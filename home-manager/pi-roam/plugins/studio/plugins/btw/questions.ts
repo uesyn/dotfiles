@@ -280,7 +280,7 @@ export function questionTask(
 							const result = await readOnly(
 								call,
 								await main.agent(ctx),
-								models,
+								rt,
 								env,
 								ctx,
 							);

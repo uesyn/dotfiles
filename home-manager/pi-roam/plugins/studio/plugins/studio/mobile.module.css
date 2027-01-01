@@ -30,16 +30,11 @@
 .slot {
   display: contents;
 }
-.phoneTitle {
-  display: inline-flex;
-  align-items: center;
+.phoneTitle[data-studio-sheet] {
   gap: var(--semantic-dimension-space-padding-x-small);
   padding: 0;
-  border: 0;
-  background: none;
   font: inherit;
   color: inherit;
-  cursor: pointer;
   min-inline-size: 0;
 }
 .phoneTitle > svg,

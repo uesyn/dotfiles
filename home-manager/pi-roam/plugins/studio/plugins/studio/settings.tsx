@@ -134,12 +134,12 @@ function Rows({ parts }: { parts: readonly SessionPart[] }) {
                     data={{ "data-studio-picker": edge }}
                     label={edgeName(edge)}
                     value=""
-                    placeholder={`+ ${t(edge === "floating" ? "addDialog" : "addTab")}`}
+                    placeholder={t(edge === "floating" ? "addDialog" : "addTabPlaceholder")}
                     options={available.map((p) => {
                       const other = zones.find((z) => z !== edge && plans[z].targets.includes(p));
                       return {
                         value: p.part,
-                        label: text(p.title) + (other ? ` ← ${edgeName(other)}` : ""),
+                        label: other ? t("assignedView", text(p.title), edgeName(other)) : text(p.title),
                       };
                     })}
                     onPick={

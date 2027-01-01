@@ -1,5 +1,5 @@
-import { plugin, admin, method, SessionId, Server, obj, str, oneOf, int, opt } from "@earendil-works/pi-roam/v1";
-export const p = plugin("uesyn.notifications");
+import { admin, method, SessionId, Server, obj, str, oneOf, int, opt } from "@earendil-works/pi-roam/v1";
+import { notificationsPlugin as p } from "./plugin.ts";
 export const service = p.thing("service", {
 	version: 1,
 	placeAtLeast: { people: admin, agents: admin },

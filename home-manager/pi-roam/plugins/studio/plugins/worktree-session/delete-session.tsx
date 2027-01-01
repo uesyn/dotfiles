@@ -14,7 +14,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Impact, Worktrees } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./worktrees.module.css";
@@ -69,6 +69,15 @@ function DeleteForm({
 	const [tree, setTree] = useState(false);
 	const [branch, setBranch] = useState(false);
 	const [partial, report] = useState<MessageData>();
+	// Back may dismiss the sheet while deletion is in flight. Let server cleanup
+	// finish, but don't close or navigate from a previous opening.
+	const open = useRef(false);
+	useLayoutEffect(() => {
+		open.current = true;
+		return () => {
+			open.current = false;
+		};
+	}, []);
 	useEffect(() => {
 		let live = true;
 		setTree(false);
@@ -108,6 +117,7 @@ function DeleteForm({
 				ctx,
 			);
 		});
+		if (!open.current) return;
 		if (answer.kind === "done") {
 			onRemoved?.();
 			if (answer.value) report(answer.value);

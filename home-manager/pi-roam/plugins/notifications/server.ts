@@ -32,7 +32,8 @@ import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { events, p, service, scope, api } from "./contract.ts";
+import { events, service, scope, api } from "./contract.ts";
+import { notificationsPlugin as p } from "./plugin.ts";
 import { contactFields, serveStore, Store } from "./store.ts";
 import { admission, fanOut, deliveryPool, retryDelivery, schedule } from "./delivery.ts";
 import { messages } from "./messages.ts";
@@ -82,19 +83,41 @@ function patchPreferences(current: Preferences, input: unknown) {
 	return preferences(next);
 }
 
-async function database(c: Root) {
-	const store = await c.get(Store, {}),
-		secrets = await c.get(Secrets, {});
+async function vault(c: Root) {
+	const secrets = await c.get(Secrets, {});
 	const thing = (await c.get(OneThing, { kind: service.name })).thing.value;
 	if (!thing) throw Error("not ready");
-	const records = await store.all({}, c);
+	return { secrets, thing };
+}
+
+// Full snapshots for fan-out, enrollment and GC. A delivery attempt only needs
+// the VAPID key, then a fresh device + preferences read just before sending.
+async function snapshot(c: Root, keys?: string[]) {
+	const store = await c.get(Store, {});
+	const records = keys ? await store.lookup({ keys }, c) : await store.all({}, c);
+	const byKey = new Map(records.map((r) => [r.key, r.data]));
 	const get = (key: string) => {
-		const r = records.find((r) => r.key === key);
-		return r && JSON.parse(r.data);
+		const data = byKey.get(key);
+		return data === undefined ? undefined : JSON.parse(data);
 	};
-	const devices = records.filter((r) => r.key.startsWith("d:")).map((r) => JSON.parse(r.data) as Device);
+	const devices = records.filter((r) => r.key.startsWith("d:")).map((r) => get(r.key) as Device);
 	const key = get("vapid") as { token: string; publicKey: string } | undefined;
 	const prefs = (person: PersonId): Preferences => preferences(get("p:" + person) ?? defaults);
+	async function change(put: ReturnType<typeof row>[], drop: Device[], remove: string[] = []) {
+		await store.change(
+			{
+				put: [...put, ...drop.map((d) => row("gc:" + d.id, d.token))],
+				remove: [...remove, ...drop.map((d) => "d:" + d.id)],
+			},
+			c,
+		);
+	}
+	return { store, records, devices, key, prefs, change };
+}
+
+async function database(c: Root) {
+	const { secrets, thing } = await vault(c);
+	const { store, records, devices, key, prefs, change } = await snapshot(c);
 	async function save(value: unknown, commit: (token: string) => Promise<void>) {
 		const bytes = Buffer.from(JSON.stringify(value));
 		const token = await secrets.put({ thing, value: bytes }, c).finally(() => bytes.fill(0));
@@ -112,15 +135,6 @@ async function database(c: Root) {
 			}
 			throw error;
 		}
-	}
-	async function change(put: ReturnType<typeof row>[], drop: Device[], remove: string[] = []) {
-		await store.change(
-			{
-				put: [...put, ...drop.map((d) => row("gc:" + d.id, d.token))],
-				remove: [...remove, ...drop.map((d) => "d:" + d.id)],
-			},
-			c,
-		);
 	}
 	async function reconcile() {
 		// This Thing is exclusively ours. Only use a full snapshot under serial().
@@ -202,11 +216,8 @@ export default defineFacet((host) => {
 	async function remove(id: string, ctx: Context) {
 		await serial(() =>
 			runtime.value.host.root(async (c) => {
-				const db = await database(c);
-				await db.change(
-					[],
-					db.devices.filter((d) => d.id === id),
-				);
+				const db = await snapshot(c, ["d:" + id]);
+				await db.change([], db.devices);
 			}, ctx),
 		);
 	}
@@ -217,7 +228,8 @@ export default defineFacet((host) => {
 		authorize: () => Promise<boolean>,
 		expires: number,
 	) {
-		const { key, thing, secrets } = await database(c);
+		const { thing, secrets } = await vault(c);
+		const { key } = await snapshot(c, ["vapid"]);
 		const subject = await activeSubject(c);
 		if (!subject || !key) throw Error("not configured");
 		return withSecret(
@@ -230,6 +242,7 @@ export default defineFacet((host) => {
 					JSON.stringify(body),
 					async () => (await authorize()) && (await activeSubject(c)) === subject,
 					expires,
+					c.abortSignal,
 				),
 			c,
 		);
@@ -248,7 +261,7 @@ export default defineFacet((host) => {
 		d: Device,
 		job?: { session: SessionId; event: Event; project: string; expires: number },
 	) {
-		const { secrets, thing } = await database(c);
+		const { secrets, thing } = await vault(c);
 		const body = job ? { type: "update", path: await sessionPath(c, job.session) } : { type: "test" };
 		const code = await withSecret(
 			secrets,
@@ -261,7 +274,7 @@ export default defineFacet((host) => {
 					async () => {
 						if (c.abortSignal?.aborted || !(await signed(c, d))) return false;
 						if (job && (await projectOf(c, job.session, d.person, job.event)) !== job.project) return false;
-						const db = await database(c);
+						const db = await snapshot(c, ["d:" + d.id, "p:" + d.person]);
 						return (
 							!c.abortSignal?.aborted &&
 							db.devices.some((x) => x.id === d.id && x.login === d.login && x.person === d.person) &&
@@ -297,7 +310,7 @@ export default defineFacet((host) => {
 				const row = await until(activity, (row) => state(row.summary) !== "wait", bounded);
 				if (state(row.summary) !== "send") return;
 			}
-			const db = await database(c);
+			const db = await snapshot(c);
 			await fanOut(
 				db.devices,
 				async (d) => {

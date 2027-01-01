@@ -24,7 +24,19 @@ export function containerConnector(
 			connectMachine(await configFor(machine as ContainerMachineId, ctx), machine, ctx),
 	};
 }
-export async function connectMachine(
+
+// Never trust a prior discovery test: make/configure can be called directly and
+// the target can change. Keep the v1 storage shape readable for existing rows.
+export async function placeConfig(target: LocalConfig, context: Context): Promise<LocalConfig & { cwd: FolderPath }> {
+	const probe = await connectMachine(target, "test", context);
+	try {
+		return { ...target, cwd: probe.host.home };
+	} finally {
+		probe.close();
+	}
+}
+
+async function connectMachine(
 	target: LocalConfig,
 	machine: string,
 	context: Context,
@@ -38,7 +50,7 @@ export async function connectMachine(
 		if (info.os !== "linux") throw containerError(messages.message("notLinux", info.os));
 		uploads = remoteUploadsDir(info);
 		const placed = await placedFolder(env, target.cwd, context);
-		if (!placed.ok) throw placed.error;
+		if (!placed.ok) throw containerError(messages.message("invalidFolder", target.cwd));
 		home = placed.value;
 	} catch (error) {
 		connection.close();

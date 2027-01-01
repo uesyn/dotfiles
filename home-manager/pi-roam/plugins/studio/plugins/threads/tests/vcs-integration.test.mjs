@@ -4,21 +4,23 @@ import assert from "node:assert/strict";
 import { fixtureGit, subset } from "../../../tests/review.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
 import { OneThing, Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
 import { Files } from "@earendil-works/pi-roam/v1/files";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { owner, person, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { owner, person, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { Deliveries, reviewKey } from "../send.ts";
 import { CommentsStore, serveStore } from "../store.ts";
+import { serveVcs } from "../vcs-object.ts";
 import * as local from "../contract.ts";
 
 async function fixture(t, leaveOut = []) {
 	const server = await testServer({ plugins: [await subset(t, ["threads"])], leaveOut }, context);
 	t.after(() => server.close(context));
 	const user = await owner(server, context);
-	const { session, machine } = await server.host.root(async (ctx) => {
+	const createSession = (name) => server.host.root(async (ctx) => {
 		const machine = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
 		const things = await ctx.get(Things, {});
 		const { workspace } = await makeWorkspace(
@@ -26,7 +28,7 @@ async function fixture(t, leaveOut = []) {
 			SessionWorkspace,
 			{
 				workspace: await things.pi({}, ctx),
-				name: "Review test",
+				name,
 				input: { model: null, location: null },
 				by: { kind: "person", person: user.person },
 			},
@@ -34,9 +36,10 @@ async function fixture(t, leaveOut = []) {
 		);
 		return { machine, session: sessionOf(workspace) };
 	}, context);
+	const { session, machine } = await createSession("Review test");
 	const client = await server.client(user, context);
 	const run = (fn) => client.root(async (ctx) => fn(await ctx.get(local.Vcs, { session }), ctx), context);
-	return { server, session, run, at: { machine, folder: server.home } };
+	return { server, session, createSession, user, run, at: { machine, folder: server.home } };
 }
 test("Threads owns both the review API and its stored identities", () => {
 	assert.equal(local.REVIEW_TOOLS, "uesyn__threads__tools");
@@ -60,6 +63,88 @@ test("Threads owns both the review API and its stored identities", () => {
 		new Deliveries(),
 	);
 	assert.deepEqual(tables.sort(), ["uesyn.threads.shared-comments", "uesyn.threads.shared-crops"]);
+});
+
+test("post-commit lookup failure preserves the reply ID; only confirmed removal clears the session", async () => {
+	const events = [];
+	const store = {
+		comments: {},
+		add: async ({ state }) => {
+			events.push(state);
+			return { comment: "saved" };
+		},
+		clear: async ({ session }) => events.push(`clear:${session}`),
+	};
+	let removed = false;
+	const things = {
+		archivedOf: async () => {
+			events.push("lookup");
+			if (!removed) throw new Error("offline");
+			return [];
+		},
+	};
+	let factory;
+	serveVcs({ serve: (_, make) => { factory = make; } }, new Deliveries());
+	const reply = (principal) => {
+		const review = factory({ session: "s" }, principal, {}, {
+			get: (key) => {
+				if (key === CommentsStore) return store;
+				if (key === Things) return things;
+				return { answer: { value: { ticks: ["send", "configure"] } } };
+			},
+			registry: () => ({}),
+			list: () => ({ value: [] }),
+		});
+		return review.reply({ comment: "root", body: "Reply" }, context);
+	};
+	const author = { kind: "person", person: "p" };
+	assert.deepEqual(await reply(author), { comment: "saved", pending: true });
+	assert.deepEqual(await reply({ kind: "worker", session: "s" }), { comment: "saved" });
+	assert.deepEqual(events, ["draft", "lookup", "open", "lookup"]);
+	removed = true;
+	events.length = 0;
+	await assert.rejects(reply(author), /session removed/);
+	assert.deepEqual(events, ["draft", "lookup", "clear:s"]);
+});
+
+test("permanent removal clears only that session’s threads; archiving preserves them", { timeout: 45000 }, async (t) => {
+	const { server, session, createSession, user, at } = await fixture(t);
+	const { session: other } = await createSession("Other review");
+	const things = await thingsStore(server.host, context);
+	const snapshot = "/9j/Af/Z";
+	const seed = (id) => server.host.root(async (ctx) => {
+		const store = await ctx.get(CommentsStore, {});
+		return store.add({
+			session: id,
+			author: { kind: "person", person: user.person },
+			authorName: user.name,
+			state: "draft",
+			body: "Check this area",
+			snapshot,
+			anchor: {
+				machine: at.machine, root: at.folder, path: "example.pdf", side: "new",
+				line: 1, endLine: 1, quote: [""], range: { from: "source", to: "source" },
+				region: { page: 1, left: 0, top: 0, right: 5000, bottom: 5000, hash: "0".repeat(64) },
+			},
+		}, ctx);
+	}, context);
+	const { comment } = await seed(session);
+	const { comment: kept } = await seed(other);
+	const crop = (id, thread) => server.host.root(async (ctx) =>
+		(await ctx.get(CommentsStore, {})).region({ session: id, thread, includeDrafts: true }, ctx), context);
+	const rows = () => server.host.root(async (ctx) =>
+		(await ctx.get(CommentsStore, {})).list({ session, includeDrafts: true }, ctx), context);
+	for (const archived of [true, false]) {
+		const result = await things.setArchived({ parent: things.pi, workspace: session, archived }, context);
+		assert.equal(result.archived, archived);
+		assert.equal((await crop(session, comment)).data, snapshot);
+	}
+	await things.removeWorkspace({ workspace: session }, context);
+	// The removal hook runs asynchronously after the workspace commit.
+	while ((await rows()).length) await delay(20, undefined, { signal: t.signal });
+	await assert.rejects(crop(session, comment));
+	assert.equal((await crop(other, kept)).data, snapshot);
+	assert.deepEqual(server.errors, []);
 });
 
 test("Threads resolves old-side anchors against the standard Git backend", { timeout: 45000 }, async (t) => {

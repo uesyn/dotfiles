@@ -4,7 +4,7 @@ import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments
 import { isDeepStrictEqual } from "node:util";
 import { snapshotVersion, type Version } from "./version.ts";
 import { isCommit, type Comparison } from "../../review-sdk/latest.ts";
-import { machineCall } from "./machine.ts";
+import { reviewCall } from "./machine.ts";
 import type { Personal, ReviewOwner } from "./personal.ts";
 
 // Request-local server inputs only. Recheck the grant and the worktree after
@@ -41,11 +41,10 @@ export async function latestRange(access: Access, ctx: Context, comparison: Comp
 	const placed = await placedOwner(access, ctx);
 	if (!placed) return;
 	const owner = targetOwner(placed, comparison);
-	const previous = await store.read({ owner }, ctx);
-	const result = await machineCall(
+	const previous = await store.lookup({ owner }, ctx);
+	const result = await reviewCall(
 		on,
 		root,
-		"",
 		{ kind: "latest", folder: owner.folder, comparison, observe: true },
 		ctx,
 	);
@@ -81,12 +80,11 @@ export async function confirmLatest(
 	const placed = await placedOwner(access, ctx);
 	if (!placed) return false;
 	const owner = targetOwner(placed, ticket.comparison ?? "latest");
-	const current = await store.read({ owner }, ctx);
+	const current = await store.lookup({ owner }, ctx);
 	if (current?.range.epoch !== ticket.epoch) return false;
-	const { preview } = await machineCall(
+	const { preview } = await reviewCall(
 		on,
 		root,
-		"",
 		{
 			kind: "latest",
 			folder: owner.folder,

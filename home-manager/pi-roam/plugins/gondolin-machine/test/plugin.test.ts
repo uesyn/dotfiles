@@ -106,7 +106,16 @@ it("reserves all VM management for Pi owners, even for workspace admins", async 
 		const machine = await make(owner);
 		const config = { ...DEFAULT_CONFIG, cpus: 3 };
 		await k.holding(owner, k.pi, machine, (ref, ctx) => ref.configure!(config, ctx));
+		await k.holding(owner, k.pi, machine, async (ref, ctx) => {
+			await assert.rejects(
+				ref.configureIfCurrent!({ expected: DEFAULT_CONFIG, config: DEFAULT_CONFIG }, ctx),
+				/Settings changed elsewhere/,
+			);
+			assert.deepEqual(ref.config!.value, config);
+			await ref.configureIfCurrent!({ expected: config, config: DEFAULT_CONFIG }, ctx);
+		});
 		await k.holding(admin, k.pi, machine, async (ref, ctx) => {
+			await assert.rejects(ref.configureIfCurrent!({ expected: DEFAULT_CONFIG, config }, ctx), denied);
 			assert.equal(ref.config!.value, null);
 			await assert.rejects(ref.configure!(config, ctx), denied);
 			await assert.rejects(ref.start!(ctx), denied);

@@ -1,3 +1,4 @@
+import { Button } from "@earendil-works/elanor-react";
 import { slots, useDefaults } from "./preferences.tsx";
 import { CommandScope, ExpandMoreIcon, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { PaneShown } from "@earendil-works/pi-roam/v1/web/layout";
@@ -42,8 +43,8 @@ export function LowerPane({
       style={{ flexBasis: collapsed ? "auto" : `${share}%` }}
     >
       {!collapsed && grip}
-      <button
-        type="button"
+      <Button
+        hierarchy="tertiary"
         className={styles.lowerTitle}
         aria-expanded={!collapsed}
         aria-controls={id}
@@ -52,7 +53,7 @@ export function LowerPane({
         <ExpandMoreIcon />
         <entry.icon />
         <span className={styles.label}>{title}</span>
-      </button>
+      </Button>
       <div id={id} className={styles.lowerBody} data-studio-lower-body="" hidden={collapsed}>
         <PaneShown value={shown && !collapsed}>
           {(entry.keepMounted || (shown && !collapsed)) && (

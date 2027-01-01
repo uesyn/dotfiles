@@ -1,6 +1,6 @@
 # Container machines
 
-In Settings → Machines → New → Container machine, choose Docker, Podman or Apple container, then a **running Linux container**. Review the mounts, networks and published ports before granting access. Leave User blank for the container default; the initial folder defaults to the image's working directory or `/`. Test the connection, then save. Select the machine and folder for a session as with SSH. Sessions on the same machine share its filesystem and processes.
+In Settings → Machines → New → Container machine, choose Docker, Podman or Apple container, then a **running Linux container**. Review the mounts, networks and published ports before granting access. Leave User blank for the container default; the initial folder defaults to the image's working directory or `/`. Test the connection, then save. Creating or updating a machine checks the connection again and stores the working directory as resolved inside the container. Select the machine and folder for a session as with SSH. Sessions on the same machine share its filesystem and processes.
 
 The plugin never creates, starts, stops or removes a container. Configure images, volumes, bind mounts, ports and networks externally. Starting the same container again permits reconnection. A replacement needs explicit reselection, testing and saving: the plugin checks ID and creation time on each new channel. Apple IDs can be reused; don't replace containers during attachment. Existing sessions may need their folder changed after retargeting.
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { groupOf, panesOf, zoomedGroup } from "@earendil-works/pi-roam/v1/web/layout";
 import {
+  applyCenter,
   arrange,
   chat,
   close,
@@ -248,9 +249,31 @@ test("Phone shortcuts are ordered independently of recency and keep previews aft
   assert.equal(toggleMobilePin(a, chat), a);
 });
 
-test("layouts with unsupported navigation panes are rejected", () => {
-  for (const part of ["pi.files.pane", "pi.vcs.changes"])
-    assert.equal(parseLayout(open(initial, side(part), "right")), undefined);
+test("addressed panes hidden from Studio menus retain their routes on reload", () => {
+  for (const part of ["pi.files.pane", "pi.vcs.changes"]) {
+    const pane = side(part);
+    const piece = part === "pi.files.pane" ? ["1", "machine", "folder"] : ["2"];
+    const layout = open(initial, pane, "right", {}, piece);
+    valid(layout);
+    assert.deepEqual(find(parseLayout(layout), pane).piece, piece);
+  }
+});
+
+test("a registry gap neither reopens closed center tabs nor consumes unseen defaults", () => {
+  const configured = [info.part, changes.part];
+  const first = applyCenter(initial, configured, [info]);
+  assert.equal(first.focus, chat);
+  assert.deepEqual(first.center, [info.part]);
+  const closed = close(first, [ids(first, info)]);
+  assert.equal(applyCenter(closed, configured, []), closed);
+  const restored = applyCenter(parseLayout(closed), configured, [info, changes]);
+  assert.equal(find(restored, info), undefined);
+  assert.ok(find(restored, changes));
+  assert.equal(restored.focus, chat);
+  assert.equal(applyCenter(restored, configured, [info, changes]), restored);
+  // Explicit removal and re-addition is different from losing a plugin.
+  const removed = applyCenter(restored, [changes.part], [changes]);
+  assert.ok(find(applyCenter(removed, configured, [info, changes]), info));
 });
 
 test("Terminal toggle preserves placement without folding other views", () => {

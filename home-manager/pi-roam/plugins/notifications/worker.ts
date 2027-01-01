@@ -2,7 +2,8 @@ import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { defineExtension, GenerationTask, hook, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { events, p } from "./contract.ts";
+import { events } from "./contract.ts";
+import { notificationsPlugin as p } from "./plugin.ts";
 import { transition } from "./policy.ts";
 
 export default defineFacet((host) =>

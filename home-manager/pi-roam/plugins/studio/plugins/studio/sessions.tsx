@@ -167,8 +167,8 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
   return (
     <li className={styles.folder}>
       <div className={styles.project}>
-        <button
-          type="button"
+        <Button
+          hierarchy="tertiary"
           title={child.name}
           className={styles.name}
           aria-expanded={expanded}
@@ -177,7 +177,7 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
           {expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
           {expanded ? <FolderOpenIcon /> : <FolderIcon />}
           <span>{child.name}</span>
-        </button>
+        </Button>
         {project && <Create place={child.workspace} row={row} />}
         {project && (
           <IconButton
@@ -240,8 +240,8 @@ function Level({
             access: child.presence.access,
           }}
         >
-          <button
-            type="button"
+          <Button
+            hierarchy="tertiary"
             className={styles.session}
             title={child.name}
             data-studio-session={id}
@@ -265,7 +265,7 @@ function Level({
               <BranchLabel session={sessionOf(id)} />
             </span>
             <TimeAgo at={child.presence.touchedAt} className={styles.time} />
-          </button>
+          </Button>
         </SessionRow>
       );
     return child.leaf ? null : <Folder key={id} child={child} path={[...path, id]} active={active} />;
@@ -274,8 +274,8 @@ function Level({
   return (
     <>
       <div className={styles.project}>
-        <button
-          type="button"
+        <Button
+          hierarchy="tertiary"
           className={styles.name}
           data-studio-global=""
           aria-expanded={expanded}
@@ -284,7 +284,7 @@ function Level({
           {expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
           <AppsIcon />
           <span>{t("global")}</span>
-        </button>
+        </Button>
         <Create place={root} />
       </div>
       {expanded && <ul>{rows.filter((child) => child.kind === SessionWorkspace.name).map(renderChild)}</ul>}

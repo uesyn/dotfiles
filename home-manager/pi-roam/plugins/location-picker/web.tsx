@@ -73,8 +73,7 @@ function Picker(props: LocationPickerProps) {
     browse(value.machine, true);
   }
   function press() {
-    if (!open) return browse(machine, false);
-    open({
+    open?.({
       title: t("change"),
       page: (
         <>
@@ -85,7 +84,10 @@ function Picker(props: LocationPickerProps) {
     });
   }
   const label = useLabel(props, location, machine);
-  if (!props.onChange) return <span className={styles.label}>{label}</span>;
+  const description = look === "phrase" ? location?.folder : undefined;
+  if (!props.onChange || !open) {
+    return <span className={styles.label} title={description}>{label}</span>;
+  }
   return (
     <>
       {look === "icon" ? (
@@ -97,7 +99,8 @@ function Picker(props: LocationPickerProps) {
           hierarchy="tertiary"
           className={styles.trigger}
           data-location-trigger={look}
-          title={label}
+          aria-description={description}
+          title={description ?? label}
           onClick={press}
         >
           {look === "pill" && <ComputerIcon />}

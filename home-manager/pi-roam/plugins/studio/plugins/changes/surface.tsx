@@ -231,10 +231,10 @@ function ComparisonView(props: Place & Selection) {
 	);
 }
 
-type PickerProps = { origin: Place & Selection; api: PlainAccess<typeof Latest>; at: At; blocked?: boolean };
+type PickerProps = { origin: Place & Selection; api: PlainAccess<typeof Latest>; at: At };
 function ComparisonPicker(props: PickerProps) {
 	const { t } = useMessages(messages);
-	const { origin, blocked } = props;
+	const { origin } = props;
 	const target = origin.comparison;
 	return (
 		<PickerShell
@@ -245,7 +245,7 @@ function ComparisonPicker(props: PickerProps) {
 					density="compact"
 					data-review-target={target}
 					aria-haspopup="dialog"
-					disabled={origin.switching || origin.editing > 0 || blocked}
+					disabled={origin.switching || origin.editing > 0}
 				>
 					{isCommit(target) ? target.slice(0, 8) : target === "staged" ? t("staged") : t("latest")} ▾
 				</Button>
@@ -339,7 +339,6 @@ function Queue(props: Shared) {
 	const { origin, session, api, at, data, busy, failed, reload, counts } = props;
 	const { t, locale } = useMessages(messages);
 	const checkedAt = new Date(data.checkedAt).toLocaleTimeString(locale);
-	const action = useAction(api);
 
 	const Threads = useComponent(ReviewThreads);
 	const versions = useMemo(() => new Map(data.rows.map((r) => [r.path, r.stamp])), [data.rows]);
@@ -395,13 +394,31 @@ function Queue(props: Shared) {
 	function back() {
 		setTabs((old) => ({ ...old, reading: false }));
 	}
+	// Filtering can unmount a row mid-undo. Keep its lock and any refusal in
+	// the queue, but allow unrelated paths to proceed independently.
+	const undo = useAction(api);
+	const inFlight = useRef(new Set<string>());
+	const [undoing, setUndoing] = useState(() => new Set<string>());
 	function open(row: LatestRow) {
-		activate(row.path);
+		if (!inFlight.current.has(row.path)) activate(row.path);
+	}
+	async function mark(row: LatestRow) {
+		if (row.state !== "reviewed") return open(row);
+		const { path, generation: expected } = row;
+		const pending = inFlight.current;
+		if (pending.has(path)) return;
+		pending.add(path);
+		setUndoing(new Set(pending));
+		const result = await undo.overlap((ctx) =>
+			api.undo({ at, comparison: origin.comparison, epoch: data.epoch, path, expected }, ctx),
+		);
+		pending.delete(path);
+		setUndoing(new Set(pending));
+		if (result.kind === "failed") reload();
 	}
 	const [refine, setRefine] = useState(false);
 	const refined = !!(search || threaded || git.length);
-	const blocked = busy || action.pending;
-	const { epoch, base, root } = data;
+	const { base, root } = data;
 	const comments = useCallback((path: string) => counts?.get(appendedPath(root, path)!) ?? 0, [counts, root]);
 	const groups = new Map<LatestRow["state"], number>(),
 		kinds = new Map<LatestRow["status"], number>();
@@ -425,16 +442,6 @@ function Queue(props: Shared) {
 		[sequence, filters, git, threaded, comments, query],
 	);
 	const statesByPath = useMemo(() => new Map(data.rows.map((row) => [row.path, row.state])), [data.rows]);
-	async function mark(row: LatestRow) {
-		if (row.state !== "reviewed") {
-			open(row);
-			return;
-		}
-		const result = await action.run((ctx) =>
-			api.undo({ at, comparison: origin.comparison, epoch, path: row.path, expected: row.generation }, ctx),
-		);
-		if (result.kind !== "done") reload();
-	}
 	const tabList = (mobile: boolean) =>
 		paths.map((path) => {
 			const state = statesByPath.get(path);
@@ -478,13 +485,13 @@ function Queue(props: Shared) {
 		<>
 			{gone && <small role="status">{t("gone")}</small>}
 			{failed && <small role="alert">{t("offline", checkedAt)}</small>}
-			{action.error && <ErrorLine text={action.error} />}
+			{undo.error && <ErrorLine text={undo.error} />}
 			{data.partial && <small role="alert">{t("more")}</small>}
 			{origin.bar &&
 				createPortal(
 					<>
 						<div className={styles.range}>
-							<ComparisonPicker origin={origin} at={at} api={api} blocked={action.pending} />
+							<ComparisonPicker origin={origin} at={at} api={api} />
 						</div>
 						<span className={layout.space} />
 						{Threads && (
@@ -559,7 +566,7 @@ function Queue(props: Shared) {
 							<label>
 								<Checkbox.Root
 									data-review-include-untracked=""
-									disabled={!!origin.editing || busy || action.pending}
+									disabled={!!origin.editing || busy}
 									checked={origin.comparison === "latest"}
 									onCheckedChange={(v) => origin.select(v ? "latest" : "tracked")}
 								>
@@ -632,53 +639,17 @@ function Queue(props: Shared) {
 								)}
 								{!rows.length && <p>{t("noMatches")}</p>}
 								<Candidates rows={rows} label={t("tree")} current={selected}>
-									{(r, name) => {
-										const disabled = blocked || !r.stamp;
-										const count = comments(r.path);
-										return (
-											<FileTree.Item
-												data-review-state={r.state}
-												data-review-path={r.path}
-												aria-disabled={disabled}
-												onKeyDown={(ev) => {
-													if (
-														ev.target !== ev.currentTarget ||
-														ev.altKey ||
-														ev.ctrlKey ||
-														ev.metaKey ||
-														(ev.key !== "Enter" && ev.key !== " ")
-													)
-														return;
-													ev.preventDefault();
-													if (!disabled) open(r);
-												}}
-												onClick={() => {
-													if (!disabled) open(r);
-												}}
-											>
-												<FileTree.ItemIcon />
-												<FileTree.ItemLabel>{name}</FileTree.ItemLabel>
-												<small title={t(r.status)} data-git-status={r.status}>
-													{r.status[0].toUpperCase()}
-												</small>
-												{count > 0 && <small>{t("statusCount", t("threads"), count)}</small>}
-												{(r.state === "again" || r.state === "unknown") && (
-													<small className={styles.warning}>● {t(r.state)}</small>
-												)}
-												<Checkbox.Root
-													data-review-check={r.path}
-													checked={r.state === "reviewed"}
-													disabled={disabled}
-													aria-label={t("toggle", r.path)}
-													onClick={(ev) => ev.stopPropagation()}
-													onKeyDown={(ev) => ev.stopPropagation()}
-													onCheckedChange={() => void mark(r)}
-												>
-													<Checkbox.Indicator />
-												</Checkbox.Root>
-											</FileTree.Item>
-										);
-									}}
+									{(row, name) => (
+										<ReviewItem
+											key={row.path}
+											disabled={busy || !row.stamp || undoing.has(row.path)}
+											mark={mark}
+											row={row}
+											name={name}
+											count={comments(row.path)}
+											open={open}
+										/>
+									)}
 								</Candidates>
 							</>
 						)}
@@ -711,6 +682,7 @@ function Queue(props: Shared) {
 						>
 							<Document
 								{...props}
+								undoing={undoing}
 								resumeKey={JSON.stringify([scope, path])}
 								shown={path === selected}
 								path={path}
@@ -726,7 +698,70 @@ function Queue(props: Shared) {
 		</>
 	);
 }
+function ReviewItem({
+	disabled,
+	mark,
+	row,
+	name,
+	count,
+	open,
+}: {
+	disabled: boolean;
+	mark: (row: LatestRow) => void;
+	row: LatestRow;
+	name: string;
+	count: number;
+	open: (row: LatestRow) => void;
+}) {
+	const { t } = useMessages(messages);
+	const reviewed = row.state === "reviewed";
+	return (
+		<FileTree.Item
+			data-review-state={row.state}
+			data-review-path={row.path}
+			aria-disabled={disabled}
+			onKeyDown={(ev) => {
+				if (
+					ev.target !== ev.currentTarget ||
+					ev.altKey ||
+					ev.ctrlKey ||
+					ev.metaKey ||
+					(ev.key !== "Enter" && ev.key !== " ")
+				)
+					return;
+				ev.preventDefault();
+				if (!disabled) open(row);
+			}}
+			onClick={() => {
+				if (!disabled) open(row);
+			}}
+		>
+			<FileTree.ItemIcon />
+			<FileTree.ItemLabel>{name}</FileTree.ItemLabel>
+			<small title={t(row.status)} data-git-status={row.status}>
+				{row.status[0].toUpperCase()}
+			</small>
+			{count > 0 && <small>{t("statusCount", t("threads"), count)}</small>}
+			{(row.state === "again" || row.state === "unknown") && (
+				<small className={styles.warning}>● {t(row.state)}</small>
+			)}
+			<Checkbox.Root
+				data-review-check={row.path}
+				checked={reviewed}
+				disabled={disabled}
+				aria-label={t(reviewed ? "undoFile" : "openFile", row.path)}
+				onClick={(ev) => ev.stopPropagation()}
+				onKeyDown={(ev) => ev.stopPropagation()}
+				onCheckedChange={() => mark(row)}
+			>
+				<Checkbox.Indicator />
+			</Checkbox.Root>
+		</FileTree.Item>
+	);
+}
+
 function Document({
+	undoing,
 	resumeKey,
 	shown,
 	origin,
@@ -743,6 +778,7 @@ function Document({
 	open,
 	back,
 }: Shared & {
+	undoing: ReadonlySet<string>;
 	resumeKey: string;
 	shown: boolean;
 	path: string;
@@ -796,7 +832,7 @@ function Document({
 		(!current ||
 			current.stamp !== opened.preview.stamp ||
 			current.generation !== opened.row.generation + Number(confirmed === opened.preview.display));
-	const locked = blocked || snapshot.kind !== "ready" || snapshot.stale;
+	const locked = blocked || undoing.has(path) || snapshot.kind !== "ready" || snapshot.stale;
 	async function mark(row: LatestRow) {
 		if (blocked) return;
 		if (!opened || locked || stale) return;
@@ -862,7 +898,7 @@ function Document({
 						<Button density="compact" onClick={back}>
 							{t("back")}
 						</Button>
-						<Button density="compact" onClick={() => reopen({ view })}>
+						<Button density="compact" disabled={undoing.has(path)} onClick={() => reopen({ view })}>
 							{t("reopen")}
 						</Button>
 					</>
@@ -892,7 +928,7 @@ function Document({
 							<div role="alert" data-review-stale="">
 								{t("staleView")}{" "}
 								{current?.stamp && (
-									<Button density="compact" disabled={blocked} onClick={() => reopen({ view })}>
+									<Button density="compact" disabled={blocked || undoing.has(path)} onClick={() => reopen({ view })}>
 										{t("reopen")}
 									</Button>
 								)}
@@ -933,7 +969,7 @@ function Document({
 								</div>
 								<IconButton
 									aria-label={t("prevFile")}
-									disabled={blocked || !previous?.stamp}
+									disabled={blocked || !previous?.stamp || undoing.has(previous.path)}
 									onClick={() => previous && open(previous)}
 								>
 									<ChevronLeftIcon />
@@ -945,7 +981,7 @@ function Document({
 								)}
 								<IconButton
 									aria-label={t("nextFile")}
-									disabled={blocked || !next?.stamp}
+									disabled={blocked || !next?.stamp || undoing.has(next.path)}
 									onClick={() => next && open(next)}
 								>
 									<ChevronRightIcon />

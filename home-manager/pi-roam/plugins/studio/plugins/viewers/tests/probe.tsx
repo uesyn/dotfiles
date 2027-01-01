@@ -104,6 +104,13 @@ function Broken({ publish }: Binding) {
 }
 export default defineFacet((_host, self) =>
 	collect(self, ViewerExtensions, [
+		{
+			id: "probe.predicate",
+			accepts: (r: Resource) => {
+				if (r.path.endsWith("example.ts")) throw new Error("Probe predicate failure");
+				return false;
+			},
+		},
 		{ id: "probe.area", accepts: (r: Resource) => r.path.endsWith(".pdf"), annotations: Area },
 		{ id: "probe.diagnostic", accepts: (r: Resource) => !r.path.endsWith(".pdf"), annotations: Diagnostic },
 		{

@@ -23,7 +23,7 @@ import {
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { firstOffered, ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { FirstLogin, LocationPicker, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Worktrees, type Source, type Target } from "./contract.ts";
 import { worktreeSessionPlugin } from "./plugin.ts";
 import { messages } from "./messages.ts";
@@ -120,34 +120,44 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 	const api = hold.kind === "ready" ? hold.held.plain : undefined;
 	const { overlap } = useAction();
 	const [revision, refresh] = useState(0);
-	const [scan, scanned] = useState<{ key: string; source?: Source | null; error?: string }>();
-	const key = JSON.stringify([machine, folder, revision]);
+	const [scan, scanned] = useState<{ key: string; revision: number; source?: Source | null; error?: string }>();
+	const key = JSON.stringify([machine, folder]);
+	// A Git probe is a point-in-time check, not a live branch list. Recheck on
+	// return from another window, without disturbing a checkout or a retry.
+	useEffect(() => {
+		if (!api || created || action.pending) return;
+		const recheck = () => refresh((n) => n + 1);
+		window.addEventListener("focus", recheck);
+		return () => window.removeEventListener("focus", recheck);
+	}, [api, created, action.pending]);
 	useEffect(() => {
 		if (created || !api || !folder) return;
-		let live = true;
-		void overlap((ctx) => api.source({ folder }, ctx)).then((result) => {
-			if (!live) return;
-			scanned(result.kind === "done" ? { key, source: result.value } : { key, error: result.error });
+		const controller = new AbortController();
+		void overlap((ctx) => api.source({ folder }, withAbortSignal(controller.signal, ctx))).then((result) => {
+			if (controller.signal.aborted) return;
+			scanned(result.kind === "done" ? { key, revision, source: result.value } : { key, revision, error: result.error });
 		});
-		return () => {
-			live = false;
-		};
-	}, [api, created, folder, key, overlap]);
-	const result = api && scan?.key === key ? scan : undefined;
-	const repo = result?.source;
+		return () => controller.abort();
+	}, [api, created, folder, key, revision, overlap]);
+	// Keep the same folder's inputs mounted during a refresh so focus and selection
+	// survive. Only a result from the current revision may enable Start.
+	const snapshot = api && scan?.key === key ? scan : undefined;
+	const result = snapshot?.revision === revision ? snapshot : undefined;
+	const repo = snapshot?.source;
 	const [local, setLocal] = useState(false);
 	const [branch, setBranch] = useState(randomBranch);
 	const [base, setBase] = useState("");
 
 	const [stage, setStage] = useState<"checking" | "creatingTree" | "creatingSession">("creatingSession");
 	const life = useRef<AbortController | null>(null);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const controller = new AbortController();
 		life.current = controller;
 		return () => controller.abort();
 	}, []);
 	// An unavailable worktree must never silently switch the user to Local.
-	const confirmLocal = (!git || result?.source === null) && !local;
+	const [confirmed, confirm] = useState<{ key: string; revision: number }>();
+	const confirmLocal = (!git || result?.source === null) && (confirmed?.key !== key || confirmed.revision !== revision);
 	const newTree = !!repo && !local;
 	const commit = base ? repo?.branches.find((b) => b.name === base)?.commit : repo?.head;
 	const duplicate = repo?.branches.some((b) => b.name === branch);
@@ -167,6 +177,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 		!action.pending &&
 		(created || !newTree || (commit && branch.trim() && !duplicate));
 	function move(to: LocationChoice) {
+		refresh((n) => n + 1);
 		pick(
 			project && preset?.kind === "folder" && to.kind === "folder" && to.location.machine === preset.location.machine
 				? preset
@@ -298,8 +309,8 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 					{waiting && <RowNote>{t("checkingFolder")}</RowNote>}
 					{result?.source === null && <RowNote>{t("notRepo")}</RowNote>}
 					{!git && <RowNote>{t("noRepo")}</RowNote>}
-					{confirmLocal && (
-						<Button hierarchy="secondary" onClick={() => setLocal(true)}>
+					{ready && confirmLocal && (
+						<Button hierarchy="secondary" onClick={() => confirm({ key, revision })}>
 							{t("useLocal")}
 						</Button>
 					)}
@@ -345,6 +356,7 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 											data={{ "data-start-branch": "" }}
 										/>
 									</RowList>
+									{base && !commit && <RowNote>{t("missingBase", base)}</RowNote>}
 									{duplicate && <RowNote>{t("duplicate")}</RowNote>}
 								</>
 							)}

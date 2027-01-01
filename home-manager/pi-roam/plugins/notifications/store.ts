@@ -11,19 +11,21 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { checkLocks, effectsOpen, policySnapshot, OneThing } from "@earendil-works/pi-roam/v1/server";
 import { validSubject } from "./policy.ts";
-import { service, p } from "./contract.ts";
+import { service } from "./contract.ts";
+import { notificationsPlugin as p } from "./plugin.ts";
 const fields = { key: str(), data: str() };
 const table = p.table("records", { version: 1, columns: fields, key: ["key"] });
 export const contactFields = { subject: str({ max: 512 }) };
 const contactTable = p.table("contact", { version: 1, columns: { key: str(), subject: str() }, key: ["key"] });
 const singleton = { key: "service" };
 export const Store = p.local("records-store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		contact: method(obj({}), obj({ ...contactFields, locked: bool(), open: bool() })),
 		setContact: method(obj({ ...contactFields, expected: opt(contactFields.subject) })),
 		all: method(obj({}), arr(obj(fields))),
+		lookup: method(obj({ keys: arr(str()) }), arr(obj(fields))),
 		change: method(obj({ put: arr(obj(fields)), remove: arr(str()) })),
 	},
 });
@@ -54,6 +56,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					);
 					tx.put(contacts, { ...singleton, subject });
 					return null;
+				}, ctx),
+			lookup: ({ keys }, ctx) =>
+				self.tx(async (tx) => {
+					const result = [];
+					for (const key of keys) {
+						const record = await tx.get(rows, { key });
+						if (record) result.push(record);
+					}
+					return result;
 				}, ctx),
 			all: async (_, ctx) => {
 				const result = [];

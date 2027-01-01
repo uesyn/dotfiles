@@ -27,7 +27,7 @@
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
-@media (width < 4calc(4 * var(--semantic-dimension-size-large))) {
+@media (pointer: coarse) {
 	.cancel {
 		min-block-size: var(--semantic-dimension-size-x-large);
 	}
@@ -45,6 +45,7 @@
 
 /* The card's media: the comment, its replies and the form, set in from the card's edge. */
 .threadBody {
+	min-inline-size: 0;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
@@ -69,6 +70,7 @@
 
 .replyHead {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-block-size: var(--semantic-dimension-size-medium);
@@ -88,7 +90,7 @@
 	font: var(--semantic-typography-ui-tertiary);
 }
 
-.replyTools {
+.commentTools {
 	display: inline-flex;
 	margin-inline-start: auto;
 }

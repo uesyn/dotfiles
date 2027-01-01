@@ -19,6 +19,10 @@ import {
 	useNarrowViewport,
 	useHeld,
 	useAction,
+	type Access,
+	Menu,
+	ErrorLine,
+	CheckIcon,
 	ChatBubbleIcon,
 	ConfirmSheet,
 	DeleteIcon,
@@ -135,7 +139,7 @@ function Threads(place: Place) {
 	const hold = useHeld(History, place, ["threads", "loaded", "partial"]);
 	const ready = hold.kind === "ready" ? hold.held : undefined,
 		send = ready?.can.send;
-	const { run, overlap, pending } = useAction(ready);
+	const [sending, setSending] = useState<Set<string>>(() => new Set());
 	const [selected, select] = useState<string>(),
 		[deleting, remove] = useState<string>();
 	const [drafts, setDrafts] = useState<string[]>([]);
@@ -183,35 +187,64 @@ function Threads(place: Place) {
 		]);
 		choose(next);
 	}
+	function draftSending(id: string, pending: boolean) {
+		setSending((old) => {
+			const next = new Set(old);
+			if (pending) next.add(id);
+			else next.delete(id);
+			return next;
+		});
+		// Pin the implicit selection before the worker publishes a new row.
+		if (pending) select(id);
+	}
+	const labels = options.map((item, i) => {
+		const text = item.history[0]?.question || item.waiting || t("newQuestion");
+		return t("historyEntry", i + 1, Array.from(text.slice(0, 52)).slice(0, 26).join(""));
+	});
+	const current = labels[options.findIndex((item) => item.thread === thread)]!;
 	return (
 		<div data-btw="" className={styles.box}>
 			<header className={styles.bar}>
 				{(rows.length > 0 || drafts.length > 1) && (
-					<label className={styles.history} title={t("history")}>
-						<HistoryIcon />
-						<select
-							aria-label={t("history")}
-							value={thread}
-							onChange={(e) => choose(e.target.value)}
-						>
-							{options.map((item, i) => (
-								<option key={item.thread} value={item.thread}>
-									{i + 1} ·{" "}
-									{(item.history[0]?.question || item.waiting || t("newQuestion")).slice(
-										0,
-										26,
-									)}
-								</option>
-							))}
-						</select>
-					</label>
+					<Menu.Root>
+						<Menu.Trigger render={
+							<ActionButton
+								className={styles.history}
+								aria-label={t("history", current)}
+								title={t("history", current)}
+								data-btw-history=""
+								hierarchy="tertiary"
+								density="compact"
+								iconStart={<HistoryIcon />}
+							/>
+						}>
+							<span className={styles.historyLabel}>{current}</span>
+						</Menu.Trigger>
+						<Menu.Portal>
+							<Menu.Positioner align="start">
+								<Menu.Popup className={styles.historyMenu}>
+									{options.map((item, i) => (
+										<Menu.Item
+											key={item.thread}
+											data-btw-option={i}
+											aria-current={thread === item.thread}
+											icon={thread === item.thread ? <CheckIcon /> : undefined}
+											onClick={() => choose(item.thread)}
+										>
+											<span className={styles.optionLabel}>{labels[i]}</span>
+										</Menu.Item>
+									))}
+								</Menu.Popup>
+							</Menu.Positioner>
+						</Menu.Portal>
+					</Menu.Root>
 				)}
 				<ActionButton
 					aria-label={t("newQuestion")}
 					hierarchy="tertiary"
 					density="compact"
 					iconStart={<AddIcon />}
-					disabled={pending || (!reusable && drafts.length >= 32)}
+					disabled={!reusable && drafts.length >= 32}
 					onClick={start}
 				>
 					<span className={styles.newLabel}>{t("newQuestion")}</span>
@@ -220,7 +253,7 @@ function Threads(place: Place) {
 					(options.length > 1 || nonempty.has(thread)) && (
 						<IconButton
 							hierarchy="tertiary"
-							disabled={pending}
+							disabled={sending.has(thread)}
 							aria-label={t("discardDraft")}
 							title={t("discardDraft")}
 							onClick={() => {
@@ -284,30 +317,12 @@ function Threads(place: Place) {
 						active={id === thread}
 						row={row}
 						partial={ready.data.partial.find((x) => x.task === row.task)?.text}
-						pending={pending}
-						stop={() =>
-							void overlap((ctx) =>
-								send.stop({ thread: id, task: row.task }, ctx),
-							)
-						}
-						submit={async (question) => {
-							const result = await run((ctx) =>
-								send.start(
-									{
-										thread: local ? "" : id,
-										turn: row.history.length,
-										question,
-									},
-									ctx,
-								),
-							);
-							if (result.kind !== "done")
-								return result.kind === "failed" ? result.error : t("sending");
-							if (local) {
-								discard(id);
-								choose(result.value.thread);
-							}
-							return "";
+						send={send}
+						onSending={(pending) => draftSending(id, pending)}
+						onStored={(stored) => {
+							discard(id);
+							// A delayed reply must not switch away from another thread.
+							select((current) => (current === id ? stored : current));
 						}}
 					/>
 				);
@@ -331,21 +346,24 @@ function Chat({
 	onDraft,
 	row,
 	partial,
-	pending,
-	submit,
-	stop,
+	send,
+	onSending,
+	onStored,
 	active,
 }: {
 	onDraft: ((filled: boolean) => void) | undefined;
 	active: boolean;
 	row: Thread;
 	partial: string | undefined;
-	pending: boolean;
-	submit: (question: string) => Promise<string>;
-	stop: () => void;
+	send: Access<typeof History, "send">;
+	onSending: (pending: boolean) => void;
+	onStored: (thread: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { history, waiting } = row;
+	const { history, waiting, thread, task } = row;
+	const start = useAction(send);
+	const stop = useAction(send);
+	const local = !!onDraft;
 	const [draft, edit] = useState(""),
 		[error, fail] = useState(""),
 		[follow, stick] = useState(true);
@@ -372,7 +390,7 @@ function Chat({
 		if (active && shown && follow) bottom();
 	}, [history, waiting, partial, active, shown, follow, error]);
 	async function ask(text: string) {
-		if (pending || !text.trim()) return;
+		if (start.pending || !text.trim()) return;
 		const question = text.trim();
 		if (question.length > 16000) {
 			fail(t("tooLong"));
@@ -382,9 +400,22 @@ function Chat({
 		stick(true);
 		field.current?.focus();
 		edit("");
-		const problem = await submit(question);
-		if (problem) {
-			fail(problem);
+		if (local) onSending(true);
+		const result = await start.run((ctx) =>
+			send.start(
+				{ thread: local ? "" : thread, turn: history.length, question },
+				ctx,
+			),
+		);
+		if (local) onSending(false);
+		if (result.kind === "done") {
+			if (local) {
+				// The stored row replaces this editor. Only carry its focus forward.
+				if (field.current?.contains(document.activeElement)) requestFocus(true);
+				onStored(result.value.thread);
+			}
+		} else {
+			fail(result.kind === "failed" ? result.error : t("sending"));
 			edit((x) => (x ? question + "\n" + x : question));
 		}
 	}
@@ -393,6 +424,7 @@ function Chat({
 			<div className={styles.viewportLog}>
 				<div
 					data-btw-log=""
+					data-selectable={active ? "" : undefined}
 					className={styles.log}
 					ref={log}
 					onScroll={(e) => {
@@ -440,7 +472,7 @@ function Chat({
 							/>
 						</div>
 					)}
-					{error && <p role="alert">{error}</p>}
+					{error && <ErrorLine text={error} />}
 				</div>
 				{!follow && (
 					<IconButton
@@ -455,6 +487,7 @@ function Chat({
 				)}
 			</div>
 			<Composer.Root
+				readOnly={local && start.pending}
 				value={draft ? [draft] : []}
 				toText={(v) => v.join("")}
 				onValueChange={(v) => {
@@ -487,12 +520,19 @@ function Chat({
 								<Composer.Stop
 									aria-label={t("stop")}
 									semantic="information"
-									onClick={stop}
+									disabled={stop.pending}
+									onClick={async () => {
+										fail("");
+										const result = await stop.run((ctx) =>
+											send.stop({ thread, task }, ctx),
+										);
+										if (result.kind === "failed") fail(result.error);
+									}}
 								/>
 							) : (
 								<Composer.Submit
 									aria-label={t("send")}
-									disabled={!draft.trim() || pending}
+									disabled={!draft.trim() || start.pending}
 								/>
 							)}
 						</Composer.Controls>

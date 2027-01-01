@@ -349,6 +349,17 @@ test(
 			context,
 		);
 		assert.deepEqual(rows.map(r => r.comment), [sent.comment, comment]);
+		// Cancelling a thread deletion preserves its replies. Confirming a reply deletes only that reply.
+		const thread = `[data-source-lines] [data-vcs-thread="${sent.comment}"]`;
+		await b.click(`${thread} [data-vcs-remove]`);
+		await b.wait(`document.body.innerText.includes("Remove this thread?")`);
+		await b.click("[data-things-confirm-cancel]");
+		await b.wait(`!(${shown("[data-things-confirm-go]")})`);
+		await b.click(`${thread} article [data-vcs-remove]`);
+		await b.wait(`document.body.innerText.includes("Remove this reply?")`);
+		await b.click("[data-things-confirm-go]");
+		await b.wait(`!(${shown(`${thread} [data-vcs-comment="${comment}"]`)}) && ${shown(thread)}`);
+
 		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
 		await b.wait(shown(row("nested")));
 		await b.click(row("nested"));

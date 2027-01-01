@@ -21,6 +21,8 @@ for (const studio of [false, true]) {
       const b = page.browser;
       const sample = join(page.server.home, "sample");
       mkdirSync(join(sample, "inner"), { recursive: true });
+      const deep = "wide-".repeat(24);
+      if (!studio) mkdirSync(join(sample, deep, ".hidden"), { recursive: true });
       await page.open(studio ? "/?app=uesyn.studio.app" : "/?app=pi.coding.app");
       const wait = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
       const click = async (selector) => {
@@ -63,6 +65,10 @@ for (const studio of [false, true]) {
         await click(trigger);
         await click(browse);
         await wait(child);
+        assert.equal(
+          await b.evaluate(`getComputedStyle(document.querySelector('[data-location-path]')).userSelect`),
+          "text",
+        );
         for (const scheme of ["light", "dark"]) {
           await b.colorScheme(scheme);
           assert.ok(
@@ -73,6 +79,20 @@ for (const studio of [false, true]) {
         }
         await b.click(child);
         await wait('[data-location-child="inner"]');
+        if (!studio) {
+          // Navigation reveals the last crumb. Toggling hidden folders must not undo a manual scroll.
+          await click(`[data-location-child="${deep}"]`);
+          const crumbs = `document.querySelector('[data-location-crumbs]')`;
+          await b.wait(
+            `document.querySelector('[data-location-path]').innerText.endsWith('${deep}') && ${crumbs}.scrollLeft > 0`,
+          );
+          await b.evaluate(`${crumbs}.scrollLeft = 0`);
+          await click("[data-location-hidden]");
+          await wait('[data-location-child=".hidden"]');
+          assert.equal(await b.evaluate(`${crumbs}.scrollLeft`), 0);
+          await click("[data-location-back]");
+          await wait('[data-location-child="inner"]');
+        }
         await click("[data-location-back]");
         await wait(child);
         if (studio && viewport === DESKTOP) {

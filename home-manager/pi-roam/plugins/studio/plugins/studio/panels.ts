@@ -24,7 +24,7 @@ import {
 import type { SideOpenOptions } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { Side } from "./lower.tsx";
 import type { Edge } from "./placement.ts";
-import { stockNavigation, type Zone } from "./view-preferences.ts";
+import type { Zone } from "./view-preferences.ts";
 
 export const chat = "transcript" as PaneId;
 export type View = {
@@ -82,7 +82,6 @@ export function parseLayout(value: unknown): Layout | undefined {
       !v.pane ||
       v.pane === chat ||
       seen.has(v.pane) ||
-      stockNavigation(v.part) ||
       (v.dialog !== undefined && v.dialog !== true) ||
       !strings(v.piece) ||
       !(
@@ -389,6 +388,17 @@ export function open(
   }
   return background ? next : phone ? selectMobile(next, id) : show(next, id);
 }
+// Keep the once-per-session marker across registry gaps. A new default
+// only becomes applied when its view is available for the first time.
+export function applyCenter(layout: Layout, configured: string[], targets: Side[]): Layout {
+  const center = configured.filter((id) => layout.center.includes(id) || targets.some((p) => p.part === id));
+  if (same(center, layout.center)) return layout;
+  let next = layout;
+  for (const p of targets)
+    if (!layout.center.includes(p.part)) next = open(next, p, "center", { focus: false });
+  return { ...next, center };
+}
+
 // The Terminal shortcut hides a view, not its processes or neighbouring views.
 export function hideTerminal(layout: Layout, id: PaneId): Layout {
   if (layout.activeDialog === id) return dismissDialog(layout);

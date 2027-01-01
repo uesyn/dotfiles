@@ -5,5 +5,5 @@
 	"title": "Threads",
 	"description": "Contextual conversations with agents on source files, Git diffs, images and PDF documents.",
 	"icon": "call_split",
-	"requires": ["pi.environments", "pi.harness", "pi.sign-in", "pi.files", "pi.vcs"]
+	"requires": ["pi.environments", "pi.harness", "pi.sessions", "pi.sign-in", "pi.files", "pi.vcs"]
 }

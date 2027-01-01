@@ -1,7 +1,11 @@
 import { Button, Field, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
+	CheckRow,
 	ComputerIcon,
+	ConfirmSheet,
+	PickRow,
+	RowList,
 	ErrorLine,
 	type MakeProps,
 	type ThingSettingsProps,
@@ -13,7 +17,7 @@ import {
 	useWatch,
 	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { DEFAULT_CONFIG, GondolinMachine, type LocalConfig } from "./contract.ts";
 import { messages, pluginTexts } from "./messages.ts";
 import { compilePolicy, evaluatePolicy, PolicyError, validatePolicy } from "./network/policy.js";
@@ -135,31 +139,59 @@ export function configOf(d: Draft): LocalConfig | undefined {
 	return config;
 }
 
+const actionOptions = (t: Translate) => (["allow", "deny"] as const).map(value => ({ value, label: t(value) }));
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"];
+const methodChoice = (value: Condition["value"]) => METHODS.includes(String(value)) ? String(value) : "custom";
 function GroupEditor({ t = messages, group, disabled, onChange, label, depth = 1 }: { t?: Translate; group: Group; disabled: boolean; onChange: (group: Group) => void; label: string; depth?: number }) {
 	const replace = (index: number, node: Group | Condition) => onChange({ ...group, children: group.children.map((child, i) => i === index ? node : child) });
 	return <fieldset className={styles.policyGroup} disabled={disabled}>
 		<legend>{label}</legend>
-		<label>{t("match")} <select value={group.operator} onChange={(e) => onChange({ ...group, operator: e.target.value as Group["operator"] })}>
-			<option value="and">{t("and")}</option><option value="or">{t("or")}</option>
-		</select></label>
+		<RowList>
+			<PickRow label={t("match")} value={group.operator}
+				options={(["and", "or"] as const).map(value => ({ value, label: t(value) }))}
+				onPick={disabled ? undefined : operator => onChange({ ...group, operator })} />
+		</RowList>
 		{group.children.length === 0 && <p className={styles.policyError} role="alert">{t("emptyGroup")}</p>}
 		{group.children.map((child, index) => {
 			const error = child.type === "condition" && policyError({ defaultAction: "deny", rules: [{ action: "allow", condition: { type: "group", operator: "and", children: [child] } }] }, t);
 			return <div className={styles.policyChild} key={index}>
 				{child.type === "group" ? <GroupEditor t={t} group={child} disabled={disabled} depth={depth + 1} label={t("group", index + 1)} onChange={(node) => replace(index, node)} /> :
-					<div className={styles.conditionRow}>
-						<label>{t("field")} <select value={child.field} onChange={(e) => replace(index, newCondition(e.target.value as Condition["field"]))}>
-							<option value="host">{t("host")}</option><option value="method">{t("method")}</option><option value="path">{t("path")}</option><option value="protocol">{t("protocol")}</option><option value="port">{t("port")}</option>
-						</select></label>
-						{(child.field === "host" || child.field === "path") && <label>{t("matches")} <select value={child.operator} onChange={(e) => replace(index, { ...child, operator: e.target.value as Condition["operator"] })}>
-							<option value="exact">{t("exact")}</option>{child.field === "host" ? <><option value="domain">{t("domain")}</option><option value="subdomain">{t("subdomain")}</option><option value="wildcard">{t("wildcard")}</option></> : <><option value="directory">{t("directory")}</option><option value="prefix">{t("prefix")}</option></>}
-						</select></label>}
-						{child.field === "protocol" ? <label>{t("protocol")} <select value={child.value} onChange={(e) => replace(index, { ...child, value: e.target.value })}><option value="http">HTTP</option><option value="https">HTTPS</option></select></label> : child.field === "method" ? <>
-							<label>{t("method")} <select value={METHODS.includes(String(child.value)) ? child.value : "custom"} onChange={(e) => replace(index, { ...child, value: e.target.value === "custom" ? "" : e.target.value })}>{METHODS.map(method => <option key={method} value={method}>{method}</option>)}<option value="custom">{t("custom")}</option></select></label>
-							{!METHODS.includes(String(child.value)) && <label>{t("customMethod")} <Input value={String(child.value)} onValueChange={value => replace(index, { ...child, value })} /></label>}
-						</> : <label>{t("fieldValue", t(child.field))} <input className={styles.conditionValue} type={child.field === "port" ? "number" : "text"} min={child.field === "port" ? 1 : undefined} max={child.field === "port" ? 65535 : undefined} maxLength={child.field === "port" ? undefined : 4096} value={child.value} placeholder={child.field === "host" ? t("exampleHost") : child.field === "path" ? t("examplePath") : undefined} onChange={(e) => replace(index, { ...child, value: child.field === "port" ? Number(e.target.value) : e.target.value })} /></label>}
-					</div>}
+					<Stack align="stretch" gap="small">
+						<RowList>
+							<PickRow<Condition["field"]> label={t("field")} value={child.field}
+								options={(["host", "method", "path", "protocol", "port"] as const).map(value => ({ value, label: t(value) }))}
+								onPick={disabled ? undefined : field => {
+									if (field !== child.field) replace(index, newCondition(field));
+								}} />
+							{(child.field === "host" || child.field === "path") && (
+								<PickRow<Condition["operator"]> label={t("matches")} value={child.operator}
+									options={(child.field === "host" ? ["exact", "domain", "subdomain", "wildcard"] as const : ["exact", "directory", "prefix"] as const)
+										.map(value => ({ value, label: t(value) }))}
+									onPick={disabled ? undefined : operator => replace(index, { ...child, operator })} />
+							)}
+							{child.field === "protocol" && (
+								<PickRow label={t("protocol")} value={String(child.value)}
+									options={[{ value: "http", label: "HTTP" }, { value: "https", label: "HTTPS" }]}
+									onPick={disabled ? undefined : value => replace(index, { ...child, value })} />
+							)}
+							{child.field === "method" && (
+								<PickRow label={t("method")} value={methodChoice(child.value)}
+									options={[...METHODS.map(value => ({ value, label: value })), { value: "custom", label: t("custom") }]}
+									onPick={disabled ? undefined : value => {
+										if (value !== methodChoice(child.value)) replace(index, { ...child, value: value === "custom" ? "" : value });
+									}} />
+							)}
+						</RowList>
+						{child.field !== "protocol" && (child.field !== "method" || methodChoice(child.value) === "custom") && (
+							<Field.Root>
+								<Field.Label>{child.field === "method" ? t("customMethod") : t("fieldValue", t(child.field))}</Field.Label>
+								<Input disabled={disabled} value={String(child.value)} maxLength={4096}
+									inputMode={child.field === "port" ? "numeric" : "text"}
+									placeholder={child.field === "host" ? t("exampleHost") : child.field === "path" ? t("examplePath") : undefined}
+									onValueChange={value => replace(index, { ...child, value: child.field === "port" && /^\d+$/.test(value) ? Number(value) : value })} />
+							</Field.Root>
+						)}
+					</Stack>}
 				{error && child.type === "condition" && <p className={styles.policyError}>{t("checkField", t(child.field), error)}</p>}
 				<Button type="button" hierarchy="secondary" density="compact" onClick={() => onChange({ ...group, children: group.children.filter((_, i) => i !== index) })}>{child.type === "group" ? t("removeGroup", index + 1) : t("removeCondition", index + 1)}</Button>
 			</div>;
@@ -213,12 +245,19 @@ export function NetworkPolicyEditor({ t = messages, policy, disabled, onChange }
 		<h3 className={styles.sectionTitle}>{t("networkPolicy")}</h3>
 		<p className={styles.description}>{t("networkHelp")}</p>
 		<p className={styles.description}>{t("networkHints")}</p>
-		<label>{t("defaultAction")} <select disabled={disabled} value={policy.defaultAction} onChange={(e) => onChange({ ...policy, defaultAction: e.target.value as Policy["defaultAction"] })}><option value="allow">{t("allow")}</option><option value="deny">{t("deny")}</option></select></label>
+		<RowList>
+			<PickRow label={t("defaultAction")} value={policy.defaultAction} options={actionOptions(t)}
+				onPick={disabled ? undefined : defaultAction => onChange({ ...policy, defaultAction })} />
+		</RowList>
 		<p className={styles.description}>{policy.defaultAction === "allow" ? t("otherwiseAllow") : t("otherwiseDeny")}</p>
 		{policy.rules.length === 0 && <p className={styles.description}>{t("noRulesDefault")}</p>}
 		{policy.rules.map((rule, index) => <fieldset className={styles.card} disabled={disabled} key={index}>
 			<legend className={styles.cardTitle}>{t("rule", index + 1)} · {rule.action === "allow" ? t("allowResult") : t("denyResult")}{rule.name ? ` · ${rule.name}` : ""}</legend>
-			<div className={styles.conditionRow}><label>{t("action")} <select value={rule.action} onChange={(e) => updateRule(index, { ...rule, action: e.target.value as "allow" | "deny" })}><option value="allow">{t("allow")}</option><option value="deny">{t("deny")}</option></select></label>
+			<RowList>
+				<PickRow label={t("action")} value={rule.action} options={actionOptions(t)}
+					onPick={disabled ? undefined : action => updateRule(index, { ...rule, action })} />
+			</RowList>
+			<div className={styles.conditionRow}>
 			<label>{t("ruleName")} <Input value={rule.name ?? ""} maxLength={100} onValueChange={name => { const {name: _, ...rest} = rule; updateRule(index, name ? { ...rest, name } : rest); }} /></label></div>
 			<details open><summary>{t("editConditions")}</summary><GroupEditor t={t} group={rule.condition} label={t("when")} disabled={disabled} onChange={(condition) => updateRule(index, { ...rule, condition })} /></details>
 			<div className={styles.policyActions}><Button type="button" hierarchy="secondary" density="compact" disabled={index === 0} onClick={() => move(index, -1)}>{t("moveUp", index + 1)}</Button><Button type="button" hierarchy="secondary" density="compact" disabled={index === policy.rules.length - 1} onClick={() => move(index, 1)}>{t("moveDown", index + 1)}</Button><Button type="button" hierarchy="secondary" density="compact" disabled={policy.rules.length >= 256} onClick={() => onChange({ ...policy, rules: [...policy.rules.slice(0, index + 1), structuredClone(rule), ...policy.rules.slice(index + 1)] })}>{t("duplicateRule", index + 1)}</Button><Button type="button" hierarchy="secondary" density="compact" onClick={() => onChange({ ...policy, rules: policy.rules.filter((_, i) => i !== index) })}>{t("removeRule", index + 1)}</Button></div>
@@ -242,8 +281,6 @@ function SavedNetworkPolicy({ t = messages, policy }: { t?: Translate; policy: P
 
 type FieldsProps = { t?: Translate; draft: Draft; setDraft: (draft: Draft) => void; disabled: boolean };
 export function Fields({ t = messages, draft, setDraft, disabled }: FieldsProps) {
-	const nextMount = useRef(Math.max(-1, ...draft.mounts.map((row) => row.id)) + 1);
-	const nextEnv = useRef(Math.max(-1, ...draft.env.map((row) => row.id)) + 1);
 	const changeMount = (id: number, patch: Partial<Mount>) =>
 		setDraft({ ...draft, mounts: draft.mounts.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
 	const changeEnv = (id: number, patch: Partial<Env>) =>
@@ -327,15 +364,10 @@ export function Fields({ t = messages, draft, setDraft, disabled }: FieldsProps)
 										<Field.Description>{t("vmPath")}</Field.Description>
 									</Field.Root>
 								</div>
-								<label>
-									<input
-										type="checkbox"
-										checked={row.readOnly}
-										disabled={disabled}
-										onChange={(e) => changeMount(row.id, { readOnly: e.target.checked })}
-									/>{" "}
-									{t("readOnly")}
-								</label>
+								<RowList>
+									<CheckRow label={t("readOnly")} checked={row.readOnly} disabled={disabled}
+										onChange={readOnly => changeMount(row.id, { readOnly })} />
+								</RowList>
 								<Button
 									type="button"
 									hierarchy="tertiary"
@@ -356,7 +388,7 @@ export function Fields({ t = messages, draft, setDraft, disabled }: FieldsProps)
 								...draft,
 								mounts: [
 									...draft.mounts,
-									{ id: nextMount.current++, host: "", guest: "/workspace", readOnly: true },
+									{ id: Math.max(-1, ...draft.mounts.map(row => row.id)) + 1, host: "", guest: "/workspace", readOnly: true },
 								],
 							})
 						}
@@ -380,32 +412,20 @@ export function Fields({ t = messages, draft, setDraft, disabled }: FieldsProps)
 							onValueChange={(image: string) => setDraft({ ...draft, image })}
 						/>
 					</Field.Root>
-					<label>
-						{t("backend")}{" "}
-						<select
-							value={draft.vmm}
-							disabled={disabled}
-							onChange={(e) => setDraft({ ...draft, vmm: e.target.value })}
-						>
-							<option value="">{t("defaultValue")}</option>
-							<option value="qemu">QEMU</option>
-							<option value="krun">krun</option>
-							<option value="firecracker">Firecracker</option>
-						</select>
-					</label>
-					<label>
-						{t("rootMode")}{" "}
-						<select
-							value={draft.rootfsMode}
-							disabled={disabled}
-							onChange={(e) => setDraft({ ...draft, rootfsMode: e.target.value })}
-						>
-							<option value="">{t("defaultValue")}</option>
-							<option value="memory">{t("memory")}</option>
-							<option value="cow">{t("cow")}</option>
-							<option value="readonly">{t("readonly")}</option>
-						</select>
-					</label>
+					<RowList>
+						<PickRow label={t("backend")} value={draft.vmm}
+							options={[
+								{ value: "", label: t("defaultValue") }, { value: "qemu", label: "QEMU" },
+								{ value: "krun", label: "krun" }, { value: "firecracker", label: "Firecracker" },
+							]}
+							onPick={disabled ? undefined : vmm => setDraft({ ...draft, vmm })} />
+						<PickRow label={t("rootMode")} value={draft.rootfsMode}
+							options={[
+								{ value: "", label: t("defaultValue") }, { value: "memory", label: t("memory") },
+								{ value: "cow", label: t("cow") }, { value: "readonly", label: t("readonly") },
+							]}
+							onPick={disabled ? undefined : rootfsMode => setDraft({ ...draft, rootfsMode })} />
+					</RowList>
 					<Field.Root>
 						<Field.Label>{t("rootSize")}</Field.Label>
 						<Input
@@ -465,7 +485,7 @@ export function Fields({ t = messages, draft, setDraft, disabled }: FieldsProps)
 						hierarchy="secondary"
 						disabled={disabled}
 						onClick={() =>
-							setDraft({ ...draft, env: [...draft.env, { id: nextEnv.current++, name: "", value: "" }] })
+							setDraft({ ...draft, env: [...draft.env, { id: draft.env.reduce((n, row) => Math.max(n, row.id + 1), 0), name: "", value: "" }] })
 						}
 					>
 						{t("addVariable")}
@@ -523,7 +543,7 @@ export function LifecycleControls({
 	onStart: () => void;
 	onAskStop: () => void;
 	onCancelStop: () => void;
-	onStop: () => void;
+	onStop: () => Promise<void>;
 }) {
 	return (
 		<section className={styles.card} aria-label={t("status")}>
@@ -545,7 +565,7 @@ export function LifecycleControls({
 			{state === "unknown" || state === "stop_failed" ? (
 			<Stack align="start" gap="small">
 				<Text>{state === "unknown" ? t("unknown") : t("stopFailed")} {t("locked")}</Text>
-				{canEdit ? <Button type="button" disabled={pending} pending={pending} onClick={onStop}>{t("retry")}</Button> : null}
+				{canEdit ? <Button type="button" disabled={pending} pending={pending} onClick={() => void onStop()}>{t("retry")}</Button> : null}
 			</Stack>
 			) : null}
 			{state === "error" ? (
@@ -562,41 +582,25 @@ export function LifecycleControls({
 						</Button>
 					) : null}
 					{canEdit && confirming ? (
-						<section className={styles.confirm} aria-label={t("confirmStop")}>
-							<Text>{t("disconnect")}</Text>
-							<Text>
-								{t("fileWarning")}
-							</Text>
+						<ConfirmSheet
+							title={t("confirmStop")}
+							act={t("stop")}
+							text={<>{t("disconnect")}<br />{t("fileWarning")}</>}
+							onClose={onCancelStop}
+							onConfirm={onStop}
+						>
 							<h4>{t("configuredFolders")}</h4>
-							{mounts.length === 0 ? (
-								<Text>
-									{t("noMounts")}
-								</Text>
-							) : (
-								<>
-									<Text>
-										{t("mountWarning")}
-									</Text>
-									<ul className={styles.mountSummary}>
-										{mounts.map((mount) => (
-											<li key={mount.guest}>
-												{t("vm")} <code className={styles.path}>{mount.guest}</code> → {t("host")}{" "}
-												<code className={styles.path}>{mount.host}</code> (
-												{mount.readOnly ? t("mountReadOnly") : t("mountWritable")})
-											</li>
-										))}
-									</ul>
-								</>
+							<Text>{mounts.length ? t("mountWarning") : t("noMounts")}</Text>
+							{mounts.length > 0 && (
+								<ul className={styles.mountSummary}>
+									{mounts.map((mount) => (
+										<li className={styles.path} key={mount.guest}>
+											{t("mountMapping", mount.guest, mount.host, mount.readOnly ? t("mountReadOnly") : t("mountWritable"))}
+										</li>
+									))}
+								</ul>
 							)}
-							<Stack direction="row" gap="small" wrap="wrap">
-								<Button type="button" hierarchy="tertiary" disabled={pending} onClick={onCancelStop}>
-									{t("cancel")}
-								</Button>
-								<Button type="button" disabled={pending} pending={pending} onClick={onStop}>
-									{t("stop")}
-								</Button>
-							</Stack>
-						</section>
+						</ConfirmSheet>
 					) : null}
 				</Stack>
 			) : null}
@@ -684,6 +688,13 @@ function LocalSettings({ held, readOnly }: ThingSettingsProps<typeof GondolinMac
 	if (current === undefined) return null;
 	return <SettingsForm held={held} current={current} state={state} readOnly={readOnly} />;
 }
+// A pristine form follows the live value. Only an actual edit pins the snapshot
+// for the conditional write, including edits that are not valid configs yet.
+type Changes = { expected: LocalConfig; draft: Draft };
+export function draftChanges(expected: LocalConfig, draft: Draft): Changes | undefined {
+	return JSON.stringify(draft) === JSON.stringify(draftOf(expected)) ? undefined : { expected, draft };
+}
+
 function SettingsForm({
 	held,
 	current,
@@ -694,12 +705,16 @@ function SettingsForm({
 	state: VmState | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const [draft, setDraft] = useState(() => draftOf(current));
+	const [changes, setChanges] = useState<Changes>();
+	const draft = changes?.draft ?? draftOf(current);
+	const conflict = !!changes && JSON.stringify(changes.expected) !== JSON.stringify(current);
+	const setDraft = (value: Draft) => setChanges(draftChanges(changes?.expected ?? current, value));
 	const [confirming, setConfirming] = useState(false);
 	const action = useAction(held);
 	const edit = readOnly ? undefined : held.can.edit;
 	const config = configOf(draft);
-	const unchanged = JSON.stringify(config) === JSON.stringify(configOf(draftOf(current)));
+	const unchanged = !changes;
+	if (confirming && state !== "running") setConfirming(false);
 	return (
 		<Stack align="stretch" gap="small">
 			<LifecycleControls
@@ -715,17 +730,14 @@ function SettingsForm({
 				onStart={() => {
 					if (edit) void action.run((ctx) => edit.start(ctx));
 				}}
-				onStop={() => {
-					if (edit)
-						void action
-							.run((ctx) => edit.stop(ctx))
-							.then((result) => {
-								if (result.kind === "done") setConfirming(false);
-							});
+				onStop={async () => {
+					// The sheet unmounts at “stopping”; keep pending and any reconnect error on the form.
+					if (edit) await action.run(ctx => edit.stop(ctx));
 				}}
 			/>
+			{conflict && <ErrorLine text={t("settingsChanged")} />}
 			{state === "stopped" && edit !== undefined ? (
-				<Fields t={t} draft={draft} setDraft={setDraft} disabled={!settingsEnabled(state, true, action.pending)} />
+				<Fields t={t} draft={draft} setDraft={setDraft} disabled={conflict || !settingsEnabled(state, true, action.pending)} />
 			) : (
 				<SavedSummary t={t} config={current} />
 			)}
@@ -733,10 +745,14 @@ function SettingsForm({
 				<Stack direction="row" gap="small" wrap="wrap">
 					<Button
 						type="button"
-						disabled={!settingsEnabled(state, true, action.pending) || config === undefined || unchanged}
+						disabled={!settingsEnabled(state, true, action.pending) || conflict || config === undefined || unchanged}
 						pending={action.pending}
 						onClick={() => {
-							if (config !== undefined) void action.run((ctx) => edit.configure(config, ctx));
+							if (!changes || !config || conflict) return;
+							void action.run(ctx => edit.configureIfCurrent({ expected: changes.expected, config }, ctx))
+								.then(result => {
+									if (result.kind === "done") setChanges(undefined);
+								});
 						}}
 					>
 						{t("save")}
@@ -745,7 +761,7 @@ function SettingsForm({
 						type="button"
 						hierarchy="tertiary"
 						disabled={!settingsEnabled(state, true, action.pending) || unchanged}
-						onClick={() => setDraft(draftOf(current))}
+						onClick={() => setChanges(undefined)}
 					>
 						{t("discard")}
 					</Button>

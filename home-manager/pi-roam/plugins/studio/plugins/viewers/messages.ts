@@ -33,7 +33,9 @@ export const messages = viewers.messages({
 		unavailable: (label: string) => `${label} unavailable`,
 		cancel: "Cancel",
 		tool: "Annotation tool",
+		currentTool: (name: string) => `Annotation tool: ${name}`,
 		selectTool: "Select a tool",
+		noTool: "No tool",
 		invalid: (id: string) => `Invalid annotations: ${id}`,
 	},
 	ja: {
@@ -68,7 +70,9 @@ export const messages = viewers.messages({
 		unavailable: (label: string) => `${label} を利用できません`,
 		cancel: "キャンセル",
 		tool: "注釈ツール",
+		currentTool: (name: string) => `注釈ツール：${name}`,
 		selectTool: "ツールを選択",
+		noTool: "ツールなし",
 		invalid: (id: string) => `無効な注釈: ${id}`,
 	},
 });

@@ -18,5 +18,10 @@
 	},
 	"exports": {
 		"./contract": "./contract.ts"
-	}
+	},
+	"description": "Attach existing Docker, Podman and Apple containers for Pi Roam sessions.",
+	"license": "Apache-2.0",
+	"keywords": [
+		"pi-roam-plugin"
+	]
 }

@@ -102,6 +102,11 @@ export function Browser({
   );
 }
 
+// The path key remounts this element on navigation. A stable ref leaves manual scrolling alone.
+function revealCurrentFolder(el: HTMLDivElement | null) {
+  if (el) el.scrollLeft = el.scrollWidth;
+}
+
 function Folders({ workspace, machine, location, pick, close }: Props & { machine: MachineId }) {
   const { t } = useMessages(messages);
   const text = useMessageText();
@@ -121,7 +126,9 @@ function Folders({ workspace, machine, location, pick, close }: Props & { machin
       return (
         <>
           <ErrorLine text={action.error ?? (read.message ? text(read.message) : read.details)} />
-          <Button onClick={() => void action.run((ctx) => held.plain.refresh({}, ctx))}>{t("retry")}</Button>
+          <Button disabled={action.pending} onClick={() => void action.run((ctx) => held.plain.refresh({}, ctx))}>
+            {t("retry")}
+          </Button>
         </>
       );
     return (
@@ -160,13 +167,7 @@ function Folders({ workspace, machine, location, pick, close }: Props & { machin
         >
           <ArrowUpwardIcon />
         </IconButton>
-        <div
-          className={styles.crumbs}
-          key={path}
-          ref={(el) => {
-            if (el) el.scrollLeft = el.scrollWidth;
-          }}
-        >
+        <div className={styles.crumbs} data-location-crumbs="" key={path} ref={revealCurrentFolder}>
           {crumbs.map(({ name, target }) => (
             <Button hierarchy="tertiary" key={target} onClick={() => go(target)}>
               {name}
@@ -223,19 +224,22 @@ function Listing({ api, workspace, machine, path, hidden, showHidden, go, pick, 
       current.current = false;
     };
   }, []);
-  const action = useAction(held);
+  // Paging/retrying belongs to FolderListing. Resolving or creating the target belongs
+  // to Files and must remain independent of the list, even when hidden changes.
+  const listing = useAction(held);
+  const target = useAction(api);
   const [query, filter] = useState("");
   const [name, edit] = useState<string>();
   const { status, entries } = held?.data ?? {};
   const words = query.trim();
   const rows = words ? entries?.rows.filter((row) => matchesWords(row.name, words)) : entries?.rows;
-  const ready = status?.kind === "read" && !action.pending;
+  const ready = status?.kind === "read" && !target.pending;
   const child =
     name?.trim() && !/[\\/\0]/.test(name) && !/^\.{1,2}$/.test(name.trim())
       ? appendedPath(path, name.trim())
       : undefined;
   return (
-    <fieldset className={styles.stack} disabled={action.pending}>
+    <fieldset className={styles.stack} aria-label={t("folders")} disabled={target.pending && name !== undefined}>
       <SearchField placeholder={t("filter")} clearLabel={t("clear")} value={query} onChange={filter} />
       <div className={styles.entries}>
         {list.kind === "unavailable" ? (
@@ -245,7 +249,9 @@ function Listing({ api, workspace, machine, path, hidden, showHidden, go, pick, 
         ) : status?.kind === "failed" && held ? (
           <>
             <ErrorLine text={status.message ? text(status.message) : status.details} />
-            <Button onClick={() => void action.run((ctx) => held.plain.refresh({}, ctx))}>{t("retry")}</Button>
+            <Button disabled={listing.pending} onClick={() => void listing.run((ctx) => held.plain.refresh({}, ctx))}>
+              {t("retry")}
+            </Button>
           </>
         ) : (
           <RowList>
@@ -263,7 +269,8 @@ function Listing({ api, workspace, machine, path, hidden, showHidden, go, pick, 
               <ChoiceRow
                 Icon={undefined}
                 name={t("more")}
-                onChoose={() => void action.run((ctx) => held.plain.more({}, ctx))}
+                disabled={listing.pending}
+                onChoose={() => void listing.run((ctx) => held.plain.more({}, ctx))}
               />
             ) : (
               !rows?.length && <RowNote>{t(status?.kind === "read" ? "empty" : "loading")}</RowNote>
@@ -271,8 +278,14 @@ function Listing({ api, workspace, machine, path, hidden, showHidden, go, pick, 
           </RowList>
         )}
       </div>
+      {listing.error && <ErrorLine text={listing.error} />}
       <RowList>
-        <SwitchRow label={t("hidden")} checked={hidden} onChange={showHidden} />
+        <SwitchRow
+          data={{ "data-location-hidden": "" }}
+          label={t("hidden")}
+          checked={hidden}
+          onChange={showHidden}
+        />
         {name === undefined ? (
           <ChoiceRow Icon={AddIcon} name={t("newFolder")} disabled={!ready} onChoose={() => edit("")} />
         ) : (
@@ -282,7 +295,7 @@ function Listing({ api, workspace, machine, path, hidden, showHidden, go, pick, 
       <div className={styles.path} data-location-path="" aria-live="polite">
         {path}
       </div>
-      {action.error && <ErrorLine text={action.error} />}
+      {target.error && <ErrorLine text={target.error} />}
       <div className={styles.actions}>
         <Button hierarchy="tertiary" onClick={() => (name === undefined ? close() : edit(undefined))}>
           {t("cancel")}
@@ -293,7 +306,7 @@ function Listing({ api, workspace, machine, path, hidden, showHidden, go, pick, 
             disabled={!child || !ready}
             onClick={() => {
               if (child)
-                void action.run(async (ctx) => {
+                void target.run(async (ctx) => {
                   const folder = await api.makeFolder({ path: child }, ctx);
                   if (current.current) go(folder);
                 });
@@ -307,7 +320,7 @@ function Listing({ api, workspace, machine, path, hidden, showHidden, go, pick, 
             data-location-pick=""
             disabled={!ready}
             onClick={() => {
-              void action.run(async (ctx) => {
+              void target.run(async (ctx) => {
                 const folder = await api.folder({ path }, ctx);
                 if (current.current) pick({ machine, folder });
               });

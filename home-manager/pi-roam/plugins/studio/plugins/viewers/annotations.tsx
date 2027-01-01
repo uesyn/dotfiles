@@ -12,7 +12,7 @@ import {
 	type ReactElement,
 } from "react";
 import { messages } from "./messages.ts";
-import { useComponent, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { CheckIcon, ExpandMoreIcon, Menu, useComponent, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
 	ReviewAnnotations,
 	type RenderProps,
@@ -35,16 +35,25 @@ import {
 import { isMedia } from "../../review-sdk/media.ts";
 
 // Errors in an optional contribution must not replace the document or its siblings.
-class Boundary extends Component<{ children: ReactNode; label: string; cancel?: () => void }, { failed: boolean }> {
+export class Boundary extends Component<
+	{ children: ReactNode; label: string; cancel?: () => void; fallback?: ReactNode },
+	{ failed: boolean }
+> {
 	state = { failed: false };
 	static getDerivedStateFromError() {
 		return { failed: true };
 	}
 	render() {
-		return this.state.failed ? <Unavailable label={this.props.label} cancel={this.props.cancel} /> : this.props.children;
+		if (!this.state.failed) return this.props.children;
+		return (
+			<>
+				<Unavailable label={this.props.label} cancel={this.props.cancel} />
+				{this.props.fallback}
+			</>
+		);
 	}
 }
-function Unavailable({ label, cancel }: { label: string; cancel?: () => void }) {
+export function Unavailable({ label, cancel }: { label: string; cancel?: () => void }) {
 	const { t } = useMessages(messages);
 	return (
 		<small role="alert">
@@ -197,19 +206,41 @@ export function Host({
 				</Boundary>
 			))}
 			{tools.length > 1 && (
-				<select
-					aria-label={t("tool")}
-					disabled={blocked}
-					value={writer?.id ?? ""}
-					onChange={(e) => choose(e.target.value)}
-				>
-					<option value="">{t("selectTool")}</option>
-					{tools.map((e) => (
-						<option key={e.id} value={e.id}>
-							{e.tool!.label}
-						</option>
-					))}
-				</select>
+				<Menu.Root>
+					<Menu.Trigger
+						disabled={blocked}
+						render={
+							<Button
+								density="compact"
+								hierarchy="tertiary"
+								iconEnd={<ExpandMoreIcon />}
+								data-viewer-tool=""
+								aria-label={writer?.tool ? t("currentTool", writer.tool.label) : t("tool")}
+							/>
+						}
+					>
+						{writer?.tool?.label ?? t("selectTool")}
+					</Menu.Trigger>
+					<Menu.Portal>
+						<Menu.Positioner>
+							<Menu.Popup>
+								{[undefined, ...tools].map((entry) => (
+									<Menu.Item
+										key={entry?.id ?? ""}
+										data-viewer-tool-option={entry?.id ?? ""}
+										role="menuitemradio"
+										aria-checked={writer === entry}
+										icon={writer === entry ? <CheckIcon /> : <span />}
+										disabled={blocked}
+										onClick={() => choose(entry?.id ?? "")}
+									>
+										{entry?.tool?.label ?? t("noTool")}
+									</Menu.Item>
+								))}
+							</Menu.Popup>
+						</Menu.Positioner>
+					</Menu.Portal>
+				</Menu.Root>
 			)}
 		</>
 	);

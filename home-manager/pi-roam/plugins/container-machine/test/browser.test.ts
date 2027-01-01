@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, owner, thingsStore } from "@earendil-works/pi-roam/v1/testing";
+import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { ContainerMachine } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -42,6 +42,18 @@ it(
 				);
 				assert.equal(found, true, `enabled button not found: ${label}`);
 			};
+			for (const viewport of [DESKTOP, PHONE]) {
+				await page.browser.size(viewport);
+				for (const value of ["light", "dark"]) {
+					await page.browser.call("Emulation.setEmulatedMedia", {
+						features: [{ name: "prefers-color-scheme", value }],
+					});
+					await waitFor(`(() => {
+						const form = document.querySelector('fieldset[aria-label="Container machine"]');
+						return form && form.querySelectorAll('input').length === 2 && form.scrollWidth <= form.clientWidth + 1;
+					})()`);
+				}
+			}
 			await clickText("Test connection");
 			await waitFor('document.body.innerText.includes("Connected · /tmp")');
 			await clickText("Save and reconnect");

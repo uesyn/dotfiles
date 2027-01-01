@@ -11,7 +11,7 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	padding: var(--semantic-dimension-space-padding-small);
 }
-.bar span:first-child {
+.bar > span:first-child {
 	flex: 1;
 	white-space: nowrap;
 	overflow: hidden;

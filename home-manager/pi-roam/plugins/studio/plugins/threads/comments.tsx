@@ -5,6 +5,7 @@ import { Button, FileCard, IconButton, Text, TextArea } from "@earendil-works/el
 import type { Context, SessionId } from "@earendil-works/pi-roam/v1";
 import {
 	CheckIcon,
+	ConfirmPopover,
 	DeleteIcon,
 	EditIcon,
 	ErrorLine,
@@ -108,7 +109,6 @@ export const ThreadCard = memo(function ThreadCard({
 						{resolved ? <UndoIcon /> : <CheckIcon />}
 					</IconButton>
 				)}
-				{editable && !editing ? <CommentActions comment={start} onEdit={() => setEditing(true)} review={review} /> : null}
 			</FileCard.Actions>
 			<FileCard.Media showLessLabel={t("showLess")} showMoreLabel={t("showMore")}>
 				<div className={styles.threadBody}>
@@ -117,6 +117,11 @@ export const ThreadCard = memo(function ThreadCard({
 					) : null}
 					{can.send && !editing && start.state === "draft" && <Retry review={review} comment={start} />}
 					<CommentText comment={start} editing={editable && editing} onDone={() => setEditing(false)} review={review} />
+					{editable && !editing && (
+						<div className={styles.commentTools}>
+							<CommentActions comment={start} onEdit={() => setEditing(true)} review={review} />
+						</div>
+					)}
 					{replies.map((reply) => (
 						<Reply can={can} comment={reply} key={reply.comment} review={review} />
 					))}
@@ -154,22 +159,25 @@ function CommentActions({
 	readonly onEdit: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(review);
+	const reply = !!comment.parent;
 	return (
 		<>
 			<IconButton aria-label={t("edit")} data-vcs-edit="" density="default" hierarchy="tertiary" onClick={onEdit}>
 				<EditIcon />
 			</IconButton>
-			<IconButton
-				aria-label={t("remove")}
-				data-vcs-remove=""
-				density="default"
-				disabled={action.pending}
-				hierarchy="tertiary"
-				onClick={() => void action.run((ctx) => review.remove({ comment: comment.comment }, ctx))}
-			>
-				<DeleteIcon />
-			</IconButton>
+			<ConfirmPopover
+				trigger={
+					<IconButton aria-label={t("remove")} data-vcs-remove="" density="default" hierarchy="tertiary">
+						<DeleteIcon />
+					</IconButton>
+				}
+				title={reply ? t("removeReplyTitle") : t("removeThreadTitle")}
+				text={reply ? t("removeReplyText") : t("removeThreadText")}
+				act={t("remove")}
+				onConfirm={async (ctx) => {
+					await review.remove({ comment: comment.comment }, ctx);
+				}}
+			/>
 		</>
 	);
 }
@@ -241,7 +249,7 @@ const Reply = memo(function Reply({ comment, review, can }: { comment: Comment; 
 					{comment.state === "draft" ? ` · ${t("unconfirmed")}` : null}
 				</Text>
 				{editable && !editing ? (
-					<span className={styles.replyTools}>
+					<span className={styles.commentTools}>
 						<CommentActions comment={comment} onEdit={() => setEditing(true)} review={review} />
 					</span>
 				) : null}

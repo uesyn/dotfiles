@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { mkdir, symlink, writeFile, mkdtemp, cp, rm } from "node:fs/promises";
+import { mkdir, symlink, readFile, writeFile, mkdtemp, cp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -42,6 +42,15 @@ for (const mode of [
 		const suite = mode === "studio" && process.env.STUDIO_SUITE;
 		const root = suite ? resolve(suite) : await subset(t, names);
 		const plugins = [root];
+		if (mode === "studio-tabs") {
+			// In the isolated copy only, let the test delay and refuse one Undo.
+			// All other calls, including the subsequent retry, use the real service.
+			const file = join(root, "plugins/changes/surface.tsx");
+			const source = await readFile(file, "utf8");
+			const staged = source.replaceAll("api.undo(", "(window.testUndo ?? api.undo)(");
+			assert.notEqual(staged, source);
+			await writeFile(file, staged);
+		}
 		if (mode === "providers" || mode === "media-providers") {
 			const dir = await mkdtemp(join(tmpdir(), "viewer-probe-"));
 			t.after(() => rm(dir, { force: true, recursive: true }));
@@ -143,6 +152,15 @@ for (const mode of [
 		t.after(() => h.close(ctx));
 		const base = `/w/${pi}/${h.session}`;
 		const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+		const tool = "[data-viewer-tool]";
+		const chooseTool = async (id, label) => {
+			const option = `[data-viewer-tool-option="${id}"]`;
+			await visible(tool);
+			await b.click(tool);
+			await visible(option);
+			await b.click(option);
+			await b.wait(`document.querySelector('${tool}')?.getAttribute('aria-label') === 'Annotation tool: ${label}'`);
+		};
 		if (mode.startsWith("studio-")) {
 			const mobile = mode === "studio-phone";
 			const capture = async (name) => {
@@ -244,6 +262,21 @@ for (const mode of [
 				await b.click(`[data-review-tab="${nested}"]`);
 				await selected(nested);
 				const checkbox = '[data-review-check="example.ts"]';
+				await b.evaluate(`window.testUndo = () => new Promise((_, reject) => {
+					delete window.testUndo;
+					window.refuseUndo = () => reject(new Error('Test undo refused'));
+				}); void 0`);
+				await b.click(checkbox);
+				await visible(`${item}[aria-disabled="true"]`);
+				assert.equal(await b.evaluate(`document.querySelector('[data-review-path="${nested}"]').ariaDisabled`), "false");
+				await b.evaluate(`document.querySelector('${item}').click()`);
+				await b.click('[data-review-filter="new"]');
+				await b.wait(`!document.querySelector('${item}')`);
+				assert.equal(await b.evaluate(`document.querySelector('${main} strong').textContent`), nested);
+				await b.evaluate(`window.refuseUndo()`);
+				await b.wait(`document.querySelector('[data-review-workspace]').innerText.includes('Test undo refused')`);
+				await b.click('[data-review-filter="all"]');
+				await visible(`${item}[aria-disabled="false"]`);
 				await b.click(checkbox);
 				await b.wait(`document.querySelector('[data-review-tree] progress').value===0`);
 				assert.equal(await b.evaluate(`document.querySelector('${main} strong').textContent`), nested);
@@ -430,12 +463,7 @@ for (const mode of [
 				await b.drag(canvas, rect.x + 10, rect.y + rect.height - 10, held);
 			};
 			if (mode === "media-providers") {
-				const choose = async (label) =>
-					b.evaluate(
-						`(()=>{const s=document.querySelector('select[aria-label="Annotation tool"]');s.value=[...s.options].find(o=>o.textContent===${JSON.stringify(label)}).value;s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-					);
-				await visible('select[aria-label="Annotation tool"]');
-				await choose("Area");
+				await chooseTool("extension:probe.area", "Area");
 				await dragArea();
 				await visible('[data-area-frozen="true"]');
 				await b.click("[data-area-frozen]");
@@ -516,20 +544,15 @@ for (const mode of [
 				await visible("[data-probe-note]");
 				await visible("[data-probe-bookmark]");
 				await b.wait(`document.body.innerText.includes('Invalid annotations: extension:probe.duplicate')`);
-				const tool = 'select[aria-label="Annotation tool"]';
-				await visible(tool);
-				const choose = async (label) =>
-					b.evaluate(
-						`(()=>{const s=document.querySelector('${tool}'); s.value=[...s.options].find(o=>o.textContent===${JSON.stringify(label)}).value;s.dispatchEvent(new Event('change',{bubbles:true}))})()`,
-					);
-				await choose("Bookmark");
+				await b.wait(`document.body.innerText.includes('probe.predicate unavailable')`);
+				await chooseTool("extension:probe.bookmark", "Bookmark");
 				await b.click(line);
 				await visible("[data-probe-finish]");
 				await b.wait(
-					`document.querySelector('${tool}').disabled && !document.querySelector('[data-vcs-comment-text]')`,
+					`document.querySelector('${tool}').matches(':disabled,[aria-disabled="true"]') && !document.querySelector('[data-vcs-comment-text]')`,
 				);
 				await b.click("[data-probe-finish]");
-				await b.wait(`!document.querySelector('${tool}').disabled`);
+				await b.wait(`!document.querySelector('${tool}').matches(':disabled,[aria-disabled="true"]')`);
 				// Revoke a live tool, not the controller. Do not leak its selection to
 				// Threads even though that is now the sole remaining writer.
 				await b.click(line);
@@ -539,8 +562,7 @@ for (const mode of [
 					`!document.querySelector('[data-probe-finish], [data-vcs-comment-text]') && !document.querySelector('[data-resource="file"] header button:last-child').disabled`,
 				);
 				await b.click('[data-probe-toggle="off"]');
-				await visible(tool);
-				await choose("Comment");
+				await chooseTool("review", "Comment");
 			}
 			await b.click(line);
 			await b.type("[data-vcs-comment-text]", "review this value");

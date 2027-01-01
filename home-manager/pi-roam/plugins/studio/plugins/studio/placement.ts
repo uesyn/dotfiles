@@ -54,7 +54,7 @@ export function useDestinations(singles: Side[]) {
       edge === "bottom" && !selected.length && !other.includes(terminal)
         ? options.find((p) => p.part === terminal)
         : undefined;
-    return { targets: fallback ? [fallback] : selected, automatic: !!fallback };
+    return { configured: choices[edge], targets: fallback ? [fallback] : selected, automatic: !!fallback };
   }
   const plans = {
     right: plan("right"),

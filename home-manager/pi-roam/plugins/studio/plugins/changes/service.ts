@@ -18,11 +18,10 @@ import { isCommit, Latest, type LatestRow, type Comparison } from "../../review-
 import { storageId, snapshotVersion, type Version } from "./version.ts";
 import { Personal } from "./personal.ts";
 import { confirmLatest, latestRange, markKey, targetOwner } from "./latest.ts";
-import { machineCall } from "./machine.ts";
+import { reviewCall, unavailable } from "./machine.ts";
 import { drainRemoved } from "./session-gc.ts";
 import { messages } from "./messages.ts";
 const stale = () => invalid("args", "Review expired", { message: messages.message("expired") });
-const unavailable = () => invalid("args", "Review unavailable", { message: messages.message("unavailable") });
 const stamp = (v: Version, comparison: Comparison) =>
 	(isCommit(comparison) ? "review:commit:" : comparison === "staged" ? "review:index:" : "review:") +
 	storageId(JSON.stringify(v.kind === "deleted" ? null : [v.digest, v.executable]));
@@ -79,9 +78,7 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					if (!configured) throw stale();
 					const root = await git.root(on.env, folder, ctx);
 					if (!root) throw invalid("args", "Git working tree required", { message: messages.message("noGitRoot") });
-					const identity = await machineCall(on, root, "", { kind: "identity" }, ctx).catch(() => {
-						throw unavailable();
-					});
+					const identity = await reviewCall(on, root, { kind: "identity" }, ctx);
 					return { root, on, folder, worktree: JSON.stringify([root, identity]) };
 				}
 				const { root, on, folder, worktree } = await resolve();
@@ -104,28 +101,27 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				expected?: number,
 			) {
 				const owner = targetOwner(a.owner, comparison);
-				const saved = await store.read({ owner }, ctx);
+				const query = expected === undefined ? { owner } : { owner, path: markKey(path, comparison) };
+				const saved = await store.lookup(query, ctx);
 				if (
 					!saved ||
 					(epoch !== undefined && saved.range.epoch !== epoch) ||
-					(expected !== undefined &&
-						(saved.marks.find((m) => m.path === markKey(path, comparison))?.generation ?? 0) !== expected)
+					(expected !== undefined && saved.generation !== expected)
 				)
 					throw stale();
-				const { preview } = await machineCall(
+				const { preview } = await reviewCall(
 					a.on,
 					a.root,
-					"",
 					{ kind: "latest", folder: a.owner.folder, path, comparison, base: saved.range.base },
 					ctx,
-				).catch(() => {
-					throw unavailable();
-				});
+				);
 				if (!preview) throw stale();
 				const version = snapshotVersion(preview.current);
 				if (!version) throw unavailable();
 				await a.check();
-				if ((await store.read({ owner }, ctx))?.range.epoch !== saved.range.epoch) throw stale();
+				// The path may have been confirmed or undone while its diff was loading.
+				const current = await store.lookup(query, ctx);
+				if (current?.range.epoch !== saved.range.epoch || current.generation !== saved.generation) throw stale();
 				return { preview, version, base: saved.range.base };
 			}
 			return {
@@ -133,9 +129,7 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				scan: async ({ at, comparison = "latest" }, ctx) => {
 					const a = await access(at, ctx);
 					await drainRemoved(store, at.machine, a.on, a.check, ctx);
-					const result = await latestRange(a, ctx, comparison).catch(() => {
-						throw unavailable();
-					});
+					const result = await latestRange(a, ctx, comparison);
 					if (!result) throw stale();
 					const rows = result.files.map(({ path, status, version, mark }): LatestRow => ({
 						path,
@@ -154,9 +148,7 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				},
 				history: async ({ at }, ctx) => {
 					const a = await access(at, ctx);
-					const commits = await machineCall(a.on, a.root, "", { kind: "history" }, ctx).catch(() => {
-						throw unavailable();
-					});
+					const commits = await reviewCall(a.on, a.root, { kind: "history" }, ctx);
 					await a.check();
 					return commits;
 				},
@@ -185,7 +177,7 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 						await a.check();
 						if (tickets.get(display) !== t) throw stale();
 					};
-					if (!(await confirmLatest({ ...a, check }, t, ctx).catch(() => false))) throw stale();
+					if (!(await confirmLatest({ ...a, check }, t, ctx))) throw stale();
 					tickets.delete(display);
 					refresh();
 					return null;

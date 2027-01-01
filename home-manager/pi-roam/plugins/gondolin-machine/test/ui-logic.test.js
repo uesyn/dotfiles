@@ -15,8 +15,25 @@ const { build } = createRequire(import.meta.resolve('@earendil-works/pi-roam/v1/
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = `${root}.ui-test-${randomUUID()}.mjs`;
 let ui;
+// Host registry components require a page. Render their supplied content, not Pi's chrome.
+const hostRows = { name:'host-rows', setup(builder) {
+ builder.onResolve({filter:/^@earendil-works\/pi-roam\/v1\/web$/}, args =>
+  args.namespace === 'rows' ? {path:args.path, external:true} : {path:args.path, namespace:'rows'});
+ builder.onLoad({filter:/.*/, namespace:'rows'}, () => ({resolveDir:root, loader:'jsx', contents:`
+  export * from '@earendil-works/pi-roam/v1/web';
+  export const RowList = ({children}) => children;
+  export const pickRows = new Map();
+  export const PickRow = ({label, options, value, onPick}) => {
+   pickRows.set(value, onPick);
+   return <>{label}{options.find(o=>o.value===value)?.label}</>;
+  };
+  export const CheckRow = ({label}) => label;
+  export const ConfirmSheet = ({title,text,children,act}) => <>{title}{text}{children}{act}</>;
+ `}));
+}};
 try {
- await build({ entryPoints: [`${root}web.tsx`], outfile: out, bundle: true, packages: 'external', platform: 'node', format: 'esm', jsx: 'automatic', logLevel: 'silent' });
+ const contents = `export * from './web.tsx'; export { pickRows } from '@earendil-works/pi-roam/v1/web';`;
+ await build({ plugins:[hostRows], stdin:{contents, resolveDir:root}, outfile: out, bundle: true, packages: 'external', platform: 'node', format: 'esm', jsx: 'automatic', logLevel: 'silent' });
  ui = await import(pathToFileURL(out));
 } finally { await rm(out, { force: true }); await rm(out.replace(/\.mjs$/, ".css"), { force: true }); }
 const { configOf, draftOf, errorOf, Fields, LifecycleControls, SavedSummary, settingsEnabled, previewDecision } = ui;
@@ -64,7 +81,7 @@ test('lifecycle controls distinguish start, stop confirmation and error', () => 
  assert.doesNotMatch(html('stopped'), /Stop VM/);
  assert.match(html('running'), /Stop VM/); assert.match(html('running'), /Stop the VM before changing/);
  const confirm = renderToStaticMarkup(createElement(LifecycleControls, {...props,state:'running',confirming:true}));
- assert.match(confirm, /disconnects sessions/); assert.match(confirm, /may be lost/); assert.match(confirm, /Cancel/);
+ assert.match(confirm, /disconnects sessions/); assert.match(confirm, /may be lost/);
  assert.match(html('error'), /status is uncertain/); assert.doesNotMatch(html('error'), /Start VM|Stop VM/);
  assert.match(html('starting'), /Settings cannot be changed/); assert.match(html('stopping'), /Settings cannot be changed/);
  const dirty = renderToStaticMarkup(createElement(LifecycleControls, {...props,state:'stopped',dirty:true}));
@@ -78,7 +95,7 @@ test('stop confirmation clearly explains no mounted folders', () => {
  assert.match(html, /No host folders are mounted/);
  assert.match(html, /not saved automatically/);
  assert.match(html, /may be lost/);
- assert.match(html, /Cancel/); assert.match(html, /Stop VM/);
+ assert.match(html, /Stop VM/);
 });
 
 test('stop confirmation shows configured mappings and permissions', () => {
@@ -111,6 +128,24 @@ test('network policy round trips nested rules and validates groups', () => {
  draft.networkPolicy.rules[0].condition.children = [];
  assert.match(errorOf(draft), /network policy/);
  assert.equal(configOf(draft), undefined);
+});
+
+test('picking an already checked field or custom method leaves the condition intact', () => {
+ const children = [
+  {type:'condition',field:'port',operator:'exact',value:8080},
+  {type:'condition',field:'host',operator:'domain',value:'example.com'},
+  {type:'condition',field:'method',operator:'exact',value:'PROPFIND'},
+ ];
+ const policy = {defaultAction:'deny',rules:[{action:'allow',condition:{type:'group',operator:'and',children}}]};
+ const changes = [];
+ ui.pickRows.clear();
+ renderToStaticMarkup(createElement(ui.NetworkPolicyEditor, {policy, disabled:false, onChange:value=>changes.push(value)}));
+ for (const value of ['port', 'host', 'method', 'custom']) ui.pickRows.get(value)(value);
+ assert.deepEqual(changes, []);
+ ui.pickRows.get('host')('port');
+ assert.deepEqual(changes[0].rules[0].condition.children[1], {...children[0],value:443});
+ ui.pickRows.get('custom')('GET');
+ assert.equal(changes[1].rules[0].condition.children[2].value, 'GET');
 });
 
 test('network policy editor explains ordering and exposes nested controls', () => {
@@ -158,4 +193,16 @@ test('Japanese settings translate nested rules, validation and lifecycle warning
  const confirm = renderToStaticMarkup(createElement(LifecycleControls, {t, state:'running', canEdit:true, confirming:true, mounts:[]}));
  assert.match(confirm, /自動保存されません/);
  assert.match(confirm, /VM を停止/);
+});
+
+
+test('a pristine form follows live settings and an invalid draft keeps its original snapshot', () => {
+ const draft = draftOf(base);
+ assert.equal(ui.draftChanges(base, draft), undefined);
+ draft.memory = '';
+ const change = ui.draftChanges(base, draft);
+ assert.equal(change.expected, base);
+ assert.equal(configOf(change.draft), undefined);
+ draft.memory = base.memory;
+ assert.equal(ui.draftChanges(change.expected, draft), undefined);
 });

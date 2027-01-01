@@ -1,4 +1,4 @@
-import { p } from "./contract.ts";
+import { notificationsPlugin as p } from "./plugin.ts";
 import { pushTexts } from "./sw.ts";
 
 export const messages = p.messages({
@@ -11,7 +11,7 @@ export const messages = p.messages({
 		permission: "Allow notifications in browser settings.",
 		workerFailed: "Push worker did not start.",
 		changed: "The browser subscription changed or could not be removed. Reopen Notifications and try again.",
-		timeout: "No confirmation received. Keep this page open and try again.",
+		timeout: "Confirmation timed out. Reopen Notifications to check your device before trying again.",
 		unavailable: "Notification settings unavailable.",
 		loading: "Loading notifications…",
 		privacy: "Web Push uses your browser provider. Only a generic update is sent, not the conversation. Keep this page open until the confirmation notification arrives.",
@@ -33,6 +33,7 @@ export const messages = p.messages({
 		runFailed: "Failed runs",
 		all: "All projects",
 		future: "Include future projects, too.",
+		loadingContact: "Loading Web Push settings…",
 		readFailed: "Could not read the Web Push settings.",
 		saveFailed: "Could not save. Reopen Web Push to check the latest contact and policy.",
 		contactInfo: "This Pi sends the contact to browser push providers for every user. Use a public HTTPS page or mailto: address. Never enter secrets or an internal address.",
@@ -58,7 +59,7 @@ export const messages = p.messages({
 		permission: "ブラウザーの設定で通知を許可してください。",
 		workerFailed: "プッシュ通知用のワーカーが起動しませんでした。",
 		changed: "ブラウザーの通知登録が変更されたか、解除できませんでした。「通知」を開き直してもう一度お試しください。",
-		timeout: "確認通知が届きませんでした。このページを開いたまま、もう一度お試しください。",
+		timeout: "確認がタイムアウトしました。「通知」を開き直し、このデバイスの登録状態を確認してからもう一度お試しください。",
 		unavailable: "通知設定を利用できません。",
 		loading: "通知設定を読み込んでいます…",
 		privacy: "Web プッシュにはブラウザー提供元のサービスを使用します。送信するのは更新のお知らせだけで、会話の内容は含みません。確認通知が届くまでこのページを開いたままにしてください。",
@@ -80,6 +81,7 @@ export const messages = p.messages({
 		runFailed: "実行の失敗",
 		all: "すべてのプロジェクト",
 		future: "今後作成するプロジェクトも含めます。",
+		loadingContact: "Web プッシュの設定を読み込んでいます…",
 		readFailed: "Web プッシュの設定を読み込めませんでした。",
 		saveFailed: "保存できませんでした。「Web プッシュ」を開き直して最新の連絡先とポリシーを確認してください。",
 		contactInfo: "この Pi はすべてのユーザーの通知でこの連絡先をブラウザーのプッシュ通知サービスに送信します。公開 HTTPS ページか mailto: アドレスを使用してください。機密情報や内部アドレスは入力しないでください。",
