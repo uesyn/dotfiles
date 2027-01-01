@@ -1,0 +1,7 @@
+# Build with a Debian-based image containing Node.js and Git.
+ARG BASE=node:24-bookworm
+FROM ${BASE}
+USER 0
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-server \
+    && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* && mkdir -p /run/sshd \
+    && command -v node && command -v git && getent passwd 1000 >/dev/null
