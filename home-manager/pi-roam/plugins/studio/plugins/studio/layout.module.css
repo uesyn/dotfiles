@@ -151,6 +151,11 @@
   font-weight: 650;
   color: var(--muted);
 }
+.sessions .newProject {
+  flex: none;
+  justify-content: flex-start;
+  margin: var(--semantic-dimension-space-gap-small);
+}
 .tree {
   flex: 1;
   min-height: 0;

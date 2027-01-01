@@ -5,6 +5,9 @@ select **Studio** from the app switcher, or open `/?app=uesyn.studio.app`.
 Studio itself does not change Home, Opens with or the Coding app. On a workspace or
 session URL, replace the `app` query parameter and omit Coding-specific routes.
 
+- Choose **New project…** above the session list or in the command menu to
+  open the standard project form. Studio opens the new project after creation.
+  Both entry points require project creation access at the list root.
 - Use **+** on Global or a project to open Worktree Session with that location
   selected. Global requires **Use Local** before you can start. The button requires
   session creation access and stays visible when the row is collapsed, as does

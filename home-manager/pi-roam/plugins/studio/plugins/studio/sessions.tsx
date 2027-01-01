@@ -1,4 +1,4 @@
-import { IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import {
   sessionOf,
   mayMake,
@@ -9,6 +9,7 @@ import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   AddIcon,
+  AddThing,
   ChevronRightIcon,
   ExpandMoreIcon,
   FolderIcon,
@@ -19,6 +20,7 @@ import {
   NotAvailable,
   plugin,
   useAction,
+  useCommand,
   useComponent,
   useLinks,
   useMessages,
@@ -53,6 +55,39 @@ const createSheet = plugin("uesyn.worktree-session").component<{
   open: (id: WorkspaceId) => void;
   onClose: () => void;
 }>("create-session-sheet");
+
+const projectForm = { kind: Project.name } as const;
+
+function NewProject({ root }: { root: WorkspaceId }) {
+  const { t } = useMessages(messages);
+  const links = useLinks();
+  const access = useWorkspace(root, makes);
+  const [show, setShow] = useState(false);
+  const allowed = access.kind === "ready" && access.held.can.make && mayMake(access.held.data.makes, Project);
+  const start = () => setShow(true);
+  useCommand({ id: "pi.coding.new-project", title: messages.message("newProject") }, allowed ? start : undefined);
+  return (
+    <>
+      {allowed && (
+        <Button className={styles.newProject} data-studio-new-project="" hierarchy="tertiary" onClick={start}>
+          <AddIcon />
+          {t("newProject")}
+        </Button>
+      )}
+      {show && (
+        <AddThing
+          workspace={root}
+          start={projectForm}
+          onClose={() => setShow(false)}
+          onAdded={(added) => {
+            setShow(false);
+            if (added.kind === "workspace") links.open(added, destination);
+          }}
+        />
+      )}
+    </>
+  );
+}
 
 function Create({ place, row }: { place: WorkspaceId; row?: RailRow }) {
   const { t } = useMessages(messages);
@@ -277,6 +312,7 @@ export function Sessions({
           <strong>{t("sessions")}</strong>
           <CommandMenuButton />
         </div>
+        <NewProject root={root} />
         <CreationTarget.Provider value={target}>
           <div className={styles.tree}>
             {parentPath.length ? (

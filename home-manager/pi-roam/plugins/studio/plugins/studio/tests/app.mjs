@@ -84,6 +84,16 @@ for (const git of [true, false]) {
       const toggle = '[data-studio-sidebar] button[title="Demo"]';
       await wait(`${toggle}[aria-expanded="true"]`);
       await wait(`${add}:enabled`);
+      await wait("[data-studio-new-project]");
+      if (git) {
+        await b.click("[data-studio-new-project]");
+      } else {
+        await b.click("[data-command-menu-button]");
+        await b.click('[data-command-row="New project…"]');
+      }
+      await wait("[data-coding-project-make]");
+      await b.escape();
+      await b.wait(`!document.querySelector('[data-coding-project-make]')`);
       for (const expanded of [false, true]) {
         await b.click(toggle);
         await wait(`${toggle}[aria-expanded="${expanded}"]`);
@@ -603,6 +613,7 @@ test(
     await b.wait(`!!document.querySelector('[data-studio-view="pi.debug.session-info"]')`);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-message]')`), false);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-add]')`), false);
+    assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-new-project]')`), false);
     assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-global-settings]')`), false);
     await b.wait(`!!document.querySelector('[data-studio-project-settings="${project}"]')`);
     await b.click(`[data-studio-more="${session}"]`);
