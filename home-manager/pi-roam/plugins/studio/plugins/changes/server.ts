@@ -240,6 +240,7 @@ export default defineFacet((host, facet) => {
 			select: ({ owner, base, expected }, ctx) =>
 				self.tx(async (tx) => {
 					if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) return null;
+					if (owner.commit && owner.commit !== base) return null;
 					const { session, person } = owner;
 					if (
 						(await tx.get(gone, { session: storageId(session) })) ||

@@ -98,13 +98,13 @@ test("personal range: first open wins, stale views fail and only my progress res
 		assert.deepEqual((await latestRange(linked, c)).range, initial.range);
 		assert.equal(initial.files.length, 0);
 		await writeFile(file, "B");
-		git("commit", "-qam", "B");
+		git("commit", "--allow-empty", "-qm", "next");
 		const changed = await latestRange(access, c);
-		assert.deepEqual(changed.range, initial.range);
+		assert.notEqual(changed.range.epoch, initial.range.epoch);
 		assert.notEqual(changed.head, initial.head);
 		const ticket = {
 			path: "tracked",
-			epoch: initial.range.epoch,
+			epoch: changed.range.epoch,
 			expected: 0,
 			version: snapshotVersion({ kind: "file", text: "B", executable: false }),
 		};
@@ -120,7 +120,8 @@ test("personal range: first open wins, stale views fail and only my progress res
 		assert.equal(await readFile(file, "utf8"), "C");
 		await writeFile(file, "B");
 		assert.equal((await latestRange(access, c)).files[0].mark.generation, 1);
-		const reset = await latestRange(access, c, { base: changed.head, expected: ticket.epoch });
+		git("commit", "-qam", "B");
+		const reset = await latestRange(access, c);
 		assert.equal(reset.files.length, 0);
 		assert.equal(await confirmLatest(access, ticket, c), false);
 	}, ctx);
@@ -143,7 +144,7 @@ test("personal range: first open wins, stale views fail and only my progress res
 	assert.deepEqual(server.errors, []);
 });
 
-test("Latest: scoped tracked net changes, stable after commit, no untracked replacement reads", async (t) => {
+test("Latest: scoped tracked net changes, follows HEAD, no untracked replacement reads", async (t) => {
 	const r = await remote(t, "local");
 	const host = r.testHost(),
 		root = join(host.home, "repo"),
@@ -212,7 +213,9 @@ test("Latest: scoped tracked net changes, stable after commit, no untracked repl
 	assert.deepEqual(await index(), before);
 	git("add", "-u");
 	git("commit", "-qm", "changes");
-	assert.deepEqual((await latest({ base, comparison: "tracked" })).files, result.files);
+	await assert.rejects(latest({ base, comparison: "tracked" }));
+	const commit = git("rev-parse", "HEAD");
+	assert.deepEqual((await latest({ comparison: commit })).files, result.files);
 	assert.deepEqual((await latest({ comparison: "tracked" })).files, []);
 });
 
@@ -318,15 +321,57 @@ test("Latest honors Git exclusions, nested boundaries, staged deletions and lite
 	await mkdir(join(folder, "nested"));
 	fixtureGit(join(folder, "nested"))("init", "-q");
 	await put("nested/private");
-	const { files } = await scan({ base });
-	assert.deepEqual(files.map((f) => f.path).sort(), ["src/:(all)*", "src/binary", "src/empty", "src/keep.local", "src/link"]);
-	assert.ok(files.every((f) => f.status === "untracked"));
+	await assert.rejects(scan({ base }));
+	const { files } = await scan({});
+	assert.deepEqual(files.map((f) => f.path).sort(), [
+		"src/:(all)*",
+		"src/binary",
+		"src/empty",
+		"src/keep.local",
+		"src/link",
+		"src/removed",
+	]);
+	assert.ok(files.every((f) => f.status === (f.path === "src/removed" ? "deleted" : "untracked")));
+	assert.equal((await scan({ path: "src/removed" })).preview.current.kind, "deleted");
 	for (const file of ["src/link", "src/binary"]) assert.equal(files.find((f) => f.path === file).version, undefined);
-	for (const path of ["src/ignored.local", "src/global.txt", "src/info.txt", "src/removed"])
-		assert.equal((await scan({ base, path })).preview, undefined);
+	for (const path of ["src/ignored.local", "src/global.txt", "src/info.txt"])
+		assert.equal((await scan({ path })).preview, undefined);
 	for (const path of ["src/empty", "src/:(all)*"]) {
-		const { preview } = await scan({ base, path });
+		const { preview } = await scan({ path });
 		assert.equal(preview.before.kind, "deleted");
 		assert.deepEqual(snapshotVersion(preview.current), files.find((f) => f.path === path).version);
 	}
+});
+
+test("Commit snapshots use the first parent and reject unrelated history", async (t) => {
+	const host = (await remote(t, "local")).testHost();
+	const root = join(host.home, "merge");
+	await mkdir(root);
+	const git = fixtureGit(root);
+	const add = async (path) => {
+		await writeFile(join(root, path), path);
+		git("add", path);
+		git("commit", "-qm", path);
+	};
+	git("init", "-q", "-b", "trunk");
+	await add("base");
+	git("switch", "-qc", "side");
+	await add("from-side");
+	const side = git("rev-parse", "HEAD");
+	git("switch", "-q", "trunk");
+	await add("from-trunk");
+	const scan = (comparison, path) =>
+		machineCall(host, root, "", { kind: "latest", comparison, folder: root, path }, ctx);
+	await assert.rejects(scan(side));
+	await assert.rejects(scan("HEAD~1"));
+	git("merge", "--no-ff", "-qm", "merge", "side");
+	const merge = git("rev-parse", "HEAD");
+	await writeFile(join(root, "from-side"), "not the merge");
+	git("add", "from-side");
+	const index = await readFile(join(root, ".git/index"));
+	assert.deepEqual((await scan(merge)).files, [{ path: "from-side", status: "added" }]);
+	const { preview } = await scan(merge, "from-side");
+	assert.equal(preview.before.kind, "deleted");
+	assert.equal(preview.current.text, "from-side");
+	assert.deepEqual(await readFile(join(root, ".git/index")), index);
 });

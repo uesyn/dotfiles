@@ -2,24 +2,20 @@
 
 Open **Review** at the top right of Studio (the check-circle on phones),
 or use the standalone Review entry in a transcript host. Explorer shows
-Git status badges without starting a review. First open fixes your Base to
-HEAD for this session, machine, worktree and folder. Choose an earlier commit
-from Base to include earlier changes. The confirmation resets only your own
-progress; it never resets shared Threads. An unchanged Base keeps progress.
+Git status badges without starting a review. Use the review target menu to choose:
 
-Choose the comparison next to Base. Studio remembers your choice for the next review:
+- **Latest** (default): the net difference between HEAD and the working tree,
+  including non-ignored untracked files (`U`). Clear **Include untracked files**
+  for tracked files only. Staging unchanged bytes keeps working tree progress.
+- **Staged**: HEAD to the Git index, independent of later working tree edits.
+- **A commit**: search the latest 100 commits by subject or ID. Review just
+  that commit against its first parent, or an empty tree for a root commit.
 
-- **Latest** (default): net working tree changes since Base, including untracked files (`U`)
-  except those excluded by Git. Open Search and filter files → Untracked to see just those files.
-- **Tracked**: the same working tree comparison without untracked files. Staging
-  an unchanged file keeps its progress and comment placement in the working tree.
-- **Staged**: compare Base to the Git index, not the working copy. To review
-  just the next commit, select the current HEAD as Base. With an earlier Base,
-  this includes changes committed since that point.
-
-Switching comparisons does not change Base. Latest and Tracked share progress;
-Staged has separate confirmations. A Base change resets both. Untracked files
-at a staged deletion are not read as new files. Review never stages files.
+Switching targets preserves personal progress. Each commit has its own record;
+Studio remembers the last working mode, not a repository-specific commit ID.
+When HEAD changes, the next live scan starts fresh for both Latest and Staged.
+It never transfers confirmations to a new commit or resets shared Threads.
+An untracked replacement at a staged deletion is not read. Review never stages files.
 
 An empty list is not a completed review. Partial and unreadable results do
 not count as complete. Refresh after terminal edits or wait for an agent turn.
@@ -31,7 +27,7 @@ indicate reviewed files, not which tab is active.
 On a phone, choose a file in the full-screen list, use the layers button to
 switch tabs, and the back control to return to the list. Closing the workspace
 leaves ordinary Studio tabs untouched. Reopening in the same page restores
-paths and filters for this Base epoch, not file contents. Selecting a restored
+paths and filters for the same target and generation, not file contents. Selecting a restored
 tab loads and verifies a new snapshot. Within an open workspace, switching
 tabs retains the current snapshot, scroll position and editor.
 The checkbox on an unreviewed row opens the diff first. After

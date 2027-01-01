@@ -32,7 +32,7 @@ run() {
     if [ "${TRACE:-}" = "$mutation" ]; then cat trace; fi
   fi
 }
-for m in range confirm git threads progress targets others; do run "$m" normal; done
+for m in range confirm git threads progress targets others commits; do run "$m" normal; done
 for bug in REVIVE OVERWRITE KEEP_MARK RESET_ALL ABA ARCHIVE_ERASE; do run range "$bug"; done
 for bug in NO_CHECK NO_EPOCH NO_CAS MARK_DISK FORGET_GEN EXACT_AT_WRITE; do run confirm "$bug"; done
 for bug in READ_REPLACEMENT OLD_READER NO_FENCE NO_RECHECK ALLOW_REVERT; do run git "$bug"; done
@@ -40,3 +40,4 @@ for bug in GLOBAL_BASE MOVE_EARLY RESOLVE_OLD DROP_OUTSIDE; do run threads "$bug
 for bug in FILTERED PARTIAL_OK NEVER_COMPLETE; do run progress "$bug"; done
 for bug in UNION_LISTS KEY_BY_STATUS SINGLE_MARK CHECK_WORKTREE CROSS_TARGET; do run targets "$bug"; done
 for bug in SKIP_ELIGIBILITY SKIP_INDEX ALWAYS_ELIGIBLE; do run others "$bug"; done
+for bug in CLEAR_COMMITS SHARE_TICKET IGNORE_HEAD SHARE_COMMIT; do run commits "$bug"; done

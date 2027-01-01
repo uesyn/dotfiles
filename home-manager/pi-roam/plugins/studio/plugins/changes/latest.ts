@@ -3,7 +3,7 @@ import { placedFolder } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { isDeepStrictEqual } from "node:util";
 import { snapshotVersion, type Version } from "./version.ts";
-import type { Comparison } from "../../review-sdk/latest.ts";
+import { isCommit, type Comparison } from "../../review-sdk/latest.ts";
 import { machineCall } from "./machine.ts";
 import type { Personal, ReviewOwner } from "./personal.ts";
 
@@ -31,30 +31,26 @@ export function markKey(path: string, comparison: Comparison) {
 	return comparison === "staged" ? `/index/${path}` : path;
 }
 
-type ChangeBase = { expected: string; base: string };
-export async function latestRange(
-	access: Access,
-	ctx: Context,
-	change?: ChangeBase,
-	comparison: Comparison = "latest",
-) {
+// Retain the existing worktree key for Latest/Staged. Commit records use
+// independent scopes under the same session/person cleanup indexes.
+export function targetOwner(owner: ReviewOwner, comparison: Comparison) {
+	return isCommit(comparison) ? { ...owner, commit: comparison } : owner;
+}
+export async function latestRange(access: Access, ctx: Context, comparison: Comparison = "latest") {
 	const { store, on, root, check } = access;
-	const owner = await placedOwner(access, ctx);
-	if (!owner) return;
+	const placed = await placedOwner(access, ctx);
+	if (!placed) return;
+	const owner = targetOwner(placed, comparison);
 	const previous = await store.read({ owner }, ctx);
-	if (change && change.expected !== previous?.range.epoch) return;
-	const base = change?.base ?? previous?.range.base;
 	const result = await machineCall(
 		on,
 		root,
 		"",
-		{ kind: "latest", folder: owner.folder, base, comparison, observe: true },
+		{ kind: "latest", folder: owner.folder, comparison, observe: true },
 		ctx,
 	);
-	if (change && result.partial) return;
 	await check();
-	// An ordinary refresh must never initialize a replacement for a range
-	// that was reset or removed while Git was running.
+	// A late scan cannot move a newer HEAD binding backwards.
 	const range = await store.select({ owner, base: result.base, expected: previous?.range.epoch }, ctx);
 	if (!range || range.base !== result.base) return;
 	const current = await store.read({ owner }, ctx);
@@ -82,8 +78,9 @@ export async function confirmLatest(
 	ctx: Context,
 ) {
 	const { store, on, root, check } = access;
-	const owner = await placedOwner(access, ctx);
-	if (!owner) return false;
+	const placed = await placedOwner(access, ctx);
+	if (!placed) return false;
+	const owner = targetOwner(placed, ticket.comparison ?? "latest");
 	const current = await store.read({ owner }, ctx);
 	if (current?.range.epoch !== ticket.epoch) return false;
 	const { preview } = await machineCall(

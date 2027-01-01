@@ -193,7 +193,8 @@ for (const mode of [
 			await b.wait(`!document.querySelector('${item}') && !document.querySelector('${notes}')`);
 			await compare("latest");
 			await visible(notes);
-			await compare("tracked");
+			await b.click("[data-review-include-untracked]");
+			await visible('[data-review-target="tracked"]');
 			await visible(item);
 			await b.wait(`!document.querySelector('${notes}')`);
 			if (mode === "studio-tabs") {
@@ -267,16 +268,16 @@ for (const mode of [
 				assert.deepEqual(b.errors, []);
 				return;
 			}
-			await b.click("[data-review-base]");
-			const active = '[data-review-commit][aria-current="true"]';
+			await b.click("[data-review-target]");
+			const active = "[data-review-commit]";
 			await visible(active);
 			for (const scheme of ["light", "dark"]) {
 				await b.colorScheme(scheme);
-				await capture(`base-${scheme}`);
+				await capture(`targets-${scheme}`);
 			}
 			await b.type("[data-review-picker] input", "keyboard");
 			await b.wait(`document.querySelectorAll('[data-review-commit]').length===1`);
-			// Test SearchField while it has focus, not during the return from a nested confirmation.
+			// Escape clears the search before closing the picker.
 			if (!mobile) {
 				await b.escape();
 				await b.wait(`document.querySelector('[data-review-picker] input')?.value === ''`);
@@ -284,14 +285,14 @@ for (const mode of [
 				await b.wait(`document.querySelectorAll('[data-review-commit]').length===1`);
 			}
 			await b.click("[data-review-commit]");
-			await b.settled("[data-review-reset] [data-things-confirm-go]");
-			await b.escape();
-			await b.wait(`!document.querySelector('[data-review-reset]')`);
-			// The desktop popover may already be fading out after the confirmation.
-			// Click the empty deck, not a control inside the departing popover.
-			if (mobile) await b.escape();
-			else await b.click("[data-review-mode-panel]");
-			await b.wait(`!document.querySelector('[data-review-picker]')`);
+			await b.wait(
+				`document.querySelector('[data-review-workspace]')?.innerText.includes('No changes in this comparison')`,
+			);
+			await compare("latest");
+			await visible(notes);
+			await b.click("[data-review-include-untracked]");
+			await visible('[data-review-target="tracked"]');
+			await visible(item);
 			const refine = "[data-review-refine]";
 			await b.click(refine);
 			const search = '[data-review-tree] input[type="search"]';
@@ -623,7 +624,7 @@ for (const mode of [
 			const path = '[data-review-path="example.ts"]';
 			await visible(path);
 			const review = "[data-review-workspace]";
-			await visible("[data-review-base]");
+			await visible("[data-review-target]");
 			assert.equal(await b.evaluate(`document.querySelector('${review} progress').max`), 3);
 			for (const scheme of ["light", "dark"]) {
 				await b.colorScheme(scheme);
@@ -679,17 +680,18 @@ for (const mode of [
 			await b.wait(`document.querySelector('${main} strong')?.textContent.includes('nested #1.ts')`);
 			if (mode === "phone") await b.click(`${main} [data-review-back]`);
 			await b.click('[data-review-filter="all"]');
-			await b.wait(`!document.querySelector('[data-review-base]').disabled`);
+			await b.wait(`!document.querySelector('[data-review-target]').disabled`);
 			const git = fixtureGit(folder);
 			git("add", "NOTES");
 			git("commit", "-qam", "latest changes");
 			const head = git("rev-parse", "HEAD");
-			await b.click("[data-review-base]");
+			await b.click("[data-review-target]");
 			await visible(`[data-review-commit="${head}"]`);
 			await b.click(`[data-review-commit="${head}"]`);
-			await visible("[data-review-reset]");
-			await b.click("[data-review-reset] [data-things-confirm-go]");
-			await b.wait(`document.querySelector('[data-review-base]')?.textContent.includes('${head.slice(0, 8)}')`);
+			await visible(`[data-review-target="${head}"]`);
+			await visible('[data-review-path="NOTES"][data-review-state="new"]');
+			await b.click("[data-review-target]");
+			await b.click('[data-review-choice="latest"]');
 			await b.wait(`document.querySelector('${review}')?.innerText.includes('No changes in this comparison')`);
 		}
 		assert.deepEqual(b.errors, []);

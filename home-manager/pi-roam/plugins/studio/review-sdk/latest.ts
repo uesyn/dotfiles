@@ -23,7 +23,13 @@ export const Content = union([
 ]);
 export type Content = Static<typeof Content>;
 const id = str({ min: 1, max: 128 });
-export const Comparison = oneOf("latest", "tracked", "staged");
+// A commit target is a full object ID, never a revision expression or range.
+export const Working = oneOf("latest", "tracked", "staged");
+export type Working = Static<typeof Working>;
+const oid = "^(?:[0-9a-f]{40}|[0-9a-f]{64})$";
+export const Comparison = union([Working, str({ pattern: oid, max: 64 })]);
+const commitId = new RegExp(oid);
+export const isCommit = (target: string) => commitId.test(target);
 export type Comparison = Static<typeof Comparison>;
 const row = obj({
 	path: RepoPath,
@@ -36,13 +42,12 @@ const listing = obj({ root: FolderPath, epoch: id, base: id, head: id, partial: 
 const preview = obj({ before: Content, current: Content, display: id, stamp: id });
 const at = { at: LocationInput };
 const selection = { ...at, comparison: opt(Comparison) };
-const base = { ...selection, epoch: id, base: id };
 const target = { ...selection, epoch: id, path: RepoPath, expected: int({ min: 0 }) };
 export type LatestList = Static<typeof listing>;
 export type LatestRow = Static<typeof row>;
 export type LatestView = Static<typeof preview>;
 export const Latest = plugin("uesyn.changes").remote("latest-review", {
-	version: 4,
+	version: 5,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -50,8 +55,6 @@ export const Latest = plugin("uesyn.changes").remote("latest-review", {
 	methods: {
 		scan: method(obj(selection), listing),
 		history: method(obj(at), arr(obj({ id, title: str() }))),
-		count: method(obj(base), obj({ count: int(), partial: bool() })),
-		change: method(obj(base)),
 		open: method(obj({ ...target, view: id }), preview),
 		confirm: method(obj({ ...target, display: id })),
 		undo: method(obj(target)),

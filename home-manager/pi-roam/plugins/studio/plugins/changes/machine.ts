@@ -59,7 +59,7 @@ function read(name, body) {
 // A content-identical rewrite can otherwise trigger a stat-only index
 // replacement even with --no-optional-locks (git diff auto refresh).
 const git = (args,input,cwd=root) => execFileSync('git',['--no-optional-locks','--literal-pathspecs','-c','diff.autoRefreshIndex=false','-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','gc.auto=0',...args],{
-  cwd, input, stdio:['pipe','pipe','pipe'],timeout:10000,maxBuffer:['diff','ls-files'].includes(args[0])?4*1024*1024:max+4096,
+  cwd, input, stdio:['pipe','pipe','pipe'],timeout:10000,maxBuffer:['diff','diff-tree','ls-files'].includes(args[0])?4*1024*1024:max+4096,
   env:{
     PATH:process.env.PATH,
     // Only ls-files needs global excludes. Keep global drivers and filters
@@ -184,7 +184,7 @@ function others(spec,head) {
   const excluded=new Set(removed.toString().split('\0'));
   return text.split('\0').filter(name=>name && !name.endsWith('/') && !excluded.has(name));
 }
-function stagedContent(header,body) {
+function blobContent(header,body) {
   const [,mode,oid]=/^:[0-7]+ (100644|100755) [0-9a-f]+ ([0-9a-f]+) /.exec(header) || [];
   check(mode && oid && !/^0+$/.test(oid));
   return version(git(['cat-file','blob',oid]),mode==='100755',body);
@@ -193,14 +193,27 @@ function latest() {
   const relative = path.relative(root,r.folder);
   if(relative) allowed(relative);
   check(path.resolve(root,relative)===r.folder);
-  const head=git(['rev-parse','--verify','HEAD^{commit}']).toString().trim();
-  const base=r.base ?? head;
+  const currentHead=()=>git(['rev-parse','--verify','HEAD^{commit}']).toString().trim();
+  const head=currentHead();
+  const commit=r.comparison && !['latest','tracked','staged'].includes(r.comparison) ? r.comparison : undefined;
+  // The binding used by personal progress and Threads is HEAD for live
+  // targets, the selected commit (not its parent) for immutable targets.
+  const base=commit ?? head;
   check(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base) && base.length===head.length);
-  check(git(['cat-file','-t',base]).toString().trim()==='commit');
-  // Even a name-only diff can run a configured clean filter. Fail closed
-  // rather than launching a repository command during a review.
-  const config=git(['config','--name-only','--null','--list']).toString();
-  check(!config.split('\0').some(k=>/^filter\..*\.(clean|process)$/i.test(k)));
+  check(r.base===undefined || r.base===base);
+  let parent;
+  if(commit) {
+    check(git(['cat-file','-t',commit]).toString().trim()==='commit');
+    git(['merge-base','--is-ancestor',commit,head]);
+    // Inspect the stored parent, not a shallow boundary masquerading as a
+    // root. If its objects are missing, fail rather than show a full addition.
+    const header=git(['cat-file','commit',commit]).toString().split('\n\n',1)[0];
+    parent=/^parent ([0-9a-f]+)$/m.exec(header)?.[1];
+  } else {
+    // Even a name-only worktree diff can run a configured clean filter.
+    const config=git(['config','--name-only','--null','--list']).toString();
+    check(!config.split('\0').some(k=>/^filter\..*\.(clean|process)$/i.test(k)));
+  }
   const prefix=relative?relative+'/':'';
   if(r.path!==undefined) {
     allowed(r.path);
@@ -208,17 +221,19 @@ function latest() {
   }
   // Git replaces the index atomically. Fence staged changes (including an
   // untrack/re-add ABA) without acquiring an index lock or writing the tree.
-  const indexPath=r.path===undefined && !r.observe ? undefined : git(['rev-parse','--git-path','index']).toString().slice(0,-1);
+  const indexPath=commit || (r.path===undefined && !r.observe) ? undefined : git(['rev-parse','--git-path','index']).toString().slice(0,-1);
   const stamp=()=>{
+    if(!indexPath) return;
     const st=fs.statSync(indexPath,{bigint:true,throwIfNoEntry:false});
     return st && [st.dev,st.ino,st.size,st.ctimeNs,st.mtimeNs].join(':');
   };
   const initialStamp=indexPath && stamp();
   const staged=r.comparison==='staged';
-  const includeOthers=!staged && r.comparison!=='tracked';
+  const includeOthers=!commit && !staged && r.comparison!=='tracked';
   const spec=r.path ?? (relative || '.');
-  const diff=()=>git(['diff',...(staged?['--cached']:[]),'--no-ext-diff','--no-textconv','--ignore-submodules=all','--no-renames',
-    '--raw','--numstat','--no-abbrev','-z',base,'--',spec]);
+  const source=commit ? ['diff-tree','-r','--no-commit-id',...(parent?[]:['--root'])] : ['diff',...(staged?['--cached']:[])];
+  const diff=()=>git([...source,'--no-ext-diff','--no-textconv','--ignore-submodules=all','--no-renames',
+    '--raw','--numstat','--no-abbrev','-z',...(parent?[parent]:[]),base,'--',spec]);
   const raw=diff();
   // With auto-refresh off, raw M records can describe only a stat change.
   // In the same diff invocation, numstat omits those but retains mode-only
@@ -255,19 +270,19 @@ function latest() {
     const status=statuses[fields[i]], name=fields[i+1];
     check(status && name.startsWith(prefix));
     allowed(name);
-    const content=body=>status==='deleted'?absent:staged?stagedContent(headers.get(name),body):read(name,body);
+    const content=body=>status==='deleted'?absent:(staged||commit)?blobContent(headers.get(name),body):read(name,body);
     if(r.path!==undefined) {
       check(name===r.path && fields.length===2);
       const unavailable={head,base,files:[]};
       if(stamp()!==initialStamp) return unavailable;
       const current=content(true);
       check(status==='deleted'||current.kind==='file');
-      const before=baseline(name,base);
+      const before=commit && !parent ? absent : baseline(name,parent ?? base);
       // Do not publish a body read across a revert, even if a second edit
       // restores the original Git status before the final diff.
       if(current.kind===before.kind && current.text===before.text && current.executable===before.executable) return unavailable;
       if(status==='untracked' && (before.kind!=='deleted' || !others(spec,head).includes(name))) return unavailable;
-      if(!diff().equals(raw) || stamp()!==initialStamp) return unavailable;
+      if(!commit && (!diff().equals(raw) || stamp()!==initialStamp || currentHead()!==head)) return unavailable;
       return {head,base,files:[],preview:{current,before}};
     }
     if(files.length===3000) break;
@@ -280,7 +295,7 @@ function latest() {
     }
     files.push(item);
   }
-  if(r.observe) check(stamp()===initialStamp);
+  if(!commit && r.observe) check(stamp()===initialStamp && currentHead()===head);
   return {head,base,files,partial:fields.length>6000};
 }
 function run() {

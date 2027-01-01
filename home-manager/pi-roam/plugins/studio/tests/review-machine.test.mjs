@@ -12,13 +12,13 @@ for (const [mode, enabled] of Object.entries({
 	gondolin: process.env.TEST_REVIEW_GIT_IMAGE,
 })) {
 	test(
-		`${mode}: compare a Git base with tracked changes without modifying the index`,
+		`${mode}: compare HEAD with tracked changes without modifying the index`,
 		{ skip: !enabled, timeout: 480000 },
 		async (t) => {
 			const fixture = await remote(t, mode);
 			const host = fixture.testHost();
 			const { root, folder, base, index } = await fixture.seed();
-			const latest = (args) => machineCall(host, root, "", { kind: "latest", base, folder, ...args }, ctx);
+			const latest = (args) => machineCall(host, root, "", { kind: "latest", folder, ...args }, ctx);
 			const listing = await latest({ observe: true, comparison: "tracked" });
 			assert.notEqual(listing.head, base);
 			assert.deepEqual(
@@ -26,11 +26,11 @@ for (const [mode, enabled] of Object.entries({
 				["src/added", "src/removed", "src/tracked"],
 			);
 			const { preview } = await latest({ path: "src/tracked" });
-			assert.equal(preview.before.text, "base");
+			assert.equal(preview.before.text, "committed");
 			assert.equal(preview.current.text, "working");
 			assert.deepEqual(listing.files[2].version, snapshotVersion(preview.current));
 			assert.equal((await latest({ path: "src/removed" })).preview.current.kind, "deleted");
-			assert.equal((await latest({ base, comparison: "tracked", path: "src/untracked" })).preview, undefined);
+			assert.equal((await latest({ comparison: "tracked", path: "src/untracked" })).preview, undefined);
 			assert.equal((await latest({ path: "src/untracked" })).preview.current.text, "excluded");
 			assert.equal((await latest({ comparison: "staged", path: "src/tracked" })).preview.current.text, "staged");
 			let after = "";

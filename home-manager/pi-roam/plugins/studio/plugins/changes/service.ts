@@ -14,17 +14,17 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { PlaceFolders, placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { VcsBackends } from "@earendil-works/pi-roam/v1/server/vcs";
-import { Latest, type LatestRow, type Comparison } from "../../review-sdk/latest.ts";
+import { isCommit, Latest, type LatestRow, type Comparison } from "../../review-sdk/latest.ts";
 import { storageId, snapshotVersion, type Version } from "./version.ts";
 import { Personal } from "./personal.ts";
-import { confirmLatest, latestRange, markKey } from "./latest.ts";
+import { confirmLatest, latestRange, markKey, targetOwner } from "./latest.ts";
 import { machineCall } from "./machine.ts";
 import { drainRemoved } from "./session-gc.ts";
 import { messages } from "./messages.ts";
 const stale = () => invalid("args", "Review expired", { message: messages.message("expired") });
 const unavailable = () => invalid("args", "Review unavailable", { message: messages.message("unavailable") });
 const stamp = (v: Version, comparison: Comparison) =>
-	(comparison === "staged" ? "review:index:" : "review:") +
+	(isCommit(comparison) ? "review:commit:" : comparison === "staged" ? "review:index:" : "review:") +
 	storageId(JSON.stringify(v.kind === "deleted" ? null : [v.digest, v.executable]));
 type Ticket = {
 	comparison: Comparison;
@@ -103,7 +103,8 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				epoch?: string,
 				expected?: number,
 			) {
-				const saved = await store.read({ owner: a.owner }, ctx);
+				const owner = targetOwner(a.owner, comparison);
+				const saved = await store.read({ owner }, ctx);
 				if (
 					!saved ||
 					(epoch !== undefined && saved.range.epoch !== epoch) ||
@@ -124,7 +125,7 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				const version = snapshotVersion(preview.current);
 				if (!version) throw unavailable();
 				await a.check();
-				if ((await store.read({ owner: a.owner }, ctx))?.range.epoch !== saved.range.epoch) throw stale();
+				if ((await store.read({ owner }, ctx))?.range.epoch !== saved.range.epoch) throw stale();
 				return { preview, version, base: saved.range.base };
 			}
 			return {
@@ -132,7 +133,7 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				scan: async ({ at, comparison = "latest" }, ctx) => {
 					const a = await access(at, ctx);
 					await drainRemoved(store, at.machine, a.on, a.check, ctx);
-					const result = await latestRange(a, ctx, undefined, comparison).catch(() => {
+					const result = await latestRange(a, ctx, comparison).catch(() => {
 						throw unavailable();
 					});
 					if (!result) throw stale();
@@ -158,33 +159,6 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					});
 					await a.check();
 					return commits;
-				},
-				count: async ({ at, epoch, base, comparison = "latest" }, ctx) => {
-					const a = await access(at, ctx);
-					if ((await store.read({ owner: a.owner }, ctx))?.range.epoch !== epoch) throw stale();
-					const result = await machineCall(
-						a.on,
-						a.root,
-						"",
-						{ kind: "latest", base, comparison, folder: a.owner.folder },
-						ctx,
-					).catch(() => {
-						throw unavailable();
-					});
-					await a.check();
-					return { count: result.files.length, partial: !!result.partial };
-				},
-				change: async ({ at, epoch, base, comparison = "latest" }, ctx) => {
-					const a = await access(at, ctx);
-					const result = await latestRange(a, ctx, { expected: epoch, base }, comparison).catch(() => {
-						throw unavailable();
-					});
-					if (!result) throw stale();
-					if (result.range.epoch !== epoch) {
-						for (const [id, t] of tickets) if (t.epoch === epoch) tickets.delete(id);
-						refresh();
-					}
-					return null;
 				},
 				open: async ({ at, comparison = "latest", epoch, path, expected, view }, ctx) => {
 					const a = await access(at, ctx);
@@ -222,7 +196,13 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					await a.check();
 					if (
 						!(await store.mark(
-							{ owner: a.owner, epoch, path: markKey(path, comparison), expected, version: null },
+							{
+								owner: targetOwner(a.owner, comparison),
+								epoch,
+								path: markKey(path, comparison),
+								expected,
+								version: null,
+							},
 							ctx,
 						))
 					)
@@ -232,7 +212,11 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				},
 				verify: async ({ at, path, range, side, line, quote }, ctx) => {
 					const a = await access(at, ctx);
-					const comparison = range.to.startsWith("review:index:") ? "staged" : "latest";
+					const comparison = range.to.startsWith("review:commit:")
+						? range.from
+						: range.to.startsWith("review:index:")
+							? "staged"
+							: "latest";
 					const { base, preview, version } = await read(a, path, ctx, comparison);
 					if (range.from !== base || range.to !== stamp(version, comparison)) throw stale();
 					const file = side === "old" ? preview.before : preview.current;
