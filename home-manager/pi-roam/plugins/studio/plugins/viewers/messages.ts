@@ -2,6 +2,7 @@ import { viewers } from "./plugin.ts";
 
 export const messages = viewers.messages({
 	en: {
+		updated: "This file changed since your last visit. Showing the latest diff.",
 		title: "Viewers",
 		openFiles: "Open in Files",
 		reload: "Reload",
@@ -36,6 +37,7 @@ export const messages = viewers.messages({
 		invalid: (id: string) => `Invalid annotations: ${id}`,
 	},
 	ja: {
+		updated: "前回の表示後にファイルが変更されたため、最新の差分を表示しています。",
 		title: "ビューアー",
 		openFiles: "「ファイル」で開く",
 		reload: "再読み込み",

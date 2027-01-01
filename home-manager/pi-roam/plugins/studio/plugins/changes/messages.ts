@@ -2,6 +2,9 @@ import { changes } from "./plugin.ts";
 
 export const messages = changes.messages({
 	en: {
+		resume: "Resume review",
+		gone: "The previous file is no longer in this comparison.",
+		missingCommit: "The previous commit is no longer available. Showing Latest.",
 		closeMode: "Close review",
 		maximize: "Maximize",
 		restore: "Restore size",
@@ -70,6 +73,9 @@ export const messages = changes.messages({
 		noMatches: "No files match the selected filters.",
 	},
 	ja: {
+		resume: "レビューを再開",
+		gone: "前回開いていたファイルはこの比較の対象外になりました。",
+		missingCommit: "前回のコミットを参照できないため、Latest を表示しています。",
 		closeMode: "レビューを閉じる",
 		maximize: "最大化",
 		restore: "元の大きさに戻す",

@@ -122,7 +122,7 @@ for (const mode of [
 			await writeFile(join(folder, "example.ts"), "const value = 2;\n" + suffix);
 			await writeFile(join(folder, nested), "after\n" + tail);
 			if (mode === "studio-tabs") {
-				for (const file of wideTabs) await writeFile(join(folder, file), "export const flag = true;\n");
+				for (const file of wideTabs) await writeFile(join(folder, file), "export const flag = true;\n".repeat(90));
 				git("add", ...wideTabs);
 			}
 			await writeFile(join(folder, "NOTES"), "other file");
@@ -153,7 +153,7 @@ for (const mode of [
 			};
 			await ui.open(`${base}?app=uesyn.studio.app`);
 			const drawer = '[data-studio-filer="uesyn.explorer.tree"]';
-			await visible("[data-review-mode]");
+			await visible('[data-review-mode][aria-pressed="false"]');
 			await capture("entry");
 			assert.equal(
 				await b.evaluate(
@@ -163,6 +163,7 @@ for (const mode of [
 			);
 			await b.click("[data-review-mode]");
 			await visible("[data-review-mode-panel]");
+			await b.wait(`document.querySelector('[data-review-mode]').getAttribute('aria-pressed')==='true'`);
 			const item = '[data-review-path="example.ts"]';
 			await visible(item);
 			const notes = '[data-review-path="NOTES"]';
@@ -261,6 +262,22 @@ for (const mode of [
 					);
 				await inView(wideTabs.at(-1));
 				await capture("overflow");
+				const port = `${main} [data-vcs-diffs]`;
+				await b.evaluate(`document.querySelector('${port}').scrollTop=360`);
+				await b.wait(`document.querySelector('${port}').scrollTop===360`);
+				await b.click("[data-review-close]");
+				await visible('[data-review-mode][aria-pressed="false"]');
+				await b.wait(`document.querySelector('[data-review-mode]').textContent.includes('Resume review')`);
+				await b.click("[data-review-mode]");
+				await selected(wideTabs.at(-1));
+				await b.wait(`document.querySelector('${port}').scrollTop===360`);
+				await b.click("[data-review-close]");
+				await visible('[data-review-mode][aria-pressed="false"]');
+				await writeFile(join(folder, wideTabs.at(-1)), "export const flag = false;\n".repeat(90));
+				await b.click("[data-review-mode]");
+				await selected(wideTabs.at(-1));
+				await b.wait(`document.querySelector('${port}').textContent.includes('Showing the latest diff')`);
+				assert.equal(await b.evaluate(`document.querySelector('${port}').scrollTop`), 0);
 				await b.click(`[data-review-path="${nested}"]`);
 				await selected(nested);
 				await inView(nested);
@@ -288,6 +305,11 @@ for (const mode of [
 			await b.wait(
 				`document.querySelector('[data-review-workspace]')?.innerText.includes('No changes in this comparison')`,
 			);
+			const commit = await b.evaluate(`document.querySelector('[data-review-target]').dataset.reviewTarget`);
+			await b.click("[data-review-close]");
+			await visible('[data-review-mode][aria-pressed="false"]');
+			await b.click("[data-review-mode]");
+			await visible(`[data-review-target="${commit}"]`);
 			await compare("latest");
 			await visible(notes);
 			await b.click("[data-review-include-untracked]");

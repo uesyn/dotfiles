@@ -18,6 +18,9 @@ import {
 	ErrorLine,
 	NotAvailable,
 	createPortal,
+	plugin,
+	slotOf,
+	useHost,
 	useRegistry,
 	useHeld,
 	useMessages,
@@ -48,6 +51,7 @@ import { sourceLines, parsePatch } from "../../review-sdk/patch.ts";
 import { isMedia } from "../../review-sdk/media.ts";
 import { MediaSurface } from "../../review-sdk/media-surface.tsx";
 import type { RenderMedia } from "../../review-sdk/contract.web.ts";
+
 import { messages, pluginTexts } from "./messages.ts";
 import { route, resolveChange } from "./route.ts";
 import styles from "./viewer.module.css";
@@ -243,16 +247,48 @@ function Patch({ session, resource, layers }: { session: SessionId; resource: Di
 		</>
 	);
 }
+const readingSlot = plugin("uesyn.viewers").pageSlot<{ stamp?: string; top: number; split: boolean }>("review-reading", {
+	initial: { top: 0, split: false },
+});
 function Snapshot(props: SnapshotProps) {
 	const [doc] = useState(props);
+	const { t } = useMessages(messages);
+	const reading = slotOf(useHost(), readingSlot, doc.resumeKey);
+	const [saved] = useState(() => reading.read());
+	const stamp = doc.resource.range.to;
+	const changed = saved.stamp !== undefined && saved.stamp !== stamp;
+	const port = useRef<HTMLDivElement>(null);
+	const split = useRef(saved.split);
+	useLayoutEffect(() => {
+		const node = port.current!;
+		let top = changed ? 0 : saved.top;
+		// A restored mobile tab can be hidden behind the file list until selected.
+		const observer = new ResizeObserver(() => {
+			if (!node.clientHeight) return;
+			node.scrollTop = top;
+			observer.disconnect();
+		});
+		observer.observe(node);
+		function track() {
+			if (node.clientHeight) top = node.scrollTop;
+		}
+		node.addEventListener("scroll", track);
+		return () => {
+			observer.disconnect();
+			node.removeEventListener("scroll", track);
+			reading.set({ stamp, top, split: split.current });
+		};
+	}, [reading, saved, stamp, changed]);
 	// Threads verifies the exact Base, Latest digest and selection on its server
 	// at post time. Never fetch an ordinary VCS patch for this synthetic range.
 	return (
-		<div data-vcs-diffs="" className={styles.body}>
+		<div data-vcs-diffs="" className={styles.body} ref={port}>
+			{changed && <small role="status">{t("updated")}</small>}
 			<Host doc={doc} extensions={[]}>
 				{(layers) => (
 					<Lines
 						session={doc.session}
+						readingLayout={split}
 						resource={doc.resource}
 						text={doc.text}
 						layers={layers}
@@ -287,6 +323,7 @@ export default defineFacet((host, self) => {
 });
 
 function Lines({
+	readingLayout,
 	session,
 	resource,
 	text,
@@ -296,6 +333,7 @@ function Lines({
 	full,
 }: {
 	session: SessionId;
+	readingLayout?: { current: boolean };
 	resource: FileResource | DiffResource;
 	text: string;
 	cut?: boolean;
@@ -304,7 +342,10 @@ function Lines({
 	full?: (ctx: Context) => Promise<{ text: string; cut: boolean }>;
 }) {
 	const { t } = useMessages(messages);
-	const [split, toggle] = useState(false);
+	const [split, toggle] = useState(() => readingLayout?.current ?? false);
+	useLayoutEffect(() => {
+		if (readingLayout) readingLayout.current = split;
+	}, [readingLayout, split]);
 	const [whole, all] = useState(false);
 	const [expansion, change] = useState<Expansion>();
 	const base = useMemo(() => (resource.kind === "file" ? sourceLines(text) : parsePatch(text)), [text, resource]);

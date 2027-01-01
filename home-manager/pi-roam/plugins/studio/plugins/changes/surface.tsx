@@ -26,7 +26,6 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { Controls } from "./mode.tsx";
 import layout from "./mode.module.css";
 import { Candidates, ordered, repoParts } from "../../review-sdk/repo-tree.tsx";
@@ -107,14 +106,16 @@ const filterSlot = changes.pageSlot<{
 }>("review-filters", { initial: { search: "", filters: [], git: [], threaded: false } });
 type Place = ModeProps & Controls & At;
 export function Workspace(props: Place) {
-	const preference = useHeld(MyPreferences, { key: comparisonPreference.name }, ["current"] as const);
-	const [comparison, choose] = useState<Comparison>();
+	const [initial] = useState(props.resume.comparison);
+	const preference = useHeld(MyPreferences, { key: comparisonPreference.name }, initial ? [] : ["current"]);
+	const [comparison, choose] = useState<Comparison | undefined>(initial);
+	const [missing, setMissing] = useState(false);
 	const action = useAction();
 	const { t } = useMessages(messages);
-	// Read the preference once per opening. A change in another tab must not
+	// Only a fresh start needs the preference. A change in another tab must not
 	// replace a frozen diff or destroy a comment editor in this workspace.
 	useEffect(() => {
-		if (preference.kind === "ready" && !comparison)
+		if (!comparison && preference.kind === "ready" && "current" in preference.held.data)
 			choose(readPreferenceValue(comparisonPreference, preference.held.data.current));
 	}, [preference, comparison]);
 	if (!comparison) {
@@ -122,8 +123,13 @@ export function Workspace(props: Place) {
 		if (preference.kind === "unavailable") return <ErrorLine text={t("unavailable")} />;
 		return <span role="status">{t("loading")}</span>;
 	}
+	function fallback() {
+		setMissing(true);
+		choose("latest");
+	}
 	async function select(next: Comparison) {
 		if (props.editing || action.pending || next === comparison || preference.kind !== "ready") return;
+		setMissing(false);
 		if (isCommit(next)) return choose(next);
 		const result = await action.run((ctx) =>
 			preference.held.plain.set({ version: comparisonPreference.version, value: next }, ctx),
@@ -133,12 +139,20 @@ export function Workspace(props: Place) {
 	return (
 		<>
 			{action.error && <ErrorLine text={action.error} />}
-			<ComparisonView {...props} key={comparison} comparison={comparison} select={select} switching={action.pending} />
+			{missing && <small role="status">{t("missingCommit")}</small>}
+			<ComparisonView
+				{...props}
+				key={comparison}
+				fallback={initial === comparison ? fallback : undefined}
+				comparison={comparison}
+				select={select}
+				switching={action.pending}
+			/>
 		</>
 	);
 }
 
-type Selection = { comparison: Comparison; select: (next: Comparison) => void; switching: boolean };
+type Selection = { fallback?: () => void; comparison: Comparison; select: (next: Comparison) => void; switching: boolean };
 function ComparisonView(props: Place & Selection) {
 	const { session, conversation, folder, machine } = props;
 	const { t } = useMessages(messages);
@@ -155,7 +169,16 @@ function ComparisonView(props: Place & Selection) {
 		...(await api.scan({ at, comparison: props.comparison }, ctx)),
 		checkedAt: Date.now(),
 	}));
+	// Only fall back after a successful history lookup, never on a transport error.
 	const [last, remember] = useState<LatestList & { checkedAt: number }>();
+	const history = useLoad(
+		!last && scan.kind === "failed" && props.fallback && isCommit(props.comparison) ? api : undefined,
+		(api, ctx) => api.history({ at }, ctx),
+	);
+	useEffect(() => {
+		if (history.kind === "ready" && !history.stale && !props.editing &&
+			!history.value.some((commit) => commit.id === props.comparison)) props.fallback?.();
+	}, [history, props.comparison, props.fallback, props.editing]);
 	// A HEAD advance must not unmount a draft tied to the previous diff.
 	const pinned = !!props.editing && !!last && scan.kind === "ready" && last.epoch !== scan.value.epoch;
 	useEffect(() => {
@@ -321,18 +344,36 @@ function Queue(props: Shared) {
 	const Threads = useComponent(ReviewThreads);
 	const versions = useMemo(() => new Map(data.rows.map((r) => [r.path, r.stamp])), [data.rows]);
 
-	const side = useSessionSide();
-	const scope = JSON.stringify([side?.area, session, origin.conversation, data.epoch, origin.comparison]);
+	const scope = JSON.stringify([origin.scope, data.epoch, origin.comparison]);
 	const [options, save] = usePageSlot(filterSlot, scope);
 	const { search, filters, git, threaded } = options;
 	const [tabs, setTabs] = usePageSlot(tabSlot, scope);
 	const menu = useSheet();
 	const { paths, active: selected, reading } = tabs;
+	const [gone, setGone] = useState(false);
+	// Reconcile only on entry. A later scan must not evict a frozen viewer or draft.
+	const entering = useRef(true);
+	useEffect(() => {
+		if (!entering.current || busy || failed) return;
+		entering.current = false;
+		if (data.partial) return;
+		const kept = paths.filter((path) => versions.has(path));
+		if (kept.length === paths.length) return;
+		if (selected && !versions.has(selected)) {
+			setGone(true);
+			setTabs({ paths: kept, reading: false });
+		} else setTabs({ ...tabs, paths: kept });
+	}, [busy, failed, data.partial, paths, versions, selected, tabs, setTabs]);
+	const active = !!selected || isCommit(origin.comparison) || !!search || !!filters.length || !!git.length || threaded;
+	useEffect(() => {
+		origin.remember({ comparison: origin.comparison, active });
+	}, [origin.remember, origin.comparison, active]);
 	const selectedTab = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		selectedTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
 	}, [selected]);
 	function activate(path: string) {
+		setGone(false);
 		setTabs((old) => ({
 			paths: old.paths.includes(path) ? old.paths : [...old.paths, path],
 			active: path,
@@ -435,6 +476,7 @@ function Queue(props: Shared) {
 		});
 	return (
 		<>
+			{gone && <small role="status">{t("gone")}</small>}
 			{failed && <small role="alert">{t("offline", checkedAt)}</small>}
 			{action.error && <ErrorLine text={action.error} />}
 			{data.partial && <small role="alert">{t("more")}</small>}
@@ -669,6 +711,7 @@ function Queue(props: Shared) {
 						>
 							<Document
 								{...props}
+								resumeKey={JSON.stringify([scope, path])}
 								shown={path === selected}
 								path={path}
 								rows={rows}
@@ -684,6 +727,7 @@ function Queue(props: Shared) {
 	);
 }
 function Document({
+	resumeKey,
 	shown,
 	origin,
 	session,
@@ -699,6 +743,7 @@ function Document({
 	open,
 	back,
 }: Shared & {
+	resumeKey: string;
 	shown: boolean;
 	path: string;
 	rows: LatestRow[];
@@ -858,6 +903,7 @@ function Document({
 						{Snapshot && (
 							<Snapshot
 								key={opened.preview.display}
+								resumeKey={resumeKey}
 								{...patch}
 								session={session}
 								pin={() => {

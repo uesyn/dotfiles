@@ -12,7 +12,8 @@ Git status badges without starting a review. Use the review target menu to choos
   that commit against its first parent, or an empty tree for a root commit.
 
 Switching targets preserves personal progress. Each commit has its own record;
-Studio remembers the last working mode, not a repository-specific commit ID.
+Personal preferences remember only the last working mode. A selected commit
+is kept only on the current page for the same session, conversation and location.
 When HEAD changes, the next live scan starts fresh for both Latest and Staged.
 It never transfers confirmations to a new commit or resets shared Threads.
 An untracked replacement at a staged deletion is not read. Review never stages files.
@@ -28,7 +29,9 @@ On a phone, choose a file in the full-screen list, use the layers button to
 switch tabs, and the back control to return to the list. Closing the workspace
 leaves ordinary Studio tabs untouched. Reopening in the same page restores
 paths and filters for the same target and generation, not file contents. Selecting a restored
-tab loads and verifies a new snapshot. Within an open workspace, switching
+tab loads and verifies a new snapshot. Resume review restores the split or unified
+layout and vertical scroll position. A changed file opens at the top with a notice.
+Within an open workspace, switching
 tabs retains the current snapshot, scroll position and editor.
 The checkbox on an unreviewed row opens the diff first. After
 reading, mark the displayed version reviewed without leaving the file.

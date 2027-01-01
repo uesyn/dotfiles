@@ -1,4 +1,11 @@
-.launch[data-review-mode] {
+.launch[data-review-mode][aria-pressed="false"] {
+	color: var(--semantic-color-text-primary);
+}
+.launch[data-review-mode][aria-pressed="true"] {
+	color: var(--semantic-color-text-link);
+	background: var(--semantic-color-background-fill-ghost-active);
+}
+.launch[data-icon-button] {
 	min-inline-size: var(--semantic-dimension-size-x-large);
 	min-block-size: var(--semantic-dimension-size-x-large);
 }

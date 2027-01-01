@@ -5,13 +5,17 @@ import {
 	ErrorLine,
 	NotAvailable,
 	OpenInFullIcon,
+	plugin,
 	useMessages,
+	usePageSlot,
 	useNarrowViewport,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useCallback, useEffect, useState } from "react";
 import type { ModeProps } from "../../review-sdk/contract.web.ts";
+import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { Comparison } from "../../review-sdk/latest.ts";
 import { Workspace } from "./surface.tsx";
 import { messages } from "./messages.ts";
 import styles from "./mode.module.css";
@@ -26,6 +30,9 @@ export function FactCheckIcon() {
 	);
 }
 
+type Resume = { comparison?: Comparison; active?: boolean };
+const resumeSlot = plugin("uesyn.changes").pageSlot<Resume>("review-resume", { initial: {} });
+
 export function Mode(props: ModeProps) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
@@ -34,6 +41,14 @@ export function Mode(props: ModeProps) {
 	const [editing, setEditing] = useState(0);
 	const narrow = useNarrowViewport();
 	const open = sheet.isOpen("review");
+	const visible = open || editing > 0;
+	const where = useConversationLocation(props.session, props.conversation);
+	const location = where.kind === "ready" && where.key === props.conversation ? where.chosen : undefined;
+	const scope = JSON.stringify([
+		useSessionSide()?.area, props.session, props.conversation, location?.machine, location?.folder,
+	]);
+	const [resume, remember] = usePageSlot(resumeSlot, scope);
+	const label = t(!visible && resume.active ? "resume" : "review");
 	// Back ends the entire sheet stack without calling Modal.onOpenChange.
 	// Keep the editor mounted while restoring its host-managed history entry.
 	const pin = useCallback(() => {
@@ -55,18 +70,27 @@ export function Mode(props: ModeProps) {
 				<IconButton
 					className={styles.launch}
 					data-review-mode=""
-					aria-label={t("review")}
-					title={t("review")}
+					aria-label={label}
+					aria-pressed={visible}
+					title={label}
 					onClick={launch}
 				>
 					<FactCheckIcon />
 				</IconButton>
 			) : (
-				<Button hierarchy="tertiary" density="compact" data-review-mode="" iconStart={<FactCheckIcon />} onClick={launch}>
-					{t("review")}
+				<Button
+					hierarchy="tertiary"
+					density="compact"
+					className={styles.launch}
+					data-review-mode=""
+					aria-pressed={visible}
+					iconStart={<FactCheckIcon />}
+					onClick={launch}
+				>
+					{label}
 				</Button>
 			)}
-			{(open || editing > 0) && (
+			{visible && (
 				<Modal.Root
 					open
 					onOpenChange={(v) => {
@@ -103,7 +127,11 @@ export function Mode(props: ModeProps) {
 										</IconButton>
 									</div>
 									{editing > 0 && <small role="status">{t("finishEdit")}</small>}
-									<Located {...props} bar={bar} editing={editing} pin={pin} />
+									{where.kind === "loading" ? <span role="status">{t("loading")}</span>
+										: where.kind === "failed" ? <ErrorLine text={where.error} />
+										: !location ? <NotAvailable />
+										: <Workspace key={scope} scope={scope} {...props} {...location} bar={bar} editing={editing}
+											pin={pin} resume={resume} remember={remember} />}
 								</CommandScope>
 							</Modal.Popup>
 						</Modal.Viewport>
@@ -113,13 +141,11 @@ export function Mode(props: ModeProps) {
 		</>
 	);
 }
-export type Controls = { bar: HTMLDivElement | null; editing: number; pin: () => () => void };
-function Located(props: ModeProps & Controls) {
-	const { session, conversation } = props;
-	const where = useConversationLocation(session, conversation);
-	const { t } = useMessages(messages);
-	if (where.kind === "loading") return <span role="status">{t("loading")}</span>;
-	if (where.kind === "failed") return <ErrorLine text={where.error} />;
-	if (where.kind !== "ready" || !where.chosen || where.key !== conversation) return <NotAvailable />;
-	return <Workspace key={JSON.stringify([session, conversation, where.chosen])} {...props} {...where.chosen} />;
-}
+export type Controls = {
+	scope: string;
+	bar: HTMLDivElement | null;
+	editing: number;
+	pin: () => () => void;
+	resume: Resume;
+	remember: (next: Resume) => void;
+};
