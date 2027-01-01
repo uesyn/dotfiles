@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "title": "Review",
   "description": "Review uncommitted changes or individual commits and track your own progress.",
-  "icon": "task_alt",
+  "icon": "fact_check",
   "requires": [
     "pi.sessions",
     "pi.preferences",
