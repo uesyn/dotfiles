@@ -53,6 +53,47 @@ test("Latest RPC: session binding, displayed version, undo, changed files and pr
 		const first = await scan();
 		assert.equal(first.base, base);
 		assert.deepEqual(first.rows, []);
+		// The same path can have two different reviewed contents at once.
+		const other = "new.txt";
+		const freshFile = join(folder, other);
+		const added = { at, path: other, epoch: first.epoch, expected: 0 };
+		const staged = { ...added, comparison: "staged" };
+		const inspect = async (comparison) => (await api.scan({ at, comparison }, c)).rows;
+		await writeFile(freshFile, "new");
+		assert.equal((await scan()).rows[0].status, "untracked");
+		for (const comparison of ["tracked", "staged"]) {
+			assert.deepEqual(await inspect(comparison), []);
+			await assert.rejects(api.open({ ...added, comparison, view: "other" }, c));
+		}
+		const u = await api.open({ ...added, view: "other" }, c);
+		assert.equal(u.before.kind, "deleted");
+		const selection = { at, path: other, range: { from: base, to: u.stamp }, side: "new", line: 1, quote: ["new"] };
+		assert.equal(await api.verify(selection, c), folder);
+		await api.confirm({ ...added, display: u.display }, c);
+		git("add", other);
+		assert.equal((await inspect("tracked"))[0].state, "reviewed");
+		assert.equal(await api.verify(selection, c), folder);
+		const index = await api.open({ ...staged, view: "staged" }, c);
+		await assert.rejects(api.confirm({ ...added, display: index.display }, c));
+		await writeFile(freshFile, "working");
+		assert.equal((await scan()).rows[0].state, "again");
+		await assert.rejects(api.verify(selection, c));
+		assert.equal(await api.verify({ ...selection, range: { from: base, to: index.stamp } }, c), folder);
+		await api.confirm({ ...staged, display: index.display }, c);
+		const current = await api.open({ ...added, expected: 1, view: "latest" }, c);
+		await api.confirm({ ...added, expected: 1, display: current.display }, c);
+		assert.equal((await inspect("staged"))[0].state, "reviewed");
+		assert.equal((await scan()).rows[0].state, "reviewed");
+		const old = await api.open({ ...staged, expected: 1, view: "staged" }, c);
+		git("add", other);
+		await assert.rejects(api.confirm({ ...staged, expected: 1, display: old.display }, c));
+		assert.equal((await inspect("staged"))[0].state, "again");
+		git("reset", "-q", "HEAD", "--", other);
+		assert.equal((await scan()).rows[0].state, "reviewed");
+		const ignored = await api.open({ ...added, expected: 2, view: "latest" }, c);
+		await writeFile(join(folder, ".git/info/exclude"), other);
+		await assert.rejects(api.confirm({ ...added, expected: 2, display: ignored.display }, c));
+		assert.deepEqual((await scan()).rows, []);
 		await writeFile(file, "B\n");
 		const target = { at, epoch: first.epoch, path, expected: 0 };
 		const open = () => api.open({ ...target, view: "one" }, c);

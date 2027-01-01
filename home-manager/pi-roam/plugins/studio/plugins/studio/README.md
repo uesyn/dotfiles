@@ -25,7 +25,8 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   Deletion requires Move permission.
 - Open **Review** from the session bar (the check-circle beside the folder on
   phones). Its tree and tabs are independent of Studio's regular workspace.
-  On phones use Files for the list and the layers button for open diffs.
+  Choose Latest (including non-ignored untracked files), Tracked or Staged
+  next to Base. On phones use Files for the list and the layers button for open diffs.
 - Select a session or an open tab to work in it. Middle-click or use × to close. Closing a tab does not
   archive or delete anything. Closing the last tab leaves an empty editor.
   Deleting the active session keeps its parent selected without activating another tab.

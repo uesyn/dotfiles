@@ -1,7 +1,7 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import type { Version } from "./version.ts";
-import type { Content } from "../../review-sdk/latest.ts";
+import type { Comparison, Content } from "../../review-sdk/latest.ts";
 
 // Fixed program, not shell text. Only server-generated commands and bounded JSON
 // arguments cross the connection. No checkout, filters, source refs or index writes.
@@ -59,8 +59,14 @@ function read(name, body) {
 // A content-identical rewrite can otherwise trigger a stat-only index
 // replacement even with --no-optional-locks (git diff auto refresh).
 const git = (args,input,cwd=root) => execFileSync('git',['--no-optional-locks','--literal-pathspecs','-c','diff.autoRefreshIndex=false','-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','gc.auto=0',...args],{
-  cwd, input, stdio:['pipe','pipe','pipe'],timeout:10000,maxBuffer:args[0]==='diff'?4*1024*1024:max+4096,
-  env:{PATH:process.env.PATH,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1',GIT_NO_LAZY_FETCH:'1',GIT_NO_REPLACE_OBJECTS:'1',GIT_TERMINAL_PROMPT:'0'}
+  cwd, input, stdio:['pipe','pipe','pipe'],timeout:10000,maxBuffer:['diff','ls-files'].includes(args[0])?4*1024*1024:max+4096,
+  env:{
+    PATH:process.env.PATH,
+    // Only ls-files needs global excludes. Keep global drivers and filters
+    // disabled in every command that reads file contents.
+    ...(args[0]==='ls-files'?{HOME:home,XDG_CONFIG_HOME:process.env.XDG_CONFIG_HOME}:{GIT_CONFIG_GLOBAL:'/dev/null'}),
+    GIT_CONFIG_NOSYSTEM:'1',GIT_NO_LAZY_FETCH:'1',GIT_NO_REPLACE_OBJECTS:'1',GIT_TERMINAL_PROMPT:'0'
+  }
 });
 function baseline(name,base) {
   allowed(name);
@@ -166,8 +172,23 @@ function destroy() {
   fs.rmdirSync(trash);
   return true;
 }
-// Only tracked net changes. Never read a replacement untracked file at
-// the path of a staged deletion, even when opening or confirming a diff.
+// Untracked files must be independently eligible, not just absent from
+// the index. Never turn a staged deletion into a read of its replacement.
+function others(spec,head) {
+  const list=git(['ls-files','--others','--exclude-standard','-z','--',spec]);
+  const text=list.toString();
+  check(Buffer.from(text).equals(list));
+  if(!text) return [];
+  const removed=git(['diff','--cached','--no-ext-diff','--no-textconv','--ignore-submodules=all',
+    '--no-renames','--diff-filter=D','--name-only','-z',head,'--',spec]);
+  const excluded=new Set(removed.toString().split('\0'));
+  return text.split('\0').filter(name=>name && !name.endsWith('/') && !excluded.has(name));
+}
+function stagedContent(header,body) {
+  const [,mode,oid]=/^:[0-7]+ (100644|100755) [0-9a-f]+ ([0-9a-f]+) /.exec(header) || [];
+  check(mode && oid && !/^0+$/.test(oid));
+  return version(git(['cat-file','blob',oid]),mode==='100755',body);
+}
 function latest() {
   const relative = path.relative(root,r.folder);
   if(relative) allowed(relative);
@@ -193,21 +214,25 @@ function latest() {
     return st && [st.dev,st.ino,st.size,st.ctimeNs,st.mtimeNs].join(':');
   };
   const initialStamp=indexPath && stamp();
-  const diff=()=>git(['diff','--no-ext-diff','--no-textconv','--ignore-submodules=all','--no-renames',
-    '--raw','--numstat','--abbrev=8','-z',base,'--',r.path ?? (relative || '.')]);
+  const staged=r.comparison==='staged';
+  const includeOthers=!staged && r.comparison!=='tracked';
+  const spec=r.path ?? (relative || '.');
+  const diff=()=>git(['diff',...(staged?['--cached']:[]),'--no-ext-diff','--no-textconv','--ignore-submodules=all','--no-renames',
+    '--raw','--numstat','--no-abbrev','-z',base,'--',spec]);
   const raw=diff();
   // With auto-refresh off, raw M records can describe only a stat change.
   // In the same diff invocation, numstat omits those but retains mode-only
   // changes and empty added/deleted files (0,0). No second index or lock.
   const records=raw.toString().split('\0');
   check(Buffer.from(raw.toString()).equals(raw) && records.pop()==='');
-  const changes=new Map(), fields=[];
+  const changes=new Map(), headers=new Map(), fields=[];
   let cursor=0;
   while(records[cursor]?.startsWith(':')) {
     const header=records[cursor++], name=records[cursor++];
     const type=/ ([AMDT])$/.exec(header);
     check(type && name && !changes.has(name));
     changes.set(name,type[1]);
+    headers.set(name,header);
   }
   for(;cursor<records.length;cursor++) {
     const stat=/^(?:[0-9]+|-)\t(?:[0-9]+|-)\t([\s\S]+)$/.exec(records[cursor]);
@@ -216,22 +241,32 @@ function latest() {
     changes.delete(stat[1]);
   }
   for(const type of changes.values()) check(type==='M');
+  if(includeOthers && (!r.path || !fields.length)) {
+    for(const name of others(spec,head)) {
+      if(headers.has(name) || (r.path && name!==r.path)) continue;
+      // Exclude internal data even on machines that keep review state in the worktree.
+      if(name.split('/').some(p=>/^(\.git|\.studio-review)$/i.test(p))) continue;
+      fields.push('U',name);
+    }
+  }
   const files=[];
-  const statuses={A:'added',M:'modified',D:'deleted',T:'typechange'};
+  const statuses={U:'untracked',A:'added',M:'modified',D:'deleted',T:'typechange'};
   for(let i=0;i<fields.length;i+=2) {
     const status=statuses[fields[i]], name=fields[i+1];
     check(status && name.startsWith(prefix));
     allowed(name);
+    const content=body=>status==='deleted'?absent:staged?stagedContent(headers.get(name),body):read(name,body);
     if(r.path!==undefined) {
       check(name===r.path && fields.length===2);
       const unavailable={head,base,files:[]};
       if(stamp()!==initialStamp) return unavailable;
-      const current=status==='deleted'?absent:read(name,true);
+      const current=content(true);
       check(status==='deleted'||current.kind==='file');
       const before=baseline(name,base);
       // Do not publish a body read across a revert, even if a second edit
       // restores the original Git status before the final diff.
       if(current.kind===before.kind && current.text===before.text && current.executable===before.executable) return unavailable;
+      if(status==='untracked' && (before.kind!=='deleted' || !others(spec,head).includes(name))) return unavailable;
       if(!diff().equals(raw) || stamp()!==initialStamp) return unavailable;
       return {head,base,files:[],preview:{current,before}};
     }
@@ -239,7 +274,7 @@ function latest() {
     const item={path:name,status};
     if(r.observe) {
       try {
-        const value=status==='deleted'?absent:read(name,false);
+        const value=content(false);
         if(status==='deleted'||value.kind==='file') item.version=value;
       } catch { /* unreadable, binary or unsafe */ }
     }
@@ -267,7 +302,7 @@ process.stdout.write(JSON.stringify(r.kind==='destroy' ? mutate(run) : run()));
 type Request =
 	| { kind: "history" }
 	| { kind: "identity" }
-	| { kind: "latest"; folder: string; base?: string; path?: string; observe?: boolean }
+	| { kind: "latest"; comparison?: Comparison; folder: string; base?: string; path?: string; observe?: boolean }
 	| { kind: "destroy"; homeId: string; volume: string };
 type Reply = {
 	history: { id: string; title: string }[];
@@ -276,7 +311,7 @@ type Reply = {
 		head: string;
 		base: string;
 		partial?: boolean;
-		files: { version?: Version; path: string; status: "added" | "modified" | "deleted" | "typechange" }[];
+		files: { version?: Version; path: string; status: "untracked" | "added" | "modified" | "deleted" | "typechange" }[];
 		preview?: { current: Content; before: Content };
 	};
 	destroy: boolean;

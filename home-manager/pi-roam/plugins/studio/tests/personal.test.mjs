@@ -184,7 +184,17 @@ test("Latest: scoped tracked net changes, stable after commit, no untracked repl
 	await unlink(join(folder, "deleted"));
 	const index = () => readFile(join(root, ".git/index"));
 	const before = await index();
-	const result = await latest({ base });
+	const all = await latest({ base, observe: true });
+	assert.deepEqual(all.files.filter((f) => f.status === "untracked").map((f) => f.path), ["src/untracked"]);
+	assert.equal(all.files.filter((f) => f.path === "src/remove").length, 1);
+	assert.equal((await latest({ base, path: "src/untracked" })).preview.current.text, "hidden");
+	const staged = (args) => latest({ base, comparison: "staged", ...args });
+	const indexed = await staged({ observe: true });
+	assert.deepEqual(indexed.files.map((f) => f.path), ["src/added #1", "src/cancel", "src/change", "src/remove"]);
+	const frozen = (await staged({ path: "src/change" })).preview;
+	assert.equal(frozen.current.text, "staged");
+	assert.deepEqual(indexed.files[2].version, snapshotVersion(frozen.current));
+	const result = await latest({ base, comparison: "tracked" });
 	assert.deepEqual(
 		result.files.map((f) => [f.path, f.status]),
 		[
@@ -196,14 +206,14 @@ test("Latest: scoped tracked net changes, stable after commit, no untracked repl
 	);
 	assert.equal((await latest({ base, path: "src/remove" })).preview.current.kind, "deleted");
 	assert.equal((await latest({ base, path: "src/change" })).preview.current.text, "working");
-	assert.equal((await latest({ base, path: "src/untracked" })).preview, undefined);
+	assert.equal((await latest({ base, comparison: "tracked", path: "src/untracked" })).preview, undefined);
 	await assert.rejects(latest({ base, path: "outside" }));
 	await assert.rejects(latest({ base: "HEAD" }));
 	assert.deepEqual(await index(), before);
 	git("add", "-u");
 	git("commit", "-qm", "changes");
-	assert.deepEqual((await latest({ base })).files, result.files);
-	assert.deepEqual((await latest({})).files, []);
+	assert.deepEqual((await latest({ base, comparison: "tracked" })).files, result.files);
+	assert.deepEqual((await latest({ comparison: "tracked" })).files, []);
 });
 
 // Test-only PATH shim: the real command completes, then the editor acts before
@@ -278,4 +288,45 @@ test("permanent cleanup requires matching ownership and refuses unexpected direc
 	assert.equal(await clean(volume), true);
 	await assert.rejects(stat(dir), { code: "ENOENT" });
 	assert.equal(await clean(volume), true);
+});
+
+test("Latest honors Git exclusions, nested boundaries, staged deletions and literal paths", async (t) => {
+	const host = (await remote(t, "local")).testHost();
+	const root = join(host.home, "repo");
+	const folder = join(root, "src");
+	await mkdir(folder, { recursive: true });
+	const git = fixtureGit(root);
+	const put = (name, text = "sample") => writeFile(join(folder, name), text);
+	const scan = (args = {}) => machineCall(host, root, "", { kind: "latest", folder, observe: true, ...args }, ctx);
+	git("init", "-q");
+	await put(".gitignore", "*.local\n!keep.local\n");
+	git("add", ".");
+	git("commit", "-qm", "base");
+	const base = git("rev-parse", "HEAD");
+	await put("removed");
+	git("add", ".");
+	git("commit", "-qm", "later");
+	git("rm", "--cached", "-q", "src/removed");
+	await put("removed", "replacement");
+	await writeFile(join(root, ".git/info/exclude"), "info.txt\n");
+	await writeFile(join(host.home, ".gitconfig"), "[core]\n\texcludesFile = ~/ignore\n");
+	await writeFile(join(host.home, "ignore"), "global.txt\n");
+	for (const file of ["ignored.local", "keep.local", "info.txt", "global.txt", ":(all)*", "../outside"]) await put(file);
+	await put("empty", "");
+	await put("binary", "\0");
+	await symlink("../outside", join(folder, "link"));
+	await mkdir(join(folder, "nested"));
+	fixtureGit(join(folder, "nested"))("init", "-q");
+	await put("nested/private");
+	const { files } = await scan({ base });
+	assert.deepEqual(files.map((f) => f.path).sort(), ["src/:(all)*", "src/binary", "src/empty", "src/keep.local", "src/link"]);
+	assert.ok(files.every((f) => f.status === "untracked"));
+	for (const file of ["src/link", "src/binary"]) assert.equal(files.find((f) => f.path === file).version, undefined);
+	for (const path of ["src/ignored.local", "src/global.txt", "src/info.txt", "src/removed"])
+		assert.equal((await scan({ base, path })).preview, undefined);
+	for (const path of ["src/empty", "src/:(all)*"]) {
+		const { preview } = await scan({ base, path });
+		assert.equal(preview.before.kind, "deleted");
+		assert.deepEqual(snapshotVersion(preview.current), files.find((f) => f.path === path).version);
+	}
 });

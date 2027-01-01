@@ -23,9 +23,11 @@ export const Content = union([
 ]);
 export type Content = Static<typeof Content>;
 const id = str({ min: 1, max: 128 });
+export const Comparison = oneOf("latest", "tracked", "staged");
+export type Comparison = Static<typeof Comparison>;
 const row = obj({
 	path: RepoPath,
-	status: FileStatus,
+	status: union([FileStatus, lit("untracked")]),
 	generation: int(),
 	stamp: opt(id),
 	state: oneOf("new", "again", "unknown", "reviewed"),
@@ -33,19 +35,20 @@ const row = obj({
 const listing = obj({ root: FolderPath, epoch: id, base: id, head: id, partial: bool(), rows: arr(row) });
 const preview = obj({ before: Content, current: Content, display: id, stamp: id });
 const at = { at: LocationInput };
-const base = { ...at, epoch: id, base: id };
-const target = { ...at, epoch: id, path: RepoPath, expected: int({ min: 0 }) };
+const selection = { ...at, comparison: opt(Comparison) };
+const base = { ...selection, epoch: id, base: id };
+const target = { ...selection, epoch: id, path: RepoPath, expected: int({ min: 0 }) };
 export type LatestList = Static<typeof listing>;
 export type LatestRow = Static<typeof row>;
 export type LatestView = Static<typeof preview>;
 export const Latest = plugin("uesyn.changes").remote("latest-review", {
-	version: 3,
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { revision: int() },
 	methods: {
-		scan: method(obj(at), listing),
+		scan: method(obj(selection), listing),
 		history: method(obj(at), arr(obj({ id, title: str() }))),
 		count: method(obj(base), obj({ count: int(), partial: bool() })),
 		change: method(obj(base)),

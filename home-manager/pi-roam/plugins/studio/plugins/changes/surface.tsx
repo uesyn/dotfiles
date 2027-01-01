@@ -1,6 +1,7 @@
 import { Button, Checkbox, FileTree, IconButton, Tabs } from "@earendil-works/elanor-react";
 import { appendedPath } from "@earendil-works/pi-roam/v1";
-import { Vcs, type ChangedFile } from "@earendil-works/pi-roam/v1/vcs";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
+import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import {
 	ConfirmSheet,
 	createPortal,
@@ -42,8 +43,9 @@ import { useLoad } from "../../review-sdk/load.ts";
 import { useTurnEnds } from "../../review-sdk/turns.ts";
 import { Filters, states, statuses } from "./filters.tsx";
 import { compareLines } from "./lines.ts";
+import { comparisonPreference } from "./plugin.ts";
 import { messages } from "./messages.ts";
-import { Latest, type LatestList, type LatestView, type LatestRow } from "../../review-sdk/latest.ts";
+import { Latest, type Comparison, type LatestList, type LatestView, type LatestRow } from "../../review-sdk/latest.ts";
 import styles from "./changes.module.css";
 
 type At = { machine: GitBadgeProps["machine"]; folder: string };
@@ -94,11 +96,43 @@ const tabSlot = changes.pageSlot<ReviewTabs>("review-tabs", { initial: { paths: 
 const filterSlot = changes.pageSlot<{
 	search: string;
 	filters: LatestRow["state"][];
-	git: ChangedFile["status"][];
+	git: LatestRow["status"][];
 	threaded: boolean;
 }>("review-filters", { initial: { search: "", filters: [], git: [], threaded: false } });
 type Place = ModeProps & Controls & At;
 export function Workspace(props: Place) {
+	const preference = useHeld(MyPreferences, { key: comparisonPreference.name }, ["current"] as const);
+	const [comparison, choose] = useState<Comparison>();
+	const action = useAction();
+	const { t } = useMessages(messages);
+	// Read the preference once per opening. A change in another tab must not
+	// replace a frozen diff or destroy a comment editor in this workspace.
+	useEffect(() => {
+		if (preference.kind === "ready" && !comparison)
+			choose(readPreferenceValue(comparisonPreference, preference.held.data.current));
+	}, [preference, comparison]);
+	if (!comparison) {
+		if (preference.kind === "failed") return <ErrorLine text={preference.error} />;
+		if (preference.kind === "unavailable") return <ErrorLine text={t("unavailable")} />;
+		return <span role="status">{t("loading")}</span>;
+	}
+	async function select(next: Comparison) {
+		if (props.editing || action.pending || next === comparison || preference.kind !== "ready") return;
+		const result = await action.run((ctx) =>
+			preference.held.plain.set({ version: comparisonPreference.version, value: next }, ctx),
+		);
+		if (result.kind === "done") choose(next);
+	}
+	return (
+		<>
+			{action.error && <ErrorLine text={action.error} />}
+			<ComparisonView {...props} key={comparison} comparison={comparison} select={select} switching={action.pending} />
+		</>
+	);
+}
+
+type Selection = { comparison: Comparison; select: (next: Comparison) => void; switching: boolean };
+function ComparisonView(props: Place & Selection) {
 	const { session, conversation, folder, machine } = props;
 	const { t } = useMessages(messages);
 	const threads = useComponent(FileIndex);
@@ -111,7 +145,7 @@ export function Workspace(props: Place) {
 	const at = useMemo(() => ({ folder, machine }), [folder, machine]);
 	const key = useMemo(() => api && { api, at, revision, turns, serial }, [api, at, revision, turns, serial]);
 	const scan = useLoad(key, async ({ api, at }, ctx) => ({
-		...(await api.scan({ at }, ctx)),
+		...(await api.scan({ at, comparison: props.comparison }, ctx)),
 		checkedAt: Date.now(),
 	}));
 	const [last, remember] = useState<LatestList & { checkedAt: number }>();
@@ -128,7 +162,6 @@ export function Workspace(props: Place) {
 			{api && data && (
 				<Queue
 					origin={props}
-
 					session={session}
 					key={data.epoch}
 					at={at}
@@ -137,7 +170,7 @@ export function Workspace(props: Place) {
 					counts={counts}
 					reload={reload}
 					failed={scan.kind === "failed"}
-					busy={scan.kind !== "ready" || scan.stale}
+					busy={props.switching || scan.kind !== "ready" || scan.stale}
 				/>
 			)}
 		</>
@@ -147,6 +180,7 @@ export function Workspace(props: Place) {
 			{scan.kind === "failed" ? (
 				<>
 					<ErrorLine text={scan.error} />
+					{!data && <ComparisonPicker origin={props} />}
 					<Button density="compact" onClick={reload}>
 						{t("refresh")}
 					</Button>
@@ -165,7 +199,48 @@ export function Workspace(props: Place) {
 	);
 }
 
+function ComparisonPicker({ origin, blocked = false }: { origin: Place & Selection; blocked?: boolean }) {
+	const { t } = useMessages(messages);
+	return (
+		<PickerShell
+			title={t("compare")}
+			trigger={
+				<Button
+					hierarchy="tertiary"
+					density="compact"
+					data-review-target={origin.comparison}
+					aria-haspopup="dialog"
+					disabled={origin.switching || origin.editing > 0 || blocked}
+				>
+					{t(origin.comparison)} ▾
+				</Button>
+			}
+		>
+			{(close) => (
+				<div className={styles.commits}>
+					{(["latest", "tracked", "staged"] as const).map((choice) => (
+						<Button
+							key={choice}
+							className={styles.commit}
+							hierarchy="tertiary"
+							data-review-choice={choice}
+							aria-current={choice === origin.comparison || undefined}
+							onClick={() => {
+								close();
+								origin.select(choice);
+							}}
+						>
+							{t(choice === "latest" ? "worktree" : choice === "tracked" ? "trackedOnly" : "indexOnly")}
+						</Button>
+					))}
+				</div>
+			)}
+		</PickerShell>
+	);
+}
+
 function BasePicker({
+	comparison,
 	api,
 	at,
 	data,
@@ -176,6 +251,7 @@ function BasePicker({
 	at: At;
 	data: LatestList;
 	blocked: boolean;
+	comparison: Comparison;
 	close: () => void;
 }) {
 	const { t } = useMessages(messages);
@@ -194,7 +270,7 @@ function BasePicker({
 			return;
 		}
 		setPartial(false);
-		const result = await action.run((ctx) => api.count({ at, epoch, base: id }, ctx));
+		const result = await action.run((ctx) => api.count({ at, comparison, epoch, base: id }, ctx));
 		if (result.kind !== "done") return;
 		if (result.value.partial) setPartial(true);
 		else ask({ id, title, count: result.value.count });
@@ -257,7 +333,7 @@ function BasePicker({
 					)}
 					act={t("applyBase")}
 					onClose={() => ask(undefined)}
-					onConfirm={(ctx) => api.change({ at, epoch, base: candidate.id }, ctx)}
+					onConfirm={(ctx) => api.change({ at, comparison, epoch, base: candidate.id }, ctx)}
 					data={{ "data-review-reset": "" }}
 				/>
 			)}
@@ -266,8 +342,7 @@ function BasePicker({
 }
 
 type Shared = {
-	origin: Place;
-
+	origin: Place & Selection;
 	session: GitBadgeProps["session"];
 	at: At;
 	api: PlainAccess<typeof Latest>;
@@ -287,7 +362,7 @@ function Queue(props: Shared) {
 	const versions = useMemo(() => new Map(data.rows.map((r) => [r.path, r.stamp])), [data.rows]);
 
 	const side = useSessionSide();
-	const scope = JSON.stringify([side?.area, session, origin.conversation, data.epoch]);
+	const scope = JSON.stringify([side?.area, session, origin.conversation, data.epoch, origin.comparison]);
 	const [options, save] = usePageSlot(filterSlot, scope);
 	const { search, filters, git, threaded } = options;
 	const [tabs, setTabs] = usePageSlot(tabSlot, scope);
@@ -354,7 +429,9 @@ function Queue(props: Shared) {
 			open(row);
 			return;
 		}
-		const result = await action.run((ctx) => api.undo({ at, epoch, path: row.path, expected: row.generation }, ctx));
+		const result = await action.run((ctx) =>
+			api.undo({ at, comparison: origin.comparison, epoch, path: row.path, expected: row.generation }, ctx),
+		);
 		if (result.kind !== "done") reload();
 	}
 	const tabList = (mobile: boolean) =>
@@ -419,9 +496,19 @@ function Queue(props: Shared) {
 									</Button>
 								}
 							>
-								{(close) => <BasePicker api={api} at={at} data={data} blocked={blocked} close={close} />}
+								{(close) => (
+									<BasePicker
+										comparison={origin.comparison}
+										api={api}
+										at={at}
+										data={data}
+										blocked={blocked}
+										close={close}
+									/>
+								)}
 							</PickerShell>
-							<span className={layout.wide}>→ {t("latest")}</span>
+							<span className={layout.wide}>→</span>
+							<ComparisonPicker origin={origin} blocked={action.pending} />
 						</div>
 						<span className={layout.space} />
 						{Threads && (
@@ -679,7 +766,13 @@ function Document({
 	const [editors, setEditors] = useState(0);
 	const blocked = busy || action.pending || editors > 0;
 	const { root, base, epoch } = data;
-	const target = (row: LatestRow) => ({ at, epoch, path: row.path, expected: row.generation });
+	const target = (row: LatestRow) => ({
+		at,
+		comparison: origin.comparison,
+		epoch,
+		path: row.path,
+		expected: row.generation,
+	});
 	const current = data.rows.find((row) => row.path === path);
 	const index = current ? rows.indexOf(current) : -1;
 	// Keep the displayed row as a navigation anchor even when marking it
@@ -755,7 +848,13 @@ function Document({
 				path,
 				reviewFolder: at.folder,
 				range: { from: base, to: stamp },
-				file: { path, status: opened.row.status, binary: false, additions, deletions },
+				file: {
+					path,
+					status: opened.row.status === "untracked" ? ("added" as const) : opened.row.status,
+					binary: false,
+					additions,
+					deletions,
+				},
 			},
 		};
 	}, [opened, at, base, root]);

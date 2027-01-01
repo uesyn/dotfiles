@@ -28,7 +28,8 @@ import { drainRemoved } from "./session-gc.ts";
 import { storageId, Version } from "./version.ts";
 import { serveReview } from "./service.ts";
 import { Personal, ownerKey, Directory } from "./personal.ts";
-import { changes } from "./plugin.ts";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { changes, comparisonPreference } from "./plugin.ts";
 
 // Keep the existing hashed tombstones compatible with Pi's caller keys.
 const removedPerson = (person: PersonId) => storageId(callerKeyOf({ kind: "person", person }));
@@ -99,7 +100,8 @@ const garbage = changes.table("review-directory-gc", {
 	columns: { machine: str(), job: str(), attempted: int(), directory: json(Directory, { version: 1 }) },
 });
 
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+	facet.contribute(Preferences, [comparisonPreference]);
 	contribute(host, changes.id("cleanup"), (self) => {
 		const machines = self.registry(MachineConnections);
 		const device = self.get(OneThing, { kind: ThisDevice.name });

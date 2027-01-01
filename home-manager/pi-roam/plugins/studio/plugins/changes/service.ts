@@ -14,18 +14,27 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { PlaceFolders, placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { VcsBackends } from "@earendil-works/pi-roam/v1/server/vcs";
-import { Latest, type LatestRow } from "../../review-sdk/latest.ts";
+import { Latest, type LatestRow, type Comparison } from "../../review-sdk/latest.ts";
 import { storageId, snapshotVersion, type Version } from "./version.ts";
 import { Personal } from "./personal.ts";
-import { confirmLatest, latestRange } from "./latest.ts";
+import { confirmLatest, latestRange, markKey } from "./latest.ts";
 import { machineCall } from "./machine.ts";
 import { drainRemoved } from "./session-gc.ts";
 import { messages } from "./messages.ts";
 const stale = () => invalid("args", "Review expired", { message: messages.message("expired") });
 const unavailable = () => invalid("args", "Review unavailable", { message: messages.message("unavailable") });
-const stamp = (v: Version) =>
-	"review:" + storageId(JSON.stringify(v.kind === "deleted" ? null : [v.digest, v.executable]));
-type Ticket = { epoch: string; path: string; expected: number; version: Version; view: string; env: WeakRef<object> };
+const stamp = (v: Version, comparison: Comparison) =>
+	(comparison === "staged" ? "review:index:" : "review:") +
+	storageId(JSON.stringify(v.kind === "deleted" ? null : [v.digest, v.executable]));
+type Ticket = {
+	comparison: Comparison;
+	epoch: string;
+	path: string;
+	expected: number;
+	version: Version;
+	view: string;
+	env: WeakRef<object>;
+};
 export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 	host.serve(
 		Latest,
@@ -86,19 +95,27 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				return { root, on, owner, store, check };
 			}
 			type Access = Awaited<ReturnType<typeof access>>;
-			async function read(a: Access, path: string, ctx: Ctx, epoch?: string, expected?: number) {
+			async function read(
+				a: Access,
+				path: string,
+				ctx: Ctx,
+				comparison: Comparison,
+				epoch?: string,
+				expected?: number,
+			) {
 				const saved = await store.read({ owner: a.owner }, ctx);
 				if (
 					!saved ||
 					(epoch !== undefined && saved.range.epoch !== epoch) ||
-					(expected !== undefined && (saved.marks.find((m) => m.path === path)?.generation ?? 0) !== expected)
+					(expected !== undefined &&
+						(saved.marks.find((m) => m.path === markKey(path, comparison))?.generation ?? 0) !== expected)
 				)
 					throw stale();
 				const { preview } = await machineCall(
 					a.on,
 					a.root,
 					"",
-					{ kind: "latest", folder: a.owner.folder, path, base: saved.range.base },
+					{ kind: "latest", folder: a.owner.folder, path, comparison, base: saved.range.base },
 					ctx,
 				).catch(() => {
 					throw unavailable();
@@ -112,10 +129,10 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 			}
 			return {
 				revision: self.derive([revision], ([n]) => n),
-				scan: async ({ at }, ctx) => {
+				scan: async ({ at, comparison = "latest" }, ctx) => {
 					const a = await access(at, ctx);
 					await drainRemoved(store, at.machine, a.on, a.check, ctx);
-					const result = await latestRange(a, ctx).catch(() => {
+					const result = await latestRange(a, ctx, undefined, comparison).catch(() => {
 						throw unavailable();
 					});
 					if (!result) throw stale();
@@ -123,12 +140,12 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 						path,
 						status,
 						generation: mark?.generation ?? 0,
-						...(version ? { stamp: stamp(version) } : {}),
+						...(version ? { stamp: stamp(version, comparison) } : {}),
 						state: !version
 							? "unknown"
 							: !mark?.version
 								? "new"
-								: stamp(version) === stamp(mark.version)
+								: stamp(version, comparison) === stamp(mark.version, comparison)
 									? "reviewed"
 									: "again",
 					}));
@@ -142,14 +159,14 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					await a.check();
 					return commits;
 				},
-				count: async ({ at, epoch, base }, ctx) => {
+				count: async ({ at, epoch, base, comparison = "latest" }, ctx) => {
 					const a = await access(at, ctx);
 					if ((await store.read({ owner: a.owner }, ctx))?.range.epoch !== epoch) throw stale();
 					const result = await machineCall(
 						a.on,
 						a.root,
 						"",
-						{ kind: "latest", base, folder: a.owner.folder },
+						{ kind: "latest", base, comparison, folder: a.owner.folder },
 						ctx,
 					).catch(() => {
 						throw unavailable();
@@ -157,9 +174,9 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					await a.check();
 					return { count: result.files.length, partial: !!result.partial };
 				},
-				change: async ({ at, epoch, base }, ctx) => {
+				change: async ({ at, epoch, base, comparison = "latest" }, ctx) => {
 					const a = await access(at, ctx);
-					const result = await latestRange(a, ctx, { expected: epoch, base }).catch(() => {
+					const result = await latestRange(a, ctx, { expected: epoch, base }, comparison).catch(() => {
 						throw unavailable();
 					});
 					if (!result) throw stale();
@@ -169,19 +186,26 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					}
 					return null;
 				},
-				open: async ({ at, epoch, path, expected, view }, ctx) => {
+				open: async ({ at, comparison = "latest", epoch, path, expected, view }, ctx) => {
 					const a = await access(at, ctx);
-					const { preview, version } = await read(a, path, ctx, epoch, expected);
+					const { preview, version } = await read(a, path, ctx, comparison, epoch, expected);
 					const display = randomUUID();
 					for (const [id, t] of tickets) if (t.view === view) tickets.delete(id);
 					if (tickets.size >= 128) tickets.delete(tickets.keys().next().value!);
-					tickets.set(display, { epoch, path, expected, view, version, env: new WeakRef(a.on.env) });
-					return { ...preview, stamp: stamp(version), display };
+					tickets.set(display, { comparison, epoch, path, expected, view, version, env: new WeakRef(a.on.env) });
+					return { ...preview, stamp: stamp(version, comparison), display };
 				},
-				confirm: async ({ at, epoch, path, expected, display }, ctx) => {
+				confirm: async ({ at, comparison = "latest", epoch, path, expected, display }, ctx) => {
 					const a = await access(at, ctx);
 					const t = tickets.get(display);
-					if (!t || t.epoch !== epoch || t.path !== path || t.expected !== expected || t.env.deref() !== a.on.env)
+					if (
+						!t ||
+						t.comparison !== comparison ||
+						t.epoch !== epoch ||
+						t.path !== path ||
+						t.expected !== expected ||
+						t.env.deref() !== a.on.env
+					)
 						throw stale();
 					const check = async () => {
 						await a.check();
@@ -192,17 +216,25 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					refresh();
 					return null;
 				},
-				undo: async ({ at, epoch, path, expected }, ctx) => {
+				undo: async ({ at, comparison = "latest", epoch, path, expected }, ctx) => {
+					if (path.startsWith("/")) throw stale();
 					const a = await access(at, ctx);
 					await a.check();
-					if (!(await store.mark({ owner: a.owner, epoch, path, expected, version: null }, ctx))) throw stale();
+					if (
+						!(await store.mark(
+							{ owner: a.owner, epoch, path: markKey(path, comparison), expected, version: null },
+							ctx,
+						))
+					)
+						throw stale();
 					refresh();
 					return null;
 				},
 				verify: async ({ at, path, range, side, line, quote }, ctx) => {
 					const a = await access(at, ctx);
-					const { base, preview, version } = await read(a, path, ctx);
-					if (range.from !== base || range.to !== stamp(version)) throw stale();
+					const comparison = range.to.startsWith("review:index:") ? "staged" : "latest";
+					const { base, preview, version } = await read(a, path, ctx, comparison);
+					if (range.from !== base || range.to !== stamp(version, comparison)) throw stale();
 					const file = side === "old" ? preview.before : preview.current;
 					if (file.kind !== "file") throw stale();
 					const lines = file.text.split("\n");

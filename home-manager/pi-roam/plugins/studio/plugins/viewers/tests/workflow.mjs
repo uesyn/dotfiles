@@ -165,6 +165,37 @@ for (const mode of [
 			await visible("[data-review-mode-panel]");
 			const item = '[data-review-path="example.ts"]';
 			await visible(item);
+			const notes = '[data-review-path="NOTES"]';
+			await visible(`${notes} [data-git-status="untracked"]`);
+			const compare = async (choice) => {
+				await b.click("[data-review-target]");
+				await b.click(`[data-review-choice="${choice}"]`);
+				await visible(`[data-review-target="${choice}"]`);
+			};
+			if (mode === "studio-desktop") {
+				await b.click("[data-review-refine]");
+				await b.click('[data-git-filter="untracked"]');
+				await b.wait(`!document.querySelector('${item}')`);
+				await b.click(notes);
+				const preview = '[data-resource="review"]';
+				await b.click(`${preview} [data-vcs-line="new:1"]`);
+				await b.type(`${preview} [data-vcs-comment-text]`, "review new file");
+				await b.wait(`document.querySelector('[data-review-target]').disabled`);
+				await b.click(`${preview} [data-vcs-comment-save]`);
+				await visible(`${preview} [data-vcs-thread]`);
+				await b.wait(`!document.querySelector('[data-review-confirm]').disabled`);
+				await b.click("[data-review-confirm]");
+				await visible(`${notes}[data-review-state="reviewed"]`);
+				await b.click('[data-git-filter="all"]');
+				await b.click('[data-review-dismiss="NOTES"]');
+			}
+			await compare("staged");
+			await b.wait(`!document.querySelector('${item}') && !document.querySelector('${notes}')`);
+			await compare("latest");
+			await visible(notes);
+			await compare("tracked");
+			await visible(item);
+			await b.wait(`!document.querySelector('${notes}')`);
 			if (mode === "studio-tabs") {
 				const main = '[data-resource="review"]';
 				const key = async (key, windowsVirtualKeyCode) => {
@@ -331,6 +362,7 @@ for (const mode of [
 				`!document.querySelector('[data-review-mode-panel]')&&!document.querySelector('[data-resource="review"]')`,
 			);
 			await b.click("[data-review-mode]");
+			await visible('[data-review-target="tracked"]');
 			await visible(`${main} [data-vcs-diff]`);
 			await chooseTab("src/nested #1.ts");
 			await b.wait(`document.querySelector('${main} strong')?.textContent.includes('nested #1.ts')`);
@@ -592,7 +624,7 @@ for (const mode of [
 			await visible(path);
 			const review = "[data-review-workspace]";
 			await visible("[data-review-base]");
-			assert.equal(await b.evaluate(`document.querySelector('${review} progress').max`), 2);
+			assert.equal(await b.evaluate(`document.querySelector('${review} progress').max`), 3);
 			for (const scheme of ["light", "dark"]) {
 				await b.colorScheme(scheme);
 				assert.ok(
@@ -649,6 +681,7 @@ for (const mode of [
 			await b.click('[data-review-filter="all"]');
 			await b.wait(`!document.querySelector('[data-review-base]').disabled`);
 			const git = fixtureGit(folder);
+			git("add", "NOTES");
 			git("commit", "-qam", "latest changes");
 			const head = git("rev-parse", "HEAD");
 			await b.click("[data-review-base]");
@@ -657,7 +690,7 @@ for (const mode of [
 			await visible("[data-review-reset]");
 			await b.click("[data-review-reset] [data-things-confirm-go]");
 			await b.wait(`document.querySelector('[data-review-base]')?.textContent.includes('${head.slice(0, 8)}')`);
-			await b.wait(`document.querySelector('${review}')?.innerText.includes('No tracked changes')`);
+			await b.wait(`document.querySelector('${review}')?.innerText.includes('No changes in this comparison')`);
 		}
 		assert.deepEqual(b.errors, []);
 	});

@@ -6,6 +6,7 @@
   "icon": "task_alt",
   "requires": [
     "pi.sessions",
+    "pi.preferences",
     "pi.environments",
     "pi.files",
     "pi.transcript",

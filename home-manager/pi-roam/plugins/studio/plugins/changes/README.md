@@ -7,8 +7,20 @@ HEAD for this session, machine, worktree and folder. Choose an earlier commit
 from Base to include earlier changes. The confirmation resets only your own
 progress; it never resets shared Threads. An unchanged Base keeps progress.
 
-Latest is the net tracked change from Base, including later commits, staged
-changes and working tree edits. Untracked files are excluded until added.
+Choose the comparison next to Base. Studio remembers your choice for the next review:
+
+- **Latest** (default): net working tree changes since Base, including untracked files (`U`)
+  except those excluded by Git. Open Search and filter files → Untracked to see just those files.
+- **Tracked**: the same working tree comparison without untracked files. Staging
+  an unchanged file keeps its progress and comment placement in the working tree.
+- **Staged**: compare Base to the Git index, not the working copy. To review
+  just the next commit, select the current HEAD as Base. With an earlier Base,
+  this includes changes committed since that point.
+
+Switching comparisons does not change Base. Latest and Tracked share progress;
+Staged has separate confirmations. A Base change resets both. Untracked files
+at a staged deletion are not read as new files. Review never stages files.
+
 An empty list is not a completed review. Partial and unreadable results do
 not count as complete. Refresh after terminal edits or wait for an agent turn.
 
