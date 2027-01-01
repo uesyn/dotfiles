@@ -20,6 +20,9 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   It defaults to deleting only the session and history. Removing the checkout
   and deleting a verified merged branch require separate explicit choices.
   Deletion requires Move permission.
+- Open **Review** from the session bar (the check-circle beside the folder on
+  phones). Its tree and tabs are independent of Studio's regular workspace.
+  On phones use Files for the list and the layers button for open diffs.
 - Select a session or an open tab to work in it. Middle-click or use × to close. Closing a tab does not
   archive or delete anything. Closing the last tab leaves an empty editor.
   Deleting the active session keeps its parent selected without activating another tab.
@@ -171,7 +174,7 @@ set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
   `lowerHeight` is 20–80 percent of the sidebar. `sessions.showBranches` only affects the list.
 - Layout uses singleton menu view IDs. `"filer": null` (or `""`) disables
   the Filer. Only `uesyn.explorer.tree` enables it explicitly. With no setting,
-  Explorer appears under Sessions unless assigned elsewhere. Review changes
+  Explorer appears under Sessions unless assigned elsewhere. Git changes
   defaults to upper right; Btw opens floating.
   `right` and `below` are upper and lower right. Empty arrays clear assignments; Terminals is the
   automatic bottom tab unless assigned elsewhere. A repeated view goes to the first of Filer, Center,

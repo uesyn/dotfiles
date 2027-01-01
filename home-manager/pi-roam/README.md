@@ -156,7 +156,7 @@ build result or the extracted archive. With the usual browser test setup run
 
 ## Review plugins
 
-Studio Suite includes the [Review Workbench](plugins/studio/docs/review-workbench.md) plugins: Explorer, Review changes, Viewers
+Studio Suite includes the [Review Workbench](plugins/studio/docs/review.md) plugins: Explorer, Git changes, Viewers
 and Threads.
 
 ## Threads plugin

@@ -1,6 +1,8 @@
 # Studio Suite for Pi Roam
 
-Studio is a session workspace for Pi Roam 1.12.0. Studio requires all six
+Studio targets the Pi Roam revision pinned by this checkout (`295ba95`,
+1.12.0 with the public `WorkspaceChanges` API). The original npm 1.12.0
+release alone is insufficient. Studio requires all six
 companion plugins below. Each retains its own ID; disabling a dependency also
 affects Studio. Explorer and Changes replace the stock navigation panes only
 inside Studio. Personal and Global layout choices still control placement. See [Studio](plugins/studio/README.md)
@@ -39,7 +41,10 @@ keeps the checkout and branch. Studio lists only active sessions.
 ## Development
 
 This folder is the package root. Use Node.js 26.15.1 or later, npm and Git.
-No dotfiles checkout, Home Manager or Nix is needed for the npm build.
+Packing needs no Home Manager or Nix. Type checks and tests use the flake's
+`pi-roam-unwrapped` build via Nix, or set `PI_ROAM_UNWRAPPED` to its absolute
+output path. `sh tests/with-roam.sh <command> ...` runs individual checks in
+a disposable copy with the pinned SDK, leaving `node_modules` untouched.
 
 ```sh
 npm ci
@@ -59,4 +64,4 @@ updating PDF.js.
 command also uses shared fixtures in `tests/`. Set `PI_ROAM_BROWSER_TESTS=1`
 and `CHROMIUM_BIN` for isolated browser tests. Set `STUDIO_SUITE` to the
 absolute path of an extracted archive to test the distribution as well.
-See [Review Workbench](docs/review-workbench.md) for SDK and review details.
+See the [Studio review design](docs/review.md).

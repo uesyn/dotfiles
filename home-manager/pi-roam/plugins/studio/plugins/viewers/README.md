@@ -1,11 +1,14 @@
 # Viewers
 
-Explorer, Review changes and Threads open resources through `SessionParts`.
+Explorer, Git changes and Threads open resources through `SessionParts`.
 The app chooses placement. A machine and absolute path identify a file. A
 comparison also identifies the repository, revision range and relative path.
 No content is serialized into links. Restored comparisons re-read the list
 through `pi.vcs` before requesting the patch. Working-tree comparisons are
 live data, not snapshots.
+
+Review Mode embeds the snapshot renderer in its own tabs. Selecting a review
+file never calls the normal session tab launcher.
 
 Click a line number or drag to select lines. Shift extends a selection.
 Use Split/Unified to change diff layout. Open in Files delegates to the host's
@@ -17,8 +20,8 @@ When several tools match, choose one before selecting a line or region.
 See [Annotation API](ANNOTATIONS.md) for registration and lifetime rules.
 
 Threads optionally provides inline comments and region review. Starting an inline editor
-keeps the preview tab and disables Reload. Save a session-shared draft before closing
-a tab, reloading the page or changing sessions; unsaved forms are not durable.
+keeps the preview tab and disables Reload. Send delivers a comment immediately to the
+session’s main agent. Closing a tab or reloading discards unsubmitted text.
 
 ## Images and PDFs
 
