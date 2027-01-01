@@ -2,6 +2,7 @@
   lib,
   stdenvNoCC,
   nodejs_27,
+  nodejs_24,
   importNpmLock,
   fetchurl,
   jq,
@@ -32,12 +33,6 @@ stdenvNoCC.mkDerivation {
     importNpmLock.npmConfigHook
     jq
   ];
-  # npm 12 keys `pack --json` by package name instead of returning an array.
-  postPatch = ''
-    substituteInPlace apps/roam/scripts/release-local.ts \
-      --replace-fail 'const [packed] = JSON.parse(' 'const [packed] = Object.values(JSON.parse(' \
-      --replace-fail 'tarballs], directory)) as [' 'tarballs], directory))) as ['
-  '';
   buildPhase = ''
     runHook preBuild
     node packages/ai/scripts/hydrate-model-catalog.ts ${catalog}
@@ -51,7 +46,11 @@ stdenvNoCC.mkDerivation {
         else .value.resolved = $offline[0].packages[.key].resolved end
       )' package-lock.json > release-lock.json
     mv release-lock.json package-lock.json
-    node apps/roam/scripts/release-local.ts --out "$TMPDIR/release" --skip-test
+    # Upstream expects npm 11's array from `pack --json`. Select only its CLI
+    # for the release, keeping Node 27 for the build and upstream code intact.
+    mkdir -p "$TMPDIR/release-tools"
+    ln -s ${nodejs_24}/bin/npm "$TMPDIR/release-tools/npm"
+    PATH="$TMPDIR/release-tools:$PATH" node apps/roam/scripts/release-local.ts --out "$TMPDIR/release" --skip-test
     runHook postBuild
   '';
   installPhase = ''

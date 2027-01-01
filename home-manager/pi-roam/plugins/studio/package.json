@@ -42,8 +42,8 @@
   },
   "scripts": {
     "prepare": "node review-sdk/prepare-pdf.mjs",
-    "test": "node --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 tests/*.test.mjs plugins/*/test/*.test.ts plugins/*/tests/*.mjs",
-    "typecheck": "tsc --noEmit"
+    "test": "sh tests/with-roam.sh node --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 tests/*.test.mjs plugins/*/test/*.test.ts plugins/*/tests/*.mjs",
+    "typecheck": "sh tests/with-roam.sh tsc --noEmit"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
