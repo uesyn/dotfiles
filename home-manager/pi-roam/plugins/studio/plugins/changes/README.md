@@ -4,7 +4,7 @@ Open **Review** at the top right of Studio (the checklist icon on phones),
 or use the standalone Review entry in a transcript host. Explorer shows
 Git status badges without starting a review. Use the review target menu to choose:
 
-- **Latest** (default): the net difference between HEAD and the working tree,
+- **Working Tree** (default): the net difference between HEAD and the working tree,
   including non-ignored untracked files (`U`). Clear **Include untracked files**
   for tracked files only. Staging unchanged bytes keeps working tree progress.
 - **Staged**: HEAD to the Git index, independent of later working tree edits.
@@ -14,7 +14,7 @@ Git status badges without starting a review. Use the review target menu to choos
 Switching targets preserves personal progress. Each commit has its own record;
 Personal preferences remember only the last working mode. A selected commit
 is kept only on the current page for the same session, conversation and location.
-When HEAD changes, the next live scan starts fresh for both Latest and Staged.
+When HEAD changes, the next live scan starts fresh for both Working Tree and Staged.
 It never transfers confirmations to a new commit or resets shared Threads.
 An untracked replacement at a staged deletion is not read. Review never stages files.
 

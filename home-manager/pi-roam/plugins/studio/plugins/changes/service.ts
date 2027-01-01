@@ -78,7 +78,7 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					}, ctx);
 					if (!configured) throw stale();
 					const root = await git.root(on.env, folder, ctx);
-					if (!root) throw unavailable();
+					if (!root) throw invalid("args", "Git working tree required", { message: messages.message("noGitRoot") });
 					const identity = await machineCall(on, root, "", { kind: "identity" }, ctx).catch(() => {
 						throw unavailable();
 					});

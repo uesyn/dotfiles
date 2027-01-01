@@ -18,11 +18,6 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 	const path = "a.txt",
 		file = join(folder, path),
 		git = fixtureGit(folder);
-	git("init", "-q");
-	await writeFile(file, "A\n");
-	git("add", path);
-	git("commit", "-qm", "A");
-	const base = git("rev-parse", "HEAD");
 	const { session, at } = await server.host.root(async (c) => {
 		const machine = (await c.get(OneThing, { kind: ThisDevice.name })).thing.value;
 		const things = await c.get(Things, {});
@@ -41,6 +36,16 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		return { session: sessionOf(workspace), at };
 	}, ctx);
 	const client = await server.client(user, ctx);
+	// A configured folder alone is not enough: review needs a Git working tree.
+	await client.root(async (c) => {
+		const api = await c.get(Latest, { session });
+		await assert.rejects(api.scan({ at }, c), /Git working tree/);
+	}, ctx);
+	git("init", "-q");
+	await writeFile(file, "A\n");
+	git("add", path);
+	git("commit", "-qm", "A");
+	const base = git("rev-parse", "HEAD");
 	const viewer = await server.client(await person(server, { name: "reader", in: [session], role: "viewer" }, ctx), ctx);
 	await viewer.root(async (c) => {
 		const api = await c.get(Latest, { session });
