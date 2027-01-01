@@ -23,7 +23,7 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   It defaults to deleting only the session and history. Removing the checkout
   and deleting a verified merged branch require separate explicit choices.
   Deletion requires Move permission.
-- Open **Review** from the session bar (the check-circle beside the folder on
+- Open **Review** from the session bar (the checklist icon beside the folder on
   phones). Its tree and tabs are independent of Studio's regular workspace.
   Choose Latest (optionally including untracked files), Staged or a single
   commit. On phones use Files for the list and the layers button for open diffs.
@@ -238,9 +238,9 @@ From the suite root, install development dependencies with `npm install`, then r
 `npm test`. Browser tests stage Studio and its six required plugins outside
 `node_modules` so Pi Roam resolves the host API, not the local development copy.
 
-## Activity icon credits
+## Activity and review icon credits
 
-Studio uses Pi Roam’s web icons and embeds ten unchanged Google Material Symbols
+Studio uses Pi Roam’s web icons and embeds eleven unchanged Google Material Symbols
 Outlined paths from `@earendil-works/elanor-icons-react` 0.1.0 in its own React
 components. See [NOTICE](NOTICE) for attribution, [LICENSE](LICENSE) for the
 Apache 2.0 terms and [provenance.json](provenance.json) for the upstream revision
