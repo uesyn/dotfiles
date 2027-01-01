@@ -1,0 +1,69 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  gap: var(--semantic-dimension-space-gap-small);
+  padding: 0;
+  margin: 0;
+  border: none;
+  overflow-wrap: anywhere;
+}
+.bar,
+.crumbs,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--semantic-dimension-space-gap-xx-small);
+}
+.crumbs {
+  overflow: auto;
+  white-space: nowrap;
+}
+.crumbs > * {
+  flex: none;
+}
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--semantic-dimension-space-gap-medium);
+}
+.places {
+  border-inline-end: 1px solid var(--semantic-color-border-secondary);
+  padding-inline-end: var(--semantic-dimension-space-padding-small);
+  max-block-size: 50dvh;
+  overflow: auto;
+}
+.entries {
+  block-size: clamp(8rem, 27dvh, 20rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.path {
+  color: var(--semantic-color-text-secondary);
+  max-block-size: 4lh;
+  overflow: auto;
+}
+.actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 36rem) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .places {
+    border: none;
+    padding: 0;
+    max-block-size: 5rem;
+  }
+}
+.trigger,
+.label {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
