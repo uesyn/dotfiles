@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, writeFile, readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx, type FolderPath } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
@@ -19,7 +19,7 @@ for (const viewport of [DESKTOP, PHONE])
 		const page = await openPage({ plugins: [join(import.meta.dirname, "..")], viewport, as: owner }, ctx);
 		const b = page.browser;
 		try {
-			const folder = join(page.server.home, "demo") as FolderPath;
+			const folder = join(page.server.home, "demo");
 			await mkdir(folder);
 			const git = async (...args: string[]) =>
 				execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...args], {

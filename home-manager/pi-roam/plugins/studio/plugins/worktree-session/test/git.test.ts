@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import type { FolderPath } from "@earendil-works/pi-roam/v1";
 import { checkIndex, create, directory, inspect, discardSessionWorktree, type Run } from "../worktree-git.ts";
 
 async function setup(t: TestContext) {
@@ -27,13 +26,13 @@ async function setup(t: TestContext) {
 	writeFileSync(join(cwd, "a"), "dirty");
 	const repo = await inspect(git, "project");
 	const plan = {
-		root: repo.root as FolderPath,
+		root: repo.root,
 		branch: "fix/cart",
 		base: "",
 		commit: repo.head,
 	};
 	const made = await create(git, repo, plan);
-	const target = { ...made, root: made.root as FolderPath };
+	const target = made;
 	return { git, repo, target, plan, sub: join(target.root, repo.prefix) };
 }
 
@@ -86,13 +85,13 @@ test("a checked-out base can seed a new branch without switching either working 
 	assert.equal(await git("branch", "--show-current"), "main");
 	// A specific base, not the source checkout's current branch, was recorded.
 	await assert.rejects(
-		discardSessionWorktree(git, "project", { ...child, root: child.root as FolderPath }, unused, "main"),
+		discardSessionWorktree(git, "project", child, unused, "main"),
 		/recorded base/,
 	);
 	await discardSessionWorktree(
 		(...args) => git("-C", target.root, ...args),
 		"project",
-		{ ...child, root: child.root as FolderPath },
+		child,
 		unused,
 		plan.branch,
 	);

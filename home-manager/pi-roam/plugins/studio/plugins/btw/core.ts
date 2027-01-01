@@ -7,7 +7,7 @@ import type {
 	ToolExecutionApi,
 	ToolResultMessage,
 } from "@earendil-works/pi-roam/v1/worker";
-import type { Context } from "@earendil-works/pi-roam/v1";
+import { pathBelow, pathParts, type Context } from "@earendil-works/pi-roam/v1";
 
 // A live main turn may end in an assistant call whose results are not committed yet.
 export function snapshot(messages: readonly Message[]) {
@@ -25,11 +25,8 @@ export function snapshot(messages: readonly Message[]) {
 	return messages.slice(0, pending.size ? start : messages.length);
 }
 export function inside(root: string, file: string) {
-	return (
-		root.startsWith("/") &&
-		file.startsWith(root.replace(/\/+$/, "") + "/") &&
-		!file.split("/").includes("..")
-	);
+	// The read-only tool accepts canonical POSIX files strictly below the root.
+	return pathParts(root)?.root === "/" && !/(?:^|\/)\.\.(?:\/|$)/.test(file) && !!pathBelow(root, file)?.length;
 }
 export function readArgs(call: ToolCall) {
 	if (call.name !== "read") return;

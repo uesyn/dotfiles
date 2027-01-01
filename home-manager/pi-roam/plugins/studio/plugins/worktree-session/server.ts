@@ -1,5 +1,6 @@
 import {
 	allow,
+	appendedPath,
 	constant,
 	type Context,
 	defineFacet,
@@ -55,13 +56,15 @@ export default defineFacet((host) => {
 				root: string,
 				prefix: string,
 			) {
-				const folder = await resolve(`${root}/${prefix}`);
+				const joined = appendedPath(root, prefix);
+				if (!joined) throw new WorktreeError(messages.message("outside"));
+				const folder = await resolve(joined);
 				if ((await git("-C", folder, "rev-parse", "--show-toplevel")) !== root)
 					throw new WorktreeError(messages.message("outside"));
 				return folder;
 			}
 			async function request<T>(
-				folder: FolderPath,
+				folder: string,
 				ctx: Context,
 				run: (git: Run, resolve: (path: string) => Promise<FolderPath>) => Promise<T>,
 				onFailure?: (detail: MessageData) => T,
@@ -88,7 +91,7 @@ export default defineFacet((host) => {
 			}
 			// A session's own use may be ignored only in the preview. The actual
 			// removal below always scans again, with no session excluded.
-			async function impact(session: WorkspaceId, folder: FolderPath, ctx: Context) {
+			async function impact(session: WorkspaceId, folder: string, ctx: Context) {
 				return request(folder, ctx, async (git, resolve) => {
 					const repo = await inspect(git, workspace);
 					const row = repo.rows.find((r) => r.root === repo.root);
@@ -96,8 +99,9 @@ export default defineFacet((host) => {
 					if (row?.main) throw new WorktreeError(messages.message("mainProtected"));
 					if (!main || !row || row.locked || !row.branch)
 						throw new WorktreeError(messages.message("notRemovable"));
+					const placed = await resolve(folder);
 					const used = await folders(ctx);
-					if (!used.some((ref) => ref.session === session && ref.folder === folder && ref.archive === undefined))
+					if (!used.some((ref) => ref.session === session && ref.folder === placed && ref.archive === undefined))
 						throw new WorktreeError(messages.message("sessionChanged"));
 					const others = new Map(
 						used
@@ -132,7 +136,7 @@ export default defineFacet((host) => {
 						ctx,
 						{ principal },
 					);
-					const target = { root: row.root as FolderPath, branch: row.branch, head: row.head };
+					const target = { root: await resolve(row.root), branch: row.branch, head: row.head };
 					const blocked = others.size > 0;
 					if (!blocked) await checkIndex(git, row.root);
 					return {
@@ -171,15 +175,15 @@ export default defineFacet((host) => {
 					);
 					// The session is already gone. Return cleanup failures as data, not a failed delete.
 					return request<MessageData | null>(
-						main,
+						now.main,
 						ctx,
 						async (git) => {
 							await discardSessionWorktree(
 								git,
 								workspace,
-								target,
+								now.target,
 								async () =>
-									!(await folders(ctx)).some((ref) => pathBelow(target.root, ref.folder) !== undefined),
+									!(await folders(ctx)).some((ref) => pathBelow(now.target.root, ref.folder) !== undefined),
 								deleteMergedInto,
 							);
 							return null;
@@ -188,10 +192,10 @@ export default defineFacet((host) => {
 					);
 				},
 				source: ({ folder }, ctx) =>
-					request(folder, ctx, async (git) => {
+					request(folder, ctx, async (git, resolve) => {
 						try {
 							const { root, current, head, branches } = await inspect(git, workspace);
-							return { root: root as FolderPath, current, head, branches };
+							return { root: await resolve(root), current, head, branches };
 						} catch (error) {
 							if (error instanceof NotRepository) return null;
 							throw error;
@@ -204,7 +208,7 @@ export default defineFacet((host) => {
 						select(await inspect(git, workspace), target);
 						return {
 							folder: await checkedFolder(git, resolve, target.root, repo.prefix),
-							target: { ...target, root: target.root as FolderPath },
+							target: { ...target, root: await resolve(target.root) },
 						};
 					}),
 				select: ({ folder, target }, ctx) =>

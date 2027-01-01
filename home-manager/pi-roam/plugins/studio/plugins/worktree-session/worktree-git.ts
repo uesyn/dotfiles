@@ -1,3 +1,4 @@
+import { appendedPath, pathBelow, pathParts } from "@earendil-works/pi-roam/v1";
 import { messages, WorktreeError } from "./messages.ts";
 import { listCheckouts } from "./checkouts.ts";
 import type { Plan, Target } from "./contract.ts";
@@ -9,9 +10,9 @@ export type Run = {
 
 // The main checkout is stable even when the selected folder is a linked checkout.
 export function directory(main: string, project: string) {
-	if (!/^[a-zA-Z0-9_-]{1,128}$/.test(project) || !main.startsWith("/") || /[\r\n]/.test(main) || main === "/")
+	if (!/^[a-zA-Z0-9_-]{1,128}$/.test(project) || pathParts(main)?.root !== "/" || /[\r\n]/.test(main) || main === "/")
 		throw new WorktreeError(messages.message("unsupported"));
-	return `${main}.worktrees/${project}/`;
+	return appendedPath(`${main}.worktrees`, project)!;
 }
 
 export async function inspect(git: Run, project: string) {
@@ -23,9 +24,11 @@ export async function inspect(git: Run, project: string) {
 	if (!main || main.bare) throw new WorktreeError(messages.message("bare"));
 	const parent = directory(main.root, project);
 	const rows = all
-		.filter(
-			(row) => row.main || (row.root.startsWith(parent) && /^[a-f0-9]{12}$/.test(row.root.slice(parent.length))),
-		)
+		.filter((row) => {
+			if (row.main) return true;
+			const names = pathBelow(parent, row.root);
+			return names?.length === 1 && /^[a-f0-9]{12}$/.test(names[0]) && appendedPath(parent, names[0]) === row.root;
+		})
 		.filter((row) => !row.prunable && row.head)
 		.map((row) => ({
 			root: row.root,
@@ -67,7 +70,7 @@ export async function create(git: Run, repo: Repo, plan: Plan) {
 	if (branch.startsWith("-") || branch === "HEAD") throw new WorktreeError(messages.message("invalidName"));
 	await git("check-ref-format", `refs/heads/${branch}`);
 	const selected = repo.branches.find((b) => b.name === branch);
-	const root = repo.parent + crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+	const root = appendedPath(repo.parent, crypto.randomUUID().replaceAll("-", "").slice(0, 12))!;
 	if (repo.prefix && (await git("cat-file", "-t", `${commit}:${repo.prefix.slice(0, -1)}`)) !== "tree")
 		throw new WorktreeError(messages.message("missingFolder"));
 	if (selected) throw new WorktreeError(messages.message("exists"));
@@ -84,8 +87,8 @@ export async function create(git: Run, repo: Repo, plan: Plan) {
 // Git removes this private file with the linked checkout's administrative directory.
 async function metadata(git: Run, root: string) {
 	const dir = await git("-C", root, "rev-parse", "--absolute-git-dir");
-	if (!dir.startsWith("/") || /[\r\n]/.test(dir)) throw new WorktreeError(messages.message("invalidDir"));
-	return ["config", "--file", `${dir}/pi-worktree`, "--no-includes"];
+	if (pathParts(dir)?.root !== "/" || /[\r\n]/.test(dir)) throw new WorktreeError(messages.message("invalidDir"));
+	return ["config", "--file", appendedPath(dir, "pi-worktree")!, "--no-includes"];
 }
 
 async function recordBase(git: Run, root: string, branch: string, base: string) {
@@ -132,7 +135,7 @@ export async function checkIndex(git: Run, root: string) {
 export async function discardSessionWorktree(
 	git: Run,
 	project: string,
-	target: Target,
+	target: Omit<Target, "root"> & { root: string },
 	unused: () => Promise<boolean>,
 	deleteMergedInto?: string,
 ) {

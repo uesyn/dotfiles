@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx, type FolderPath } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
@@ -22,7 +22,7 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 			async (root) => (await root.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId,
 			ctx,
 		);
-		const folder = join(server.home, "demo") as FolderPath;
+		const folder = join(server.home, "demo");
 		await mkdir(folder);
 		const git = (...args: string[]) =>
 			execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", ...args], {
@@ -39,7 +39,7 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 			async (r) => {
 				const api = await r.get(Worktrees, { workspace, machine });
 				const second = await r.get(Worktrees, { workspace: other, machine });
-				const plain = join(server.home, "plain") as FolderPath;
+				const plain = join(server.home, "plain");
 				await assert.rejects(api.source({ folder: plain }, r));
 				await mkdir(plain);
 				assert.equal(await api.source({ folder: plain }, r), null);

@@ -1,5 +1,5 @@
 import { Button } from "@earendil-works/elanor-react";
-import { type SessionId } from "@earendil-works/pi-roam/v1";
+import { lastName, type SessionId } from "@earendil-works/pi-roam/v1";
 import {
   plugin,
   usePageSlot,
@@ -137,7 +137,7 @@ export function Repository({ session }: { session: SessionId }) {
       onClick={() => reload((n) => n + 1)}
     >
       <CallSplitIcon />
-      <bdi>{(branch ?? t("detached")) || folder.split(/[\\/]/).at(-1) || folder}</bdi>
+      <bdi>{(branch ?? t("detached")) || lastName(folder) || folder}</bdi>
     </Button>
   ) : null;
 }

@@ -2,6 +2,7 @@ import {
 	arr,
 	bool,
 	FolderPath,
+	TypedPath,
 	MessageSchema,
 	method,
 	nullable,
@@ -17,6 +18,7 @@ import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { worktreeSessionPlugin as worktrees } from "./plugin.ts";
 export { messages } from "./messages.ts";
 
+const TargetInput = obj({ root: TypedPath, branch: str(), head: str() });
 const Target = obj({ root: FolderPath, branch: str(), head: str() });
 export type Target = Static<typeof Target>;
 const Source = obj({
@@ -30,10 +32,10 @@ const Plan = obj({
 	branch: str({ min: 1, max: 512 }),
 	base: str({ max: 512 }),
 	commit: str({ min: 40, max: 64 }),
-	root: FolderPath,
+	root: TypedPath,
 });
 export type Plan = Static<typeof Plan>;
-const sessionFolder = { session: WorkspaceId, folder: FolderPath };
+const sessionFolder = { session: WorkspaceId, folder: TypedPath };
 const Impact = obj({
 	target: Target,
 	main: FolderPath,
@@ -44,7 +46,7 @@ const Impact = obj({
 });
 export type Impact = Static<typeof Impact>;
 export const Worktrees = worktrees.remote("git", {
-	version: 8,
+	version: 9,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -53,14 +55,14 @@ export const Worktrees = worktrees.remote("git", {
 		deleteWithTree: method(
 			obj({
 				...sessionFolder,
-				target: Target,
-				main: FolderPath,
+				target: TargetInput,
+				main: TypedPath,
 				deleteMergedInto: opt(str({ min: 1 })),
 			}),
 			nullable(MessageSchema),
 		),
-		source: method(obj({ folder: FolderPath }), nullable(Source)),
-		create: method(obj({ folder: FolderPath, plan: Plan }), obj({ folder: FolderPath, target: Target })),
-		select: method(obj({ folder: FolderPath, target: Target }), FolderPath),
+		source: method(obj({ folder: TypedPath }), nullable(Source)),
+		create: method(obj({ folder: TypedPath, plan: Plan }), obj({ folder: FolderPath, target: Target })),
+		select: method(obj({ folder: TypedPath, target: TargetInput }), FolderPath),
 	},
 });
