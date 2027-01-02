@@ -25,14 +25,19 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   **+** for the current project or Global, if available.
 - Open **⋯** on a session, right-click it, or focus it and press Shift+F10
   or the Menu key. The menu targets that row without selecting it. Depending
-  on permissions it offers Rename, Move, Share, Settings and Delete.
+  on permissions it offers Rename, Move, Share, Settings, Archive and Delete.
   Studio merges applicable `CodingRailRows` and `CodingRailActions` items by
   `order`, with built-ins first on ties and Delete always last.
   Plugin actions enforce their own permissions and confirmations.
   **Delete with worktree…** is the only delete action for active sessions.
   It defaults to deleting only the session and history. Removing the checkout
   and deleting a verified merged branch require separate explicit choices.
-  Deletion requires Move permission.
+  Archiving and deletion require Move permission on the parent.
+- **Archive session** puts the session away without touching its checkout or
+  changing individual subagent archive flags. Expand **Archive** below the tree
+  to restore it to its parent or permanently delete it. The trash button uses
+  the same deletion sheet. Git cleanup is optional and only offered for a
+  verified, unshared, clean checkout. See Worktree Session for scope and limits.
 - Open [Explorer](../explorer/README.md) from the session bar (the folder icon on phones)
   to browse files in its own tree and tabs. Close and reopen Explorer to resume without
   adding tabs to the session or changing the workspace layout.

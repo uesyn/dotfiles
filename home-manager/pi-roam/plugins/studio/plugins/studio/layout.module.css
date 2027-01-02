@@ -702,3 +702,34 @@
   margin-inline-start: var(--semantic-dimension-size-medium);
   border-inline-start: 1px solid var(--edge);
 }
+
+.archive {
+  margin-top: var(--semantic-dimension-space-gap-medium);
+  border-top: 1px solid var(--edge);
+  padding-block: var(--semantic-dimension-space-padding-small);
+  color: var(--muted);
+}
+.archivedRow {
+  display: flex;
+  align-items: center;
+  padding: var(--semantic-dimension-space-padding-small);
+}
+.archivedRow > div {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+.archivedRow > div > div,
+.archivedRow small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.archivedRow small {
+  color: var(--muted);
+}
+.shell[data-phone] .archivedRow button {
+  min-width: 48px;
+  min-height: 48px;
+}

@@ -67,7 +67,8 @@ test(
         for (const scheme of ["light", "dark"]) {
           await b.colorScheme(scheme);
           const control = viewport === PHONE ? "[data-studio-toggle]" : '[data-studio-edge="left"]';
-          await b.wait(`document.querySelector('${control}[aria-label="セッション一覧の表示切り替え"]')?.checkVisibility()`);
+          await b.wait(`document.querySelector('${control}[aria-label="ワークスペース一覧の表示切り替え"]')?.checkVisibility()`);
+          await b.wait(`document.querySelector('[data-studio-archive]')?.innerText.includes('アーカイブ')`);
           assert.equal(await b.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
         }
       }

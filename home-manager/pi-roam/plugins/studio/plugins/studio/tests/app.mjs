@@ -140,7 +140,7 @@ for (const git of [true, false]) {
           await b.evaluate(
             `Array.from(document.querySelectorAll('[data-studio-action]'),e=>e.dataset.studioAction)`,
           ),
-          ["new", "rename", "move", "share", "settings", "uesyn.worktree-session.delete-session"],
+          ["new", "rename", "move", "share", "settings", "archive", "uesyn.worktree-session.delete-session"],
         );
         await b.click('[data-studio-action="uesyn.worktree-session.delete-session"]');
         await wait("[data-delete-session]");
@@ -598,8 +598,8 @@ test(
   },
 );
 
-test(
-  "Phone project + creates a worktree and opens its session in Studio",
+for (const archived of [false, true]) test(
+  `Phone project + creates a worktree and deletes ${archived ? "an archive with Git cleanup" : "only the session"}`,
   { skip: BROWSER_SKIP, timeout: 90000 },
   async (t) => {
     const page = await openPage(
@@ -645,13 +645,26 @@ test(
     );
     await b.click("[data-studio-toggle]");
     await b.click(`[data-studio-more="${id}"]`);
-    await b.click('[data-studio-action="uesyn.worktree-session.delete-session"]');
+    if (archived) {
+      await b.click('[data-studio-action="archive"]');
+      await b.wait(`!document.querySelector('[data-studio-tab="${id}"]')`);
+      await b.click("[data-studio-archive]");
+      await b.click(`[data-studio-delete-archived="${id}"]`);
+    } else {
+      await b.click('[data-studio-action="uesyn.worktree-session.delete-session"]');
+    }
     await b.wait(`!!document.querySelector('[data-delete-tree]')`);
     await b.wait(`document.querySelector('[data-delete-confirm]')?.innerText === 'Delete session only'`);
+    if (archived) {
+      await b.click("[data-delete-tree]");
+      await b.click("[data-delete-branch]");
+      await b.wait("document.body.innerText.includes('The session, worktree and merged branch will be deleted.')");
+    }
     await b.click("[data-delete-confirm]");
     await b.wait(`!document.querySelector('[data-delete-session],[data-studio-tab="${id}"]')`);
     assert.equal(await db.workspace(id, ctx), undefined);
-    assert.ok(worktrees().includes(`branch refs/heads/${branch}`));
+    assert.equal(worktrees().includes(`branch refs/heads/${branch}`), !archived);
+    assert.equal(!!git("branch", "--list", branch).trim(), !archived);
     assert.deepEqual(server.pageErrors, []);
   },
 );

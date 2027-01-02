@@ -336,9 +336,10 @@ test(
       "test.actions.inspect",
       "settings",
       "test.actions.live",
+      "archive",
       "uesyn.worktree-session.delete-session",
     ]);
-    assert.equal(await b.evaluate(`!!document.querySelector("[data-studio-archive]")`), false);
+    assert.equal(await b.evaluate(`!!document.querySelector("[data-studio-archive]")`), true);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );
@@ -1138,3 +1139,68 @@ test(
     assert.deepEqual(page.server.pageErrors, []);
   },
 );
+
+test("Studio archives and restores a session with a subagent, then deletes it from Archive", { skip: BROWSER_SKIP, timeout: 90000 }, async (t) => {
+  const { page, b, session, url } = await workspace(t, [
+    callAnswer("codemode", {
+      code: "return await tools.pi__subagents__tools__spawn({name:'reviewer',task:'Review',tools:[],wait:true});",
+    }),
+    "Review complete.",
+    "Done.",
+  ]);
+  const db = await thingsStore(page.server.host, ctx);
+  await page.open(url);
+  const more = `[data-studio-more="${session}"]`;
+  const restore = `[data-studio-restore="${session}"]`;
+  const remove = `[data-studio-delete-archived="${session}"]`;
+  const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+  const archive = async () => {
+    await visible(more);
+    await b.click(more);
+    await b.click('[data-studio-action="archive"]');
+    await b.wait(`!document.querySelector('${more},[data-studio-tab="${session}"]')`);
+  };
+  await visible("[data-message]");
+  await b.type("[data-message]", "Start review");
+  await b.click("[data-composer-send]");
+  await visible('[data-subagents-summary-state="resting"]');
+  await archive();
+  await b.click("[data-studio-archive]");
+  await visible(restore);
+  assert.ok((await db.workspace(session, ctx)).archivedAt);
+  await b.click(restore);
+  await visible(more);
+  await b.click(`[data-studio-session="${session}"]`);
+  await visible("[data-subagents-summary]");
+  await b.click("[data-subagents-summary]");
+  await visible('[data-subagents-row="reviewer"]');
+  await b.click("[data-subagents-summary]");
+  assert.equal((await db.workspace(session, ctx)).archivedAt, 0);
+  await archive();
+  await visible(remove);
+  for (const viewport of [DESKTOP, PHONE]) {
+    await b.size(viewport);
+    if (viewport === PHONE) {
+      await visible("[data-studio][data-phone]");
+      await visible('[data-studio-toggle][aria-pressed="true"]');
+    }
+    await visible(remove);
+    for (const scheme of ["light", "dark"]) {
+      await b.colorScheme(scheme);
+      const box = await b.box(remove);
+      assert.ok(box.x >= 0 && box.x + box.width <= viewport.width);
+      if (viewport === PHONE) assert.ok(box.width >= 48 && box.height >= 48);
+    }
+  }
+  await b.click(remove);
+  await visible("[data-delete-cancel]");
+  await b.click("[data-delete-cancel]");
+  await b.wait('!document.querySelector("[data-delete-session]")');
+  assert.ok((await db.workspace(session, ctx)).archivedAt);
+  await b.click(remove);
+  await b.wait('document.querySelector("[data-delete-confirm]")?.disabled === false');
+  await b.click("[data-delete-confirm]");
+  await b.wait(`!document.querySelector('${remove},[data-delete-session]')`);
+  assert.equal(await db.workspace(session, ctx), undefined);
+  assert.deepEqual(page.server.pageErrors, []);
+});

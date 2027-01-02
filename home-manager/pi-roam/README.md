@@ -188,9 +188,11 @@ branch; **Local** uses the selected folder. **Start session** (Cmd/Ctrl+Enter)
 opens an empty session without sending a prompt.
 
 Standard **Archive** and **Delete…** never remove a checkout or branch.
-For a combined operation, use the session's `⋯` → **Delete with worktree…**.
-Git cleanup is opt-in and blocked if another session or visible archive uses
-the folder. Removing the checkout discards uncommitted and ignored files.
+For a combined operation, use the session's `⋯` → **Delete with worktree…**
+or the trash button under **Archive** in Studio. Git cleanup is opt-in and
+blocked if another session or visible archive uses the folder. For an active
+session, removing the checkout discards uncommitted and ignored files. For
+an archived session, such files block checkout removal instead.
 Branch deletion is a separate opt-in for verified merged branches. See the [safety limits](plugins/studio/plugins/worktree-session/README.md#delete-a-session-with-its-worktree).
 
 Old `.pi-…` folders are neither migrated nor removed. Use `git worktree list`

@@ -26,7 +26,7 @@ import {
 import { CodingRailActions, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { CommandMenuButton } from "@earendil-works/pi-roam/v1/web/commands";
-import { SessionDeletes, SessionRow } from "./session-menu.tsx";
+import { ArchiveSection, SessionDeletes, SessionRow } from "./session-menu.tsx";
 import { BranchLabel } from "./workspace.tsx";
 import styles from "./layout.module.css";
 import { useContext, useEffect, useState } from "react";
@@ -332,6 +332,7 @@ export function Sessions({
             ) : (
               <Level path={[root]} active={active} global />
             )}
+            <ArchiveSection root={root} />
           </div>
         </CreationTarget.Provider>
       </nav>
