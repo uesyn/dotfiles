@@ -232,8 +232,15 @@ export function NetworkPolicyPreview({ t = messages, policy, saved }: { t?: Tran
 			try { setResult({ signature, decision: previewDecision(policy, url, method) }); }
 			catch { setResult({ signature, error: true }); }
 		}}>{t("evaluate")}</Button></div>
-		{current?.error && <p className={styles.policyError} role="alert">{policyError(policy, t) ?? t("cannotEvaluate")}</p>}
-		{current?.decision && <div role="status"><strong>{current.decision.action === "allow" ? t("allowResult") : t("denyResult")}</strong>{" — "}{current.decision.reason === "rule" && current.decision.ruleIndex !== undefined ? t("matched", current.decision.ruleIndex + 1) + (policy.rules[current.decision.ruleIndex]?.name ? ` — ${policy.rules[current.decision.ruleIndex].name}` : "") : current.decision.reason === "default" ? t("noMatch") : t("invalidRequest")}</div>}
+		{current?.error && <ErrorLine text={policyError(policy, t) ?? t("cannotEvaluate")} />}
+		{current?.decision && (
+			<div role="status">
+				<strong>{current.decision.action === "allow" ? t("allowResult") : t("denyResult")}</strong>{" "}
+				{current.decision.reason === "rule" && current.decision.ruleIndex !== undefined
+					? t("matched", current.decision.ruleIndex + 1, policy.rules[current.decision.ruleIndex]?.name ?? "")
+					: current.decision.reason === "default" ? t("noMatch") : t("invalidRequest")}
+			</div>
+		)}
 	</section>;
 }
 
