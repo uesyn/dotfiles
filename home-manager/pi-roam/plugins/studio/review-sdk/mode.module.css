@@ -67,9 +67,30 @@
 .sidebar {
 	display: flex;
 	flex: none;
-	width: var(--tree-width, clamp(calc(8 * var(--semantic-dimension-size-medium)), 26%, calc(11 * var(--semantic-dimension-size-medium))));
+	width: var(--tree-width);
 	overflow: hidden;
-	border-right: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+.grip {
+	position: relative;
+	z-index: 1;
+	flex: 0 0 10px;
+	margin-inline: -5px;
+	cursor: col-resize;
+	touch-action: none;
+	user-select: none;
+}
+.grip::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	left: 50%;
+	transform: translateX(-50%);
+	width: var(--semantic-dimension-border-width-default);
+	background: var(--semantic-color-border-secondary);
+}
+.grip:is(:hover, :active)::before {
+	width: var(--semantic-dimension-border-width-medium);
+	background: var(--semantic-color-text-link);
 }
 .document,
 .deck {
@@ -128,8 +149,8 @@
 @media (max-width: 48rem) {
 	.sidebar {
 		width: 100%;
-		border: 0;
 	}
+	.grip,
 	.split[data-reading="true"] .sidebar,
 	.split[data-reading="false"] .deck,
 	.split:not([data-explorer]) .tabs {

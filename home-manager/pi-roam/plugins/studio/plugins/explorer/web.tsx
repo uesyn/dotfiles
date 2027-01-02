@@ -13,7 +13,7 @@ import { ModeWindow, useModeLocation } from "../../review-sdk/mode.tsx";
 import layout from "../../review-sdk/mode.module.css";
 import { SourceBrowser } from "./source-tree.tsx";
 import { messages, pluginTexts } from "./messages.ts";
-import styles from "./explorer.module.css";
+import { TreePane } from "../../review-sdk/tree-pane.tsx";
 
 const explorer = plugin("uesyn.explorer");
 const files = explorer.pageSlot<FileTabs>("files", { initial: { paths: [], reading: false } });
@@ -24,6 +24,7 @@ function Explorer(props: ModeProps) {
 	const place = useModeLocation(props);
 	const { scope } = place;
 	const [tabs, setTabs] = usePageSlot(files, scope);
+	const [share, saveShare] = usePageSlot(width, scope);
 	const Viewer = useComponent(FileViewer);
 	const { active, paths, reading } = tabs;
 	const pick = (path: string) => setTabs((old) => activateFile(old, path));
@@ -41,7 +42,7 @@ function Explorer(props: ModeProps) {
 								{reading ? <FolderIcon /> : <LayersIcon />}
 							</IconButton>
 						</div>, bar)}
-					<TreePane scope={scope}>
+					<TreePane label={t("resize")} saved={share} save={saveShare}>
 						<SourceBrowser scope={scope} session={props.session} machine={location.machine}
 							folder={location.folder} current={active} onPick={pick} />
 					</TreePane>
@@ -82,39 +83,6 @@ function FilePanel({ path, active, children }: { path: string; active: boolean; 
 		<Tabs.Panel value={path} keepMounted className={layout.document}>
 			{(active || visited) && <PaneShown value={active}>{children}</PaneShown>}
 		</Tabs.Panel>
-	);
-}
-
-const clamp = (n: number) => Math.max(18, Math.min(60, Math.round(n)));
-function TreePane({ scope, children }: { scope: string; children: ReactNode }) {
-	const { t } = useMessages(messages);
-	const [saved, save] = usePageSlot(width, scope);
-	const [draft, resize] = useState<number>();
-	const share = draft ?? saved;
-	return (
-		<>
-			<div className={layout.sidebar} style={{ "--tree-width": `${share}%` } as React.CSSProperties}>{children}</div>
-			<div className={styles.grip} role="separator" tabIndex={0} aria-orientation="vertical"
-				aria-label={t("resize")} aria-valuemin={18} aria-valuemax={60} aria-valuenow={share}
-				onDoubleClick={() => save(26)}
-				onKeyDown={(event) => {
-					if (event.key === "ArrowLeft") save(clamp(share - 2));
-					else if (event.key === "ArrowRight") save(clamp(share + 2));
-					else if (event.key === "Home") save(26);
-					else return;
-					event.preventDefault();
-				}}
-				onPointerDown={(event) => {
-					if (event.isPrimary && event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
-				}}
-				onPointerMove={(event) => {
-					if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-					const box = event.currentTarget.parentElement?.getBoundingClientRect();
-					if (box?.width) resize(clamp(100 * (event.clientX - box.left) / box.width));
-				}}
-				onPointerUp={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) save(share); }}
-				onLostPointerCapture={() => resize(undefined)} />
-		</>
 	);
 }
 

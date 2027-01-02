@@ -4,8 +4,8 @@ Open **Explorer** next to **Review** in Studio’s session bar. Select files in
 this conversation’s working directory to read them in Explorer tabs, including
 untracked files. Review shows Git diffs instead. Neither changes Studio tabs.
 
-On desktop, drag the divider or focus it and use Left/Right to resize the tree.
-Double-click it or press Home to reset. On phones, use the folder button to
+On desktop, drag the divider to resize the tree.
+Double-click it to reset. On phones, use the folder button to
 return to the tree. Refresh relists expanded directories.
 
 Close a file with its tab’s ×. Close Explorer with the top × to keep the tabs,

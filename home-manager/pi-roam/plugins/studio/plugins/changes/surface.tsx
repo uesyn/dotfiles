@@ -25,6 +25,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import type { Controls } from "./mode.tsx";
+import { TreePane } from "../../review-sdk/tree-pane.tsx";
 import layout from "../../review-sdk/mode.module.css";
 import { Candidates, ordered, repoParts } from "../../review-sdk/repo-tree.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -89,6 +90,7 @@ export function TreeBadges({ session, machine, folder, conversation, children }:
 
 const changes = plugin("uesyn.changes");
 type ReviewTabs = FileTabs & { staged?: string[] };
+const widthSlot = changes.pageSlot<number>("tree-width", { initial: 26 });
 const tabSlot = changes.pageSlot<ReviewTabs>("review-tabs", { initial: { paths: [], reading: false } });
 const filterSlot = changes.pageSlot<{
 	search: string;
@@ -329,6 +331,7 @@ function Queue(props: QueueProps) {
 
 	const Threads = useComponent(ReviewThreads);
 	const scope = JSON.stringify([origin.scope, data.epoch, origin.comparison]);
+	const [share, saveShare] = usePageSlot(widthSlot, origin.scope);
 	const [options, save] = usePageSlot(filterSlot, scope);
 	const { search, filters, git, stage, threaded } = options;
 	const [tabs, setTabs] = usePageSlot(tabSlot, scope);
@@ -538,7 +541,7 @@ function Queue(props: QueueProps) {
 				</SheetFrame>
 			)}
 			<div className={layout.split} data-reading={reading && !!selected}>
-				<div className={layout.sidebar}>
+				<TreePane label={t("resize")} saved={share} save={saveShare}>
 					<div className={styles.navigator} data-review-tree="">
 						<div className={styles.summary}>
 							<TitleRow
@@ -693,7 +696,7 @@ function Queue(props: QueueProps) {
 							</>
 						)}
 					</div>
-				</div>
+				</TreePane>
 				<Tabs.Root
 					className={layout.deck}
 					value={selected ?? null}

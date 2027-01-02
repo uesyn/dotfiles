@@ -10,6 +10,10 @@ or use the standalone Review entry in a transcript host. Use the review target m
 - **A commit**: search the latest 100 commits by subject or ID. Review just
   that commit against its first parent, or an empty tree for a root commit.
 
+On desktop, drag the divider to resize the tree.
+Double-click to reset it. Review remembers the width separately
+from Explorer, even when you switch review targets.
+
 The tree shows `A` (added), `M` (modified), `D` (deleted), `T` (type changed)
 and `U` (untracked). `S` means fully staged; `◐` means there are both staged
 and unstaged changes. Search filters can show either group or just partial files.
