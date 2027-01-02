@@ -43,7 +43,7 @@ import {
 import { Boundary, Host, Editor, Unavailable, mediaOptions, project, type Layers } from "./annotations.tsx";
 import { type Surface, projector } from "../../review-sdk/annotations.ts";
 import { expand, matchesPatch, withContext, type Expansion, type Direction } from "../../review-sdk/diff-context.ts";
-import type { Gap } from "../../review-sdk/patch.ts";
+import type { Gap, ParsedPatch } from "../../review-sdk/patch.ts";
 import { useOpenFile } from "../../review-sdk/contract.web.ts";
 import { useLoad } from "../../review-sdk/load.ts";
 import { DiffLines, Slot, type Selection } from "../../review-sdk/diff-lines.tsx";
@@ -313,7 +313,8 @@ function Snapshot(props: SnapshotProps) {
 						session={doc.session}
 						readingLayout={split}
 						resource={doc.resource}
-						text={doc.text}
+						text={props.patch}
+						controls={props.context}
 						layers={layers}
 						verify={async () => {}}
 					/>
@@ -347,6 +348,7 @@ export default defineFacet((host, self) => {
 
 function Lines({
 	readingLayout,
+	controls,
 	session,
 	resource,
 	text,
@@ -357,8 +359,9 @@ function Lines({
 }: {
 	session: SessionId;
 	readingLayout?: { current: boolean };
+	controls?: SnapshotProps["context"];
 	resource: FileResource | DiffResource;
-	text: string;
+	text: string | ParsedPatch;
 	cut?: boolean;
 	layers: Layers;
 	verify: (ctx: Context) => Promise<void>;
@@ -371,7 +374,10 @@ function Lines({
 	}, [readingLayout, split]);
 	const [whole, all] = useState(false);
 	const [expansion, change] = useState<Expansion>();
-	const base = useMemo(() => (resource.kind === "file" ? sourceLines(text) : parsePatch(text)), [text, resource]);
+	const base = useMemo(() => {
+		if (typeof text !== "string") return text;
+		return resource.kind === "file" ? sourceLines(text) : parsePatch(text);
+	}, [text, resource]);
 	const request = useLoad(full && (expansion || whole) ? base : undefined, async (_, ctx) => {
 		const result = await full!(ctx);
 		if (result.cut) throw new Error(t("tooLarge"));
@@ -380,7 +386,7 @@ function Lines({
 		return { parsed, text: result.text };
 	});
 	const context = request.kind === "ready" && !request.stale ? request.value : undefined;
-	const busy = !!(whole || expansion) && request.kind === "loading";
+	const busy = controls?.busy || (!!(whole || expansion) && request.kind === "loading");
 	const parsed = useMemo(
 		() =>
 			!full || !base.rows.length
@@ -458,7 +464,8 @@ function Lines({
 		const el = root.current?.querySelector(selector);
 		if (el && (direction === "up" || gap.position === "start"))
 			anchor.current = { selector, offset: el.getBoundingClientRect().top };
-		change((prev) => expand(prev ?? new Map(), gap, direction));
+		if (controls) controls.reveal(gap, direction);
+		else change((prev) => expand(prev ?? new Map(), gap, direction));
 	}
 	useLayoutEffect(() => {
 		const saved = anchor.current;
@@ -476,32 +483,34 @@ function Lines({
 						{split ? t("unified") : t("split")}
 					</Button>
 				)}
-				{full && base.rows.length > 0 && (
+				{(full || controls) && base.rows.length > 0 && (
 					<Button
 						density="compact"
-						disabled={layers.blocked || busy}
-						data-vcs-whole={whole ? "on" : "off"}
-						onClick={() => all(!whole)}
+						disabled={layers.blocked || busy || controls?.disabled}
+						data-vcs-whole={(controls?.whole ?? whole) ? "on" : "off"}
+						aria-pressed={controls ? undefined : whole}
+						onClick={controls?.toggle ?? (() => all(!whole))}
 					>
-						{t("allLines")}
+						{controls?.whole ? t("changesOnly") : t("allLines")}
 					</Button>
 				)}
 				{selection && <small>{t("lineRange", selection.from, selection.to)}</small>}
 				{layers.toolbar}
 			</div>
+			{controls?.expansionLimit && <small role="status">{t("expansionLimit")}</small>}
 			{cut && <>{t("truncated")}</>}
 			{request.kind === "failed" && <ErrorLine text={request.error} />}
 			{cards.detached}
 			{placement?.kind === "unavailable" && <small>{t("expandHidden")}</small>}
-			{!parsed.rows.length && <pre>{text || t("noText")}</pre>}
+			{!parsed.rows.length && <pre>{(typeof text === "string" && text) || t("noText")}</pre>}
 			<DiffLines
 				limit={layers.writer?.tool?.lineLimit}
 				parsed={parsed}
 				layout={split ? "split" : "unified"}
 				language={codeLanguage(lastName(resource.path))}
 				selection={selection}
-				onExpand={full && !whole ? reveal : undefined}
-				expandDisabled={busy || request.kind === "failed"}
+				onExpand={(controls || (full && !whole)) ? reveal : undefined}
+				expandDisabled={busy || !!controls?.disabled || !!controls?.expansionLimit || request.kind === "failed"}
 				expandStatus={busy ? t("loading") : undefined}
 				onSelect={(next, extend) => {
 					if (busy) return;

@@ -73,3 +73,15 @@ test("line comparison reproduces both sides without normalizing CRLF or missing 
 			);
 		}
 });
+
+test("a long run of short additions flushes before the next context line", () => {
+	const count = 200_000;
+	const rows = pageLines({
+		before: { kind: "file", text: "end\n", executable: false },
+		current: { kind: "file", text: "\n".repeat(count) + "end\n", executable: false },
+		ops: "+".repeat(count) + "=",
+	});
+	assert.equal(rows.length, count + 1);
+	assert.deepEqual(rows[count - 1], { change: "add", text: "\n" });
+	assert.deepEqual(rows[count], { change: "same", text: "end\n" });
+});

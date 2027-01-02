@@ -2,7 +2,7 @@ import { type Context, invalid } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { messages } from "./messages.ts";
 import type { Version } from "./version.ts";
-import { REVIEW_BYTES_MAX, type Comparison, type LatestView } from "../../review-sdk/latest.ts";
+import { REVIEW_BYTES_MAX, type Comparison, type LatestView, type ReviewCursor } from "../../review-sdk/latest.ts";
 import { reviewProgram } from "./machine-program.ts";
 
 const program = reviewProgram(REVIEW_BYTES_MAX);
@@ -19,6 +19,7 @@ type Request =
 		digestOnly?: boolean;
 		ifNoneMatch?: string;
 		quoteSide?: "old" | "new";
+		context?: ReviewCursor["context"];
 		line?: number;
 		column?: number;
 	}
@@ -63,7 +64,8 @@ export async function machineCall<R extends Request>(
 	const env: Record<string, string> = { NODE_OPTIONS: "", NODE_PATH: "" };
 	const input = Buffer.from(JSON.stringify({ home: on.home, scope, request })).toString("base64");
 	if (on.platform !== "posix" || input.length > 110000) throw Error("Unsupported review request");
-	const outputLimit = 4 * 1024 * 1024;
+	// Shared context travels on both sides; JSON can escape one byte as six characters.
+	const outputLimit = request.kind === "latest" && request.path ? 8 * 1024 * 1024 : 4 * 1024 * 1024;
 	let output = "";
 	const reply = await on.env.exec(
 		["node", "--input-type=commonjs", "-e", program, input],

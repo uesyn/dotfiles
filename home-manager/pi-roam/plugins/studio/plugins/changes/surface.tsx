@@ -34,13 +34,15 @@ import {
 	FileIndex,
 	ReviewThreads,
 	SnapshotViewer,
+	type SnapshotProps,
 	type GitBadgeProps,
 	type ModeProps,
 } from "../../review-sdk/contract.web.ts";
 import { useLoad } from "../../review-sdk/load.ts";
 import { useTurnEnds } from "../../review-sdk/turns.ts";
 import { Filters, states, statuses } from "./filters.tsx";
-import { pageLines } from "./lines.ts";
+import { expand } from "../../review-sdk/diff-context.ts";
+import { pagePatch } from "./lines.ts";
 import { comparisonPreference } from "./plugin.ts";
 import { messages } from "./messages.ts";
 import {
@@ -50,6 +52,7 @@ import {
 	type LatestList,
 	type LatestView,
 	type ReviewCursor,
+	REVIEW_EXPANSIONS_MAX,
 	REVIEW_WARNING_BYTES,
 	REVIEW_BYTES_MAX,
 	type LatestRow,
@@ -828,12 +831,12 @@ function Document({
 	useEffect(() => {
 		if (shown) visit(true);
 	}, [shown]);
-	const snapshot = useLoad(visited || shown ? request : undefined, async ({ view, expected, cursor = { line: 1, column: 0 }, stamp }, ctx): Promise<Opened> => {
+	const snapshot = useLoad(visited || shown ? request : undefined, async ({ view, expected, cursor = { line: 1, column: 0, context: [] }, stamp }, ctx): Promise<Opened> => {
 		if (!current?.stamp) throw Error(t("expired"));
 		// Undo commits its generation before the listing subscription catches up.
 		// Open only that successor, never silently accept another concurrent mark.
 		const row = expected === undefined ? current : { ...current, generation: expected };
-		const key = JSON.stringify([epoch, origin.comparison, path, cursor.line, cursor.column]);
+		const key = JSON.stringify([epoch, origin.comparison, path, cursor]);
 		const saved = cache.current.get(key);
 		let preview = await api.open({ ...target(row), view, cursor, ifNoneMatch: saved?.etag }, ctx);
 		if (stamp && stamp !== preview.stamp) throw Error(t("expired"));
@@ -882,23 +885,11 @@ function Document({
 	}
 	const patch = useMemo(() => {
 		if (!opened || warn) return;
-		const { oldStart, newStart, stamp } = opened.preview;
-		const lines = pageLines(opened.preview);
-		const additions = lines.filter((l) => l.change === "add").length,
-			deletions = lines.filter((l) => l.change === "remove").length;
-		const text =
-			`@@ -${oldStart},${lines.length - additions} +${newStart},${lines.length - deletions} @@\n` +
-			lines
-				.map(
-					(l) =>
-						(l.change === "add" ? "+" : l.change === "remove" ? "-" : " ") +
-						l.text +
-						(l.text.endsWith("\n") ? "" : "\n\\ No newline at end of file\n"),
-				)
-				.join("");
+		const { stamp } = opened.preview;
+		const { patch, additions, deletions } = pagePatch(opened.preview);
 		const path = opened.row.path;
 		return {
-			text,
+			patch,
 			resource: {
 				kind: "diff" as const,
 				root,
@@ -916,6 +907,30 @@ function Document({
 			},
 		};
 	}, [opened, at, base, root, warn]);
+	function contextControls(doc: Opened): SnapshotProps["context"] {
+		const { cursor, preview } = doc;
+		const entries = cursor.context;
+		const expansionLimit = (entries?.length ?? 0) >= REVIEW_EXPANSIONS_MAX;
+		if (entries && !entries.length && !preview.gaps.length) return;
+		return {
+			whole: !entries,
+			busy: snapshot.kind === "ready" && snapshot.stale,
+			disabled: locked || stale,
+			expansionLimit,
+			toggle() {
+				if (locked || stale) return;
+				trail.current = [];
+				setJump("");
+				reopen({ view, stamp: preview.stamp, cursor: { line: 1, column: 0, context: entries ? undefined : [] } });
+			},
+			reveal(gap, direction) {
+				if (!entries || locked || stale || expansionLimit) return;
+				const amounts = expand(new Map(entries.map((e) => [e.id, e])), gap, direction);
+				const context = Array.from(amounts, ([id, { up, down }]) => ({ id, up, down }));
+				reopen({ view, stamp: preview.stamp, cursor: { ...cursor, context } });
+			},
+		};
+	}
 	const mode = (v: LatestView["current"]) =>
 		t(v.kind === "deleted" ? "absent" : v.executable ? "executable" : "regular");
 	return (
@@ -980,7 +995,7 @@ function Document({
 								<Button density="compact" data-review-prev-page="" disabled={locked || stale || !trail.current.length}
 									onClick={() => go(trail.current.pop()!, true)}>{t("previousPage")}</Button>
 								<Button density="compact" data-review-next-page="" disabled={locked || stale || !opened.preview.next}
-									onClick={() => go(opened.preview.next!)}>{t("nextPage")}</Button>
+									onClick={() => go({ ...opened.preview.next!, context: opened.cursor.context })}>{t("nextPage")}</Button>
 								<SearchField autoFocus={false} clearLabel={t("clearSearch")} placeholder={t("lineNumber")} value={jump} onChange={setJump} />
 								<Button density="compact" disabled={locked || stale || !/^[1-9]\d*$/.test(jump) || Number(jump) > opened.preview.total}
 									onClick={() => go({ line: Number(jump), column: 0 })}>{t("goLine")}</Button>
@@ -988,7 +1003,8 @@ function Document({
 						)}
 						{Snapshot && (
 							<Snapshot
-								key={opened.preview.display}
+								key={JSON.stringify([opened.preview.stamp, opened.cursor.line, opened.cursor.column, !!opened.cursor.context])}
+								context={contextControls(opened)}
 								resumeKey={resumeKey}
 								{...patch}
 								session={session}

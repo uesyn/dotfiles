@@ -19,10 +19,11 @@ import { LocationInput } from "@earendil-works/pi-roam/v1/harness";
 import { FileStatus, RepoPath, Side, VcsRange } from "@earendil-works/pi-roam/v1/vcs";
 export const REVIEW_BYTES_MAX = 300 * 1024 * 1024;
 export const REVIEW_WARNING_BYTES = 10 * 1024 * 1024;
-export const REVIEW_PAGE_UNITS = 256 * 1024;
-export const REVIEW_PAGE_LINES = 1000;
+// Unified diff body, including one sign per line. Not the RPC packet size.
+export const REVIEW_PAGE_BYTES = 500_000;
+export const REVIEW_PAGE_LINES = 20_000;
 export const Content = union([
-	obj({ kind: lit("file"), text: str({ max: REVIEW_PAGE_UNITS }), executable: bool() }),
+	obj({ kind: lit("file"), text: str({ max: REVIEW_PAGE_BYTES }), executable: bool() }),
 	obj({ kind: lit("deleted") }),
 ]);
 export type Content = Static<typeof Content>;
@@ -44,12 +45,18 @@ const row = obj({
 	state: oneOf("new", "again", "unknown", "reviewed"),
 });
 const listing = obj({ root: FolderPath, epoch: id, base: id, head: id, partial: bool(), rows: arr(row) });
-const cursor = obj({ line: int({ min: 1 }), column: int({ min: 0 }) });
+// Omit context for contiguous reads (including thread verification). An empty
+// expansion list asks for just Git changes and their surrounding context.
+export const REVIEW_EXPANSIONS_MAX = 1024;
+const expansion = obj({ id: int({ min: 1 }), up: int({ min: 0 }), down: int({ min: 0 }) });
+// A fragment advances both source lines by the same number of Unicode code points.
+const cursor = obj({ line: int({ min: 1 }), column: int({ min: 0 }), context: opt(arr(expansion, { max: REVIEW_EXPANSIONS_MAX })) });
+const gap = obj({ at: int({ min: 0 }), id: int({ min: 1 }), count: int({ min: 1 }) });
 export type ReviewCursor = Static<typeof cursor>;
 const preview = obj({
 	before: Content, current: Content, display: id, stamp: id,
 	oldStart: int({ min: 1 }), newStart: int({ min: 1 }), ops: str({ max: REVIEW_PAGE_LINES, pattern: "^[=+!-]*$" }),
-	size: int(), total: int(), next: opt(cursor), etag: id, unchanged: bool(),
+	gaps: arr(gap), size: int(), total: int(), next: opt(cursor), etag: id, unchanged: bool(),
 });
 const at = { at: LocationInput };
 const selection = { ...at, comparison: opt(Comparison) };
@@ -58,7 +65,7 @@ export type LatestList = Static<typeof listing>;
 export type LatestRow = Static<typeof row>;
 export type LatestView = Static<typeof preview>;
 export const Latest = plugin("uesyn.changes").remote("latest-review", {
-	version: 7,
+	version: 8,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

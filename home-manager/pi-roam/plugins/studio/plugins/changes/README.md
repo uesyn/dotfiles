@@ -20,6 +20,15 @@ An untracked replacement at a staged deletion is not read. Review never stages f
 An empty list is not a completed review. Partial and unreadable results do
 not count as complete. Refresh after terminal edits or wait for an agent turn.
 
+Review shows changes with three lines of context on each side. Use the arrows
+at a gap to reveal up to 20 more lines, or toggle **All lines** to read the
+whole file in pages. Jumping to a diff row opens that row in full-text mode.
+A page holds at most 20,000 unified lines or 500 KB (500,000 UTF-8 bytes) of
+visible diff body, whichever comes first. Count context once and replacements
+as two lines, including the one-byte line signs and original line endings.
+Headers and folded lines don't count. Split uses the same pages. Expanding
+context checks the file version again and keeps the original line numbers.
+
 On desktop the floating workspace has its own tree, tabs, and maximize button.
 Use Up/Down and Enter in the file tree, or Left/Right and Enter in the tab
 strip. The active tab has a tinted background and underline. Check marks

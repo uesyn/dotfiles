@@ -12,6 +12,7 @@ import { snapshotVersion } from "../plugins/changes/version.ts";
 import { chmod, mkdir, readFile, stat, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { machineCall } from "../plugins/changes/machine.ts";
+import { REVIEW_PAGE_BYTES, REVIEW_PAGE_LINES } from "../review-sdk/latest.ts";
 import { pageLines } from "../plugins/changes/lines.ts";
 import { remote } from "./review-machines/remote.mjs";
 
@@ -388,7 +389,7 @@ test("Review windows preserve UTF-8, long lines, unequal sides and final newline
 	await writeFile(file, before);
 	git("add", path);
 	git("commit", "-qm", "base");
-	const text = "a".repeat(256 * 1024 - 1) + "🌱" + "文".repeat(300000) + "\nsecond\nlast";
+	const text = "a".repeat(REVIEW_PAGE_BYTES - 8) + "🌱" + "文".repeat(300000) + "\nsecond\nlast";
 	await writeFile(file, text);
 	git("add", path);
 	const open = (args) => machineCall(host, root, "", { kind: "latest", folder: root, path, ...args }, ctx);
@@ -398,6 +399,7 @@ test("Review windows preserve UTF-8, long lines, unequal sides and final newline
 			const { preview, version } = await open({ comparison, ...cursor });
 			assert.deepEqual(version, snapshotVersion({ kind: "file", executable: false, text }));
 			assert.ok(preview.current.text.isWellFormed());
+			assert.ok(pageLines(preview).reduce((bytes, row) => bytes + 1 + Buffer.byteLength(row.text), 0) <= REVIEW_PAGE_BYTES);
 			old += preview.before.text;
 			current += preview.current.text;
 			cursor = preview.next;
@@ -416,7 +418,7 @@ test("Review aligns the whole diff before paging and keeps both source coordinat
 	const git = fixtureGit(root);
 	git("init", "-q");
 	const path = "rows.txt", file = join(root, path);
-	const original = Array.from({ length: 2000 }, (_, i) => `source ${i + 1}\n`);
+	const original = Array.from({ length: REVIEW_PAGE_LINES + 1 }, (_, i) => `source ${i + 1}\n`);
 	await writeFile(file, original.join(""));
 	git("add", path);
 	git("commit", "-qm", "base");
@@ -451,4 +453,42 @@ test("Review aligns the whole diff before paging and keeps both source coordinat
 	await check("staged", inserted, addition);
 	git("commit", "-qm", "insert first line");
 	await check(git("rev-parse", "HEAD"), inserted, addition);
+});
+
+test("Review counts unified UTF-8 bytes and keeps replacement pairs on the same page", async (t) => {
+	const host = (await remote(t, "local")).testHost();
+	const root = join(host.home, "repo");
+	await mkdir(root);
+	const git = fixtureGit(root);
+	git("init", "-q");
+	const path = "page.txt", file = join(root, path);
+	const open = async (cursor) => (await machineCall(host, root, "", {
+		kind: "latest", folder: root, path, ...cursor,
+	}, ctx)).preview;
+	// ' a\n' + '-文\n' + '+🌱\n' cost 3 + 5 + 6 bytes; pad the shared line to exactly 500 KB.
+	const prefix = "a".repeat(REVIEW_PAGE_BYTES - 13) + "\n";
+	await writeFile(file, prefix + "文\ntail\n");
+	git("add", path);
+	git("commit", "-qm", "base");
+	await writeFile(file, prefix + "🌱\ntail\n");
+	const first = await open();
+	assert.equal(first.ops, "=!");
+	assert.deepEqual(first.next, { line: 3, column: 0 });
+	assert.equal((await open(first.next)).current.text, "tail\n");
+	await writeFile(file, prefix + "🌱x\ntail\n");
+	const shorter = await open();
+	assert.equal(shorter.ops, "=");
+	assert.equal((await open(shorter.next)).ops, "!=");
+
+	const common = "a\n".repeat(REVIEW_PAGE_LINES - 1);
+	await writeFile(file, common + "old\n");
+	git("commit", "-qam", "many rows");
+	await writeFile(file, common + "new\n");
+	const rows = await open();
+	assert.equal(rows.ops.length, REVIEW_PAGE_LINES - 1);
+	assert.deepEqual(rows.next, { line: REVIEW_PAGE_LINES, column: 0 });
+	assert.equal((await open(rows.next)).ops, "!");
+	const folded = await open({ context: [] });
+	assert.equal(folded.ops, "===!");
+	assert.equal(folded.next, undefined);
 });

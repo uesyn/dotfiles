@@ -227,10 +227,13 @@ async function latest() {
         const plan=await align(left.lines??0,right.lines??0,[...source,'--no-ext-diff','--no-textconv',
           '--ignore-submodules=all','--no-renames','--no-color','--text','--unified=0','--inter-hunk-context=0',
           ...(parent?[parent]:[]),base,'--',spec]);
-        const oldPage=left===absent || plan.oldStart===body ? left : await original(plan.oldStart);
+        const sparse=plan.gaps.length>0;
+        const oldPage=sparse ? await original({line:plan.oldStart,gaps:plan.oldGaps}) :
+          left===absent || plan.oldStart===body ? left : await original(plan.oldStart);
         // Never mix a Git hunk map with a different working-tree snapshot.
         const mutable=left.lines && right.lines && !commit && !staged;
-        const newPage=right===absent || (!mutable && plan.newStart===body) ? right : await content(plan.newStart);
+        const newPage=sparse ? await content({line:plan.newStart,gaps:plan.newGaps}) :
+          right===absent || (!mutable && plan.newStart===body) ? right : await content(plan.newStart);
         if(right!==absent && (newPage.version?.digest!==version.digest || newPage.version.executable!==version.executable)) return unavailable;
         const preview=page(oldPage,newPage,plan);
         if(r.column) check([preview.before,preview.current].some(side=>side.text?.length));

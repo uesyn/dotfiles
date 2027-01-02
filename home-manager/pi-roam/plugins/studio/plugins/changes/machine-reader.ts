@@ -1,4 +1,4 @@
-import { REVIEW_PAGE_UNITS } from "../../review-sdk/latest.ts";
+import { REVIEW_PAGE_BYTES } from "../../review-sdk/latest.ts";
 
 // Machine-side I/O. The caller supplies a fixed program and a JSON request.
 export const readerSource = String.raw`
@@ -6,11 +6,33 @@ const absent = {kind:'deleted'};
 const overLimit = Error('File too large');
 // Hash the original bytes, not a re-encoding. Retain only the requested
 // window. Decode across chunk boundaries without stripping a leading BOM.
-// A positive body is the first source line to collect; zero means digest only.
+// Body: zero for a digest, a first source line, or {line,gaps} for a sparse page.
 function reader(executable,body) {
   const hash=createHash('sha256'), decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
-  const limit=${REVIEW_PAGE_UNITS};
-  let size=0, lines=0, tail=false, text='', skip=body-1, column=r.column??0;
+  // UTF-16 units never outnumber the UTF-8 bytes. Read one unit past this
+  // conservative window so page() can tell a truncated row from EOF.
+  const limit=${REVIEW_PAGE_BYTES};
+  const gaps=body.gaps;
+  let size=0, lines=0, tail=false, text='', skip=(body.line??body)-1, column=r.column??0;
+  let gap=0, sourceLine=1;
+  // Drop hidden ranges before buffering. Chunk boundaries can split a line,
+  // so advance the source coordinate only on LF, not at the end of a chunk.
+  function collect(chunk) {
+    if(!gaps || gap===gaps.length || text.length>limit) return accept(chunk);
+    let from=0;
+    for(let pos=0;pos<chunk.length && gap<gaps.length;) {
+      const {start,count}=gaps[gap];
+      const lf=chunk.indexOf('\n',pos);
+      if(sourceLine>=start) {
+        if(from<pos) accept(chunk.slice(from,pos));
+        from=lf<0?chunk.length:lf+1;
+      }
+      if(lf<0) break;
+      pos=lf+1;
+      if(++sourceLine===start+count) gap++;
+    }
+    accept(chunk.slice(from));
+  }
   function accept(chunk) {
     if(!body || !chunk.length || column<0 || text.length>limit) return;
     let from=0;
@@ -21,11 +43,13 @@ function reader(executable,body) {
         from=i+1; skip--;
       }
     }
-    if(column) {
-      const end=chunk.indexOf('\n',from);
-      if(end>=0 && end-from<column) { column=-1; return; }
-      const n=Math.min(column,chunk.length-from);
-      column-=n; from+=n;
+    // TextDecoder emits whole code points even at a chunk boundary. Never
+    // skip into the next line if this side of a replacement ended first.
+    while(column && from<chunk.length) {
+      const point=chunk.codePointAt(from);
+      if(point===10) { column=-1; return; }
+      from+=point>0xffff ? 2 : 1;
+      column--;
     }
     if(text.length<=limit) text+=chunk.slice(from,from+limit+1-text.length);
   }
@@ -38,11 +62,11 @@ function reader(executable,body) {
       if(body) {
         for(let i=chunk.indexOf('\n');i>=0;i=chunk.indexOf('\n',i+1)) lines++;
         if(chunk.length) tail=!chunk.endsWith('\n');
-        accept(chunk);
+        collect(chunk);
       }
     },
     finish() {
-      accept(decoder.decode());
+      collect(decoder.decode());
       const version={kind:'file',digest:hash.digest('hex'),executable};
       if(!body) return version;
       return {version,size,lines:lines+Number(tail),text};
