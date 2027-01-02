@@ -372,7 +372,8 @@ test(
 		await b.wait(shown(row("nested") + "[aria-expanded=false]"));
 		await b.click(row("nested"));
 		await b.wait(shown(row("a.txt")));
-		await b.wait(`document.querySelector('${row("sample.txt")} [data-review-count]')?.textContent === "1"`);
+		await b.wait(shown(row("sample.txt")));
+		assert.equal(await b.evaluate(`document.querySelector('${row("sample.txt")}').innerText.trim()`), "sample.txt");
 		await b.click(row("file-link"));
 		await b.wait(`document.querySelector('[data-files-shown]')?.innerText.includes('first')`);
 		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);

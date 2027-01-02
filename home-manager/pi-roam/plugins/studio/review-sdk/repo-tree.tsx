@@ -9,18 +9,17 @@ export function repoParts(path: string) {
 
 // Build the filtered review hierarchy from candidates, not directory listings:
 // deleted files and unexpanded folders must not disappear from a review.
-type Folder<T> = { count: number; rows: T[]; folders: Map<string, Folder<T>> };
+type Folder<T> = { rows: T[]; folders: Map<string, Folder<T>> };
 function tree<T extends Entry>(rows: T[]) {
-	const root: Folder<T> = { count: 0, rows: [], folders: new Map() };
+	const root: Folder<T> = { rows: [], folders: new Map() };
 	for (const row of rows) {
 		let dir = root;
 		for (const name of repoParts(row.path).slice(0, -1)) {
 			let child = dir.folders.get(name);
 			if (!child) {
-				child = { count: 0, rows: [], folders: new Map() };
+				child = { rows: [], folders: new Map() };
 				dir.folders.set(name, child);
 			}
-			child.count++;
 			dir = child;
 		}
 		dir.rows.push(row);
@@ -38,7 +37,7 @@ export function ordered<T extends Entry>(rows: T[]) {
 	return output;
 }
 
-type Node<T> = { id: string; name: string } & ({ row: T } | { children: Node<T>[]; count: number });
+type Node<T> = { id: string; name: string } & ({ row: T } | { children: Node<T>[] });
 
 function hierarchy<T extends Entry>(rows: T[]) {
 	const folders: string[] = [];
@@ -48,7 +47,7 @@ function hierarchy<T extends Entry>(rows: T[]) {
 			// The trailing slash distinguishes a directory from a deleted file at the same path.
 			const id = `${prefix}${name}/`;
 			folders.push(id);
-			nodes.push({ id, name, children: visit(child, id), count: child.count });
+			nodes.push({ id, name, children: visit(child, id) });
 		}
 		for (const row of dir.rows) nodes.push({ id: row.path, name: repoParts(row.path).at(-1)!, row });
 		return nodes;
@@ -96,7 +95,6 @@ export function Candidates<T extends Entry>({
 					<FileTree.Item>
 						<FileTree.ItemIcon />
 						<FileTree.ItemLabel>{node.name}</FileTree.ItemLabel>
-						<small>{node.count}</small>
 					</FileTree.Item>
 				)
 			}

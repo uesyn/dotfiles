@@ -279,6 +279,13 @@ for (const mode of [
 				await b.click("[data-review-confirm]");
 				await visible(`${notes}[data-review-state="reviewed"]`);
 				await b.click('[data-git-filter="all"]');
+				await visible(item);
+				const withThreads = "[data-review-threaded]";
+				await b.click(withThreads);
+				await b.wait(`!document.querySelector('${item}')`);
+				await visible(notes);
+				assert.doesNotMatch(await b.evaluate(`document.querySelector('${notes}').innerText`), /With threads|1/);
+				await b.click(withThreads);
 				await b.click('[data-review-dismiss="NOTES"]');
 			}
 			await compare("staged");

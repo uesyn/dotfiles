@@ -1,4 +1,3 @@
-// Explorer’s working tree. Counts come from an optional page component.
 import { FileTree, IconButton, Text } from "@earendil-works/elanor-react";
 import { bool, lastName, parentPath, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
@@ -12,7 +11,6 @@ import {
 	plugin,
 	RefreshIcon,
 	useAction,
-	useComponent,
 	useHeld,
 	useHeldEach,
 	useMessages,
@@ -22,7 +20,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { FileIndex } from "../../review-sdk/contract.web.ts";
 import { LoadSlots } from "../../review-sdk/load.ts";
 import { messages } from "../../review-sdk/messages.ts";
 import styles from "./source-tree.module.css";
@@ -35,13 +32,11 @@ const ShowHidden = plugin("uesyn.explorer").pageSlot("show-hidden", {
 type Scope = { session: SessionId; machine: MachineId; current: string | undefined; onPick: (path: string) => void };
 export function SourceBrowser({ folder, ...scope }: Scope & { folder: string }) {
 	const { t } = useMessages(messages);
-	const Index = useComponent(FileIndex);
 	const [expanded, setExpanded] = useState<string[]>([]);
 	const [hidden, setHidden] = usePageSlot(ShowHidden);
 	const scroll = useRef(0);
-	const tree = (counts?: ReadonlyMap<string, number>) => (
+	return (
 		<Tree
-			counts={counts}
 			{...scope}
 			folder={folder}
 			expanded={expanded}
@@ -60,13 +55,6 @@ export function SourceBrowser({ folder, ...scope }: Scope & { folder: string }) 
 				{hidden ? <VisibilityIcon /> : <VisibilityOffIcon />}
 			</IconButton>
 		</Tree>
-	);
-	return Index ? (
-		<Index session={scope.session} machine={scope.machine} folder={folder}>
-			{tree}
-		</Index>
-	) : (
-		tree()
 	);
 }
 
@@ -188,7 +176,6 @@ function TreeViewport({
 }
 
 function Tree({
-	counts,
 	folder,
 	session,
 	machine,
@@ -200,7 +187,6 @@ function Tree({
 	scroll,
 	children,
 }: Scope & {
-	counts?: ReadonlyMap<string, number>;
 	folder: string;
 	expanded: string[];
 	onExpanded: (paths: string[]) => void;
@@ -267,15 +253,10 @@ function Tree({
 				>
 					<FileTree.ItemIcon>{symlink ? <LinkIcon /> : undefined}</FileTree.ItemIcon>
 					<FileTree.ItemLabel>{node.name}</FileTree.ItemLabel>
-					{counts?.has(entry.path) && (
-						<span className={styles.count} data-review-count="">
-							{counts.get(entry.path)}
-						</span>
-					)}
 				</FileTree.Item>
 			);
 		},
-		[open, api, counts],
+		[open, api],
 	);
 	return (
 		<div className={styles.container}>

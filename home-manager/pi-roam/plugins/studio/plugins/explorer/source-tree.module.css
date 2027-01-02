@@ -6,12 +6,6 @@
 	min-block-size: 0;
 	min-inline-size: 0;
 }
-.count {
-	margin-inline-start: auto;
-	flex: none;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-}
 .viewport {
 	flex: 1 1 0;
 	min-block-size: 0;

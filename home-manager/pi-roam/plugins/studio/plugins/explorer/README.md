@@ -6,6 +6,4 @@ or the built-in File pane when Viewers is unavailable. The tree follows the acti
 conversation's working directory. Refresh relists expanded directories.
 Keyboard navigation uses the standard tree.
 
-With Threads, file badges count the reader's visible thread starts (including
-resolved threads and pending deliveries, never individual replies). Files without
-threads stay visible. Explorer stores no comment data.
+Explorer stores no comment data. Use the Review filter to find files with threads.

@@ -27,7 +27,7 @@ import {
 import type { Controls } from "./mode.tsx";
 import layout from "./mode.module.css";
 import { Candidates, ordered, repoParts } from "../../review-sdk/repo-tree.tsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FileIndex, ReviewThreads, type GitBadgeProps, type ModeProps } from "../../review-sdk/contract.web.ts";
 import { useLoad } from "../../review-sdk/load.ts";
 import { useTurnEnds } from "../../review-sdk/turns.ts";
@@ -407,7 +407,6 @@ function Queue(props: QueueProps) {
 	const [refine, setRefine] = useState(false);
 	const refined = !!(search || threaded || git.length);
 	const { base, root } = data;
-	const comments = useCallback((path: string) => counts?.get(appendedPath(root, path)!) ?? 0, [counts, root]);
 	const groups = new Map<LatestRow["state"], number>(),
 		kinds = new Map<LatestRow["status"], number>();
 	for (const r of data.rows) {
@@ -424,10 +423,10 @@ function Queue(props: QueueProps) {
 				(r) =>
 					(!filters.length || filters.includes(r.state) || (r.state === "again" && filters.includes("new"))) &&
 					(!git.length || git.includes(r.status)) &&
-					(!threaded || comments(r.path)) &&
+					(!threaded || counts?.has(appendedPath(root, r.path)!)) &&
 					r.path.toLowerCase().includes(query),
 			),
-		[sequence, filters, git, threaded, comments, query],
+		[sequence, filters, git, threaded, counts, root, query],
 	);
 	// Freeze both membership and versions when the sheet opens. Scans can
 	// change the filtered list while the person is deciding or during a batch.
@@ -656,6 +655,7 @@ function Queue(props: QueueProps) {
 										{counts && (
 											<label>
 												<Checkbox.Root
+													data-review-threaded=""
 													checked={threaded}
 													onCheckedChange={(v) => save((prev) => ({ ...prev, threaded: !!v }))}
 												>
@@ -684,7 +684,6 @@ function Queue(props: QueueProps) {
 											mark={mark}
 											row={row}
 											name={name}
-											count={comments(row.path)}
 											open={open}
 										/>
 									)}
@@ -741,14 +740,12 @@ function ReviewItem({
 	mark,
 	row,
 	name,
-	count,
 	open,
 }: {
 	disabled: boolean;
 	mark: (row: LatestRow) => void;
 	row: LatestRow;
 	name: string;
-	count: number;
 	open: (row: LatestRow) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -779,7 +776,6 @@ function ReviewItem({
 			<small title={t(row.status)} data-git-status={row.status}>
 				{row.status[0].toUpperCase()}
 			</small>
-			{count > 0 && <small>{t("statusCount", t("threads"), count)}</small>}
 			{(row.state === "again" || row.state === "unknown") && (
 				<small className={styles.warning}>● {row.overLimit ? t("overLimit", REVIEW_BYTES_MAX / 1048576) : t(row.state)}</small>
 			)}
