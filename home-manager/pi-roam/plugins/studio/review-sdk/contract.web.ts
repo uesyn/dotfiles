@@ -94,6 +94,8 @@ export type ModeProps = {
 	session: SessionId;
 	conversation: ConversationKey;
 	compact?: boolean;
+	/** Move only the button between toolbars, never the open sheet or its drafts. */
+	renderLauncher?: (button: ReactNode) => ReactNode;
 };
 export const ReviewMode = plugin("uesyn.changes").component<ModeProps>("review-mode");
 

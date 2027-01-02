@@ -11,7 +11,7 @@ import {
 	useComponent,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import layout from "./mode.module.css";
+import layout from "../../review-sdk/mode.module.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SnapshotViewer, type SnapshotProps, type Scope } from "../../review-sdk/contract.web.ts";
 import { useLoad } from "../../review-sdk/load.ts";

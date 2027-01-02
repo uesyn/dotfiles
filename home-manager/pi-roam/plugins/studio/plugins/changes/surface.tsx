@@ -1,3 +1,4 @@
+import { activateFile, closeFile, TabItems, type FileTabs } from "../../review-sdk/file-tabs.tsx";
 import { Button, Checkbox, FileTree, IconButton, Tabs } from "@earendil-works/elanor-react";
 import { appendedPath } from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
@@ -9,7 +10,6 @@ import {
 	SearchField,
 	CheckIcon,
 	useSheet,
-	CloseIcon,
 	LayersIcon,
 	RefreshIcon,
 	SearchIcon,
@@ -25,7 +25,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import type { Controls } from "./mode.tsx";
-import layout from "./mode.module.css";
+import layout from "../../review-sdk/mode.module.css";
 import { Candidates, ordered, repoParts } from "../../review-sdk/repo-tree.tsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileIndex, ReviewThreads, type GitBadgeProps, type ModeProps } from "../../review-sdk/contract.web.ts";
@@ -88,7 +88,7 @@ export function TreeBadges({ session, machine, folder, conversation, children }:
 }
 
 const changes = plugin("uesyn.changes");
-type ReviewTabs = { paths: string[]; active?: string; reading: boolean; staged?: string[] };
+type ReviewTabs = FileTabs & { staged?: string[] };
 const tabSlot = changes.pageSlot<ReviewTabs>("review-tabs", { initial: { paths: [], reading: false } });
 const filterSlot = changes.pageSlot<{
 	search: string;
@@ -358,30 +358,16 @@ function Queue(props: QueueProps) {
 	useEffect(() => {
 		origin.remember({ comparison: origin.comparison, active });
 	}, [origin.remember, origin.comparison, active]);
-	const selectedTab = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		selectedTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-	}, [selected]);
 	function activate(path: string) {
 		setGone(false);
-		setTabs((old) => ({
-			...old,
-			paths: old.paths.includes(path) ? old.paths : [...old.paths, path],
-			active: path,
-			reading: true,
-		}));
+		setTabs((old) => ({ ...old, ...activateFile(old, path) }));
 		if (menu.isOpen("tabs")) menu.close();
 	}
 	function close(path: string) {
-		setTabs((old) => {
-			const paths = old.paths.filter((p) => p !== path);
-			return {
-				paths,
-				staged: old.staged?.filter((p) => p !== path),
-				active: old.active === path ? paths.at(-1) : old.active,
-				reading: old.reading && paths.length > 0,
-			};
-		});
+		setTabs((old) => ({
+			...closeFile(old, path),
+			staged: old.staged?.filter((p) => p !== path),
+		}));
 		if (paths.length === 1 && menu.isOpen("tabs")) menu.close();
 	}
 	function back() {
@@ -455,45 +441,14 @@ function Queue(props: QueueProps) {
 	const [processed, setProcessed] = useState<number>();
 	const [skipped, setSkipped] = useState(0);
 	const byPath = useMemo(() => new Map(data.rows.map((row) => [row.path, row])), [data.rows]);
-	const tabList = (mobile: boolean) =>
-		paths.map((path) => {
-			const state = byPath.get(path)?.state;
-			const active = path === selected;
-			const label = (
-				<span className={layout.tabText}>
-					{state === "reviewed" ? "✓ " : state === "again" ? "● " : ""}
-					{mobile ? path : repoParts(path).at(-1)}
-				</span>
-			);
-			return (
-				<div key={path} ref={!mobile && active ? selectedTab : undefined} className={layout.tab} data-active={active}>
-					{mobile ? (
-						<Button
-							density="compact"
-							hierarchy="tertiary"
-							title={path}
-							data-review-tab={path}
-							aria-pressed={active}
-							onClick={() => activate(path)}
-						>
-							{label}
-						</Button>
-					) : (
-						<Tabs.Tab value={path} title={path} aria-label={path} data-review-tab={path}>
-							{label}
-						</Tabs.Tab>
-					)}
-					<IconButton
-						data-review-dismiss={path}
-						aria-label={t("closeTab", path)}
-						disabled={origin.editing > 0}
-						onClick={() => close(path)}
-					>
-						<CloseIcon />
-					</IconButton>
-				</div>
-			);
-		});
+	const tabList = (mobile: boolean) => (
+		<TabItems mode="review" tabs={tabs} editing={origin.editing} close={close}
+			closeLabel={(path) => t("closeTab", path)} menuPick={mobile ? activate : undefined}
+			label={(path) => {
+				const state = byPath.get(path)?.state;
+				return (state === "reviewed" ? "✓ " : state === "again" ? "● " : "") + (mobile ? path : repoParts(path).at(-1));
+			}} />
+	);
 	return (
 		<>
 			{batch && (
