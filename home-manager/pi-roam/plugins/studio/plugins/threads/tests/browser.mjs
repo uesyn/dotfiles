@@ -126,8 +126,13 @@ test(
 		await b.wait(
 			`document.querySelector('input[name=page]')?.value==='1' && document.querySelector('${canvas}')?.width>0`,
 		);
-		await b.drag(canvas, rect.x + 10, rect.y + rect.height - 10);
+		// Only the left half contains text. A blank selection still permits an image-only comment.
+		const first = await b.box(canvas);
+		await b.drag(canvas, first.x + first.width - 10, first.y + first.height - 10);
+		await b.wait(`document.body.innerText.includes('No text could be extracted from this selection.')`);
+		assert.equal(await b.evaluate(`!!document.querySelector('[data-vcs-comment-form] input[type=checkbox]')`), false);
 		await b.type("[data-vcs-comment-text]", "unsaved");
+		await b.wait(`!document.querySelector('[data-vcs-comment-save]').disabled`);
 		await b.wait(
 			`document.querySelector('[aria-label="Next page"]').disabled && document.querySelector('input[name=page]').disabled`,
 		);

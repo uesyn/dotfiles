@@ -1,7 +1,7 @@
-import { Checkbox } from "@earendil-works/elanor-react";
+import { Checkbox, Text } from "@earendil-works/elanor-react";
 import { lastName, parentPath } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import type { MediaSelection } from "../../review-sdk/contract.web.ts";
 import { clip } from "./budget.ts";
@@ -38,16 +38,21 @@ export function SelectionForm({
 	const text = quote.kind === "ready" && !quote.stale ? quote.value : "";
 	return (
 		<CommentForm
-			options={(locked) =>
-				text && (
+			options={(locked) => {
+				if (!extract) return null;
+				if (quote.kind === "failed") return <ErrorLine text={t("quoteFailed")} />;
+				if (quote.kind === "loading" || quote.stale)
+					return <Text className={styles.note} role="status">{t("extracting")}</Text>;
+				if (!text) return <Text className={styles.note}>{t("noQuote")}</Text>;
+				return (
 					<label className={styles.attach}>
 						<Checkbox.Root disabled={locked} checked={attach} onCheckedChange={setAttach}>
 							<Checkbox.Indicator />
 						</Checkbox.Root>{" "}
-						{t("includeText")} {text}
+						{t("includeText", text)}
 					</label>
-				)
-			}
+				);
+			}}
 			label={t("askArea")}
 			heading={t("shareArea", page)}
 			review={review}
