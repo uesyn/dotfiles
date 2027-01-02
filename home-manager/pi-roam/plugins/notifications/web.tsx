@@ -18,6 +18,8 @@ import {
 	useRolePlaces,
 	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
+import { useDeviceWay } from "@earendil-works/pi-roam/v1/web/chrome";
+import { AddToHomeScreen } from "@earendil-works/pi-roam/v1/web/sign-in";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { challenge, delay, fingerprint, pushWorkers } from "./pairing.ts";
 import { settingsQueue } from "./settings.ts";
@@ -150,6 +152,7 @@ function Notifications() {
 		</>
 	);
 	const places = useRolePlaces(PI_WORKSPACE, { containers: true });
+	const way = useDeviceWay();
 	const supported =
 		"Notification" in window && "PushManager" in window && "serviceWorker" in navigator && !!navigator.locks;
 	async function run(task: (signal: AbortSignal) => Promise<unknown>, success?: Notice, recovery = false) {
@@ -198,7 +201,12 @@ function Notifications() {
 	return (
 		<Stack gap="medium" align="stretch">
 			<RowNote>{t("privacy")}</RowNote>
-			{!supported ? (
+			{way === "iphone" ? (
+				<>
+					<RowNote>{t("installForPush")}</RowNote>
+					<AddToHomeScreen />
+				</>
+			) : !supported ? (
 				<RowNote>{t("unsupported")}</RowNote>
 			) : !status.configured ? (
 				<RowNote>{t("disabled")}</RowNote>

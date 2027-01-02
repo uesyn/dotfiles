@@ -56,8 +56,9 @@ From `home-manager/pi-roam/plugins/notifications/` with recent Node:
 ```sh
 npm ci --ignore-scripts
 npm test
-# Also requires the matching @earendil-works/pi-roam 1.12.0 peer in module resolution:
+# The following need the pinned Home Manager SDK in module resolution, not npm 1.12.0:
 node --test test/integration.mjs
+PI_ROAM_BROWSER_TESTS=1 node --import @earendil-works/pi-roam/v1/testing/register --test test/browser.mjs
 ```
 
 The integration test starts an isolated server and a scripted model. It replaces the network transport and records dispatch completion in a temporary plugin copy. It exercises enrollment, device isolation, settings conflicts, main conversation switches, success and failure, subagent exclusion, main resuming after a background subagent reports, project filtering, rejection of legacy focus reports, Agent read and project revocation, sign-out, removal during retry and worker response headers. It does not contact push services.
