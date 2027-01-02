@@ -9,6 +9,8 @@ Experimental: `uesyn.notifications` sends a generic Web Push after a main conver
 3. In **Your settings → Notifications**, press **Enable on this device**. Accept the browser permission and stay on this screen until confirmation completes. The server sends a real challenge to the device; the notification worker returns it to the waiting page. Try **Send test notification**. Allow 15 seconds between pairing attempts, 10 between tests.
 4. All current and future readable projects are selected by default. Turn off **All projects** to select individual projects. An empty selection sends nothing. Event and project choices apply to all of your sign-ins. Device activation and removal are independent. Remove the subscription before handing a browser to someone else.
 
+On Android, open the installed Pi Roam app rather than a Chrome tab. If this sign-in used Web Push before Pi Roam moved the app under `/pwa/`, press **Enable on this device** in the app once. Confirmation replaces this sign-in’s server record before retiring the matching browser subscription. Another sign-in’s subscription is not migrated.
+
 ## Declarative configuration
 
 The service is a seeded Thing. Set `kinds` in the server's `pi.json` (or the device policy). Replace the example with a contact you operate:
@@ -65,6 +67,7 @@ The integration test starts an isolated server and a scripted model. It replaces
 Use HTTPS. On iOS 16.4+ add Pi Roam to the Home Screen and open that installed app. On Android try Chrome. Record browser/OS versions and only the provider origin, never the endpoint or keys.
 
 - Pair, receive the confirmation, then send a test. Check that the device appears once.
+- On Android, upgrade with a browser subscription, then enable in the installed app. With the same session open in Chrome, tap an update and verify the app opens instead. Confirm there is no duplicate notification.
 - Select one project and leave another out. Start a main conversation in each. Keep the selected session focused and check that only the selected project notifies. Repeat with the screen locked and separately with the app fully terminated.
 - Check that intermediate tool output, subagent replies and manual stops cause no separate notification. Test failure and completion switches independently.
 - Verify generic text. Tap an update with the session open, with another session open and with no window open. Check window reuse and the session destination. Test notifications should open home. Disable this device, then try logout and a different account on the same browser. No new pushes should be sent for the old sign-in. An old, already queued push is possible.

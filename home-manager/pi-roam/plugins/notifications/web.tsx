@@ -19,7 +19,7 @@ import {
 	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
-import { challenge, delay } from "./pairing.ts";
+import { challenge, delay, fingerprint, pushWorkers } from "./pairing.ts";
 import { settingsQueue } from "./settings.ts";
 import { scope, api } from "./contract.ts";
 import { notificationsPlugin as p } from "./plugin.ts";
@@ -35,6 +35,7 @@ class NotificationError extends Error {
 	}
 }
 type Status = {
+	needsMigration?: boolean;
 	configured: boolean;
 	prefs: Preferences;
 	devices: { id: string; label: string; current: boolean; fingerprint: string }[];
@@ -72,9 +73,9 @@ async function call(
 function exclusive<T>(signal: AbortSignal, task: () => Promise<T>) {
 	return navigator.locks.request(scope, { signal }, task);
 }
-async function fingerprint(subscription: PushSubscription) {
-	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(subscription.endpoint));
-	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+// The worker needs the browser's physical prefix, not currentAddress()'s logical route.
+function workers() {
+	return pushWorkers(navigator.serviceWorker, scope, location.pathname);
 }
 const settings = settingsQueue();
 function change(action: "prefs" | "save-contact" | "remove", fields: object, localFingerprint?: string) {
@@ -85,10 +86,7 @@ function change(action: "prefs" | "save-contact" | "remove", fields: object, loc
 		if (!localFingerprint) return send();
 		return navigator.locks.request(scope, async () => {
 			await send();
-			const r = await navigator.serviceWorker.getRegistration(scope);
-			if (r?.scope !== new URL(scope, location.href).href) return;
-			const local = await r.pushManager.getSubscription();
-			if (local && (await fingerprint(local)) === localFingerprint) await local.unsubscribe();
+			await workers().remove(localFingerprint);
 		});
 	});
 }
@@ -97,10 +95,10 @@ async function enable(signal: AbortSignal, ask: (replacement: Replacement) => vo
 	if ((await Notification.requestPermission()) !== "granted")
 		throw new NotificationError(messages.message("permission"));
 	const { key } = await call(signal, "key");
-	const reg = await navigator.serviceWorker.register(scope + "sw.js", { scope });
-	for (let i = 0; reg.active?.state !== "activated" && i < 100; i++) await delay(100, signal);
-	if (reg.active?.state !== "activated") throw new NotificationError(messages.message("workerFailed"));
 	return exclusive(signal, async () => {
+		const reg = await workers().register();
+		for (let i = 0; reg.active?.state !== "activated" && i < 100; i++) await delay(100, signal);
+		if (reg.active?.state !== "activated") throw new NotificationError(messages.message("workerFailed"));
 		const existing = await reg.pushManager.getSubscription();
 		if (existing) {
 			const previous = await fingerprint(existing);
@@ -136,7 +134,7 @@ async function pair(signal: AbortSignal, reg: ServiceWorkerRegistration, key: st
 		signal,
 		new NotificationError(messages.message("timeout")),
 	);
-	await call(signal, "confirm", { subscription, challenge: proof });
+	await workers().confirm(() => call(signal, "confirm", { subscription, challenge: proof }));
 }
 function Notifications() {
 	const { t } = useMessages(messages);
@@ -161,7 +159,13 @@ function Notifications() {
 		say(undefined);
 		try {
 			if ((await task(signal)) === false) return;
-			const result: Status = await settings.read(signal, (s) => call(s, "status"));
+			const result = await settings.read(signal, async (s) => {
+				const status: Status = await call(s, "status");
+				const current = status.devices.find((d) => d.current);
+				if (supported && current && (await workers().needsMigration(current.fingerprint)))
+					status.needsMigration = true;
+				return status;
+			});
 			signal.throwIfAborted();
 			set(result);
 			if (success) say({ message: success });
@@ -187,7 +191,7 @@ function Notifications() {
 			</Stack>
 		);
 	const { prefs, devices } = status;
-	const current = devices.find((d) => d.current);
+	const current = !status.needsMigration && devices.some((d) => d.current);
 	const update = (
 		patch: Partial<Omit<Preferences, "projects">> & { project?: { id: string; selected: boolean } },
 	) => void run(() => change("prefs", { patch }));

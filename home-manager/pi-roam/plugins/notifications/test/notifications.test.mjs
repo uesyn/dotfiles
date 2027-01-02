@@ -111,7 +111,7 @@ test("service worker renders fixed text and reuses Pi Roam windows", async () =>
 			navigator,
 			location: { origin },
 			addEventListener: (k, h) => (handlers[k] = h),
-			registration: { showNotification: (title, o) => notes.push(o) },
+			registration: { scope: origin + "/x/uesyn.notifications/push/", showNotification: (title, o) => notes.push(o) },
 			clients: { matchAll: async () => windows, openWindow: (path) => links.push(path) },
 		},
 	});
@@ -149,6 +149,40 @@ test("service worker renders fixed text and reuses Pi Roam windows", async () =>
 	links.length = 0;
 	await click(update);
 	assert.deepEqual(links, [origin + target]);
+});
+
+test("Android app notifications stay inside the app even when Chrome has the exact session open", async () => {
+	const origin = "https://example.org";
+	const links = [], windows = [];
+	let click;
+	runInNewContext(worker, {
+		URL,
+		self: {
+			location: { origin },
+			registration: { scope: origin + "/pwa/x/uesyn.notifications/push/" },
+			addEventListener(name, handler) { if (name === "notificationclick") click = handler; },
+			clients: { matchAll: async () => windows, openWindow: (path) => links.push(path) },
+		},
+	});
+	const tab = (path) => ({ url: origin + path, focus: () => links.push(path), navigate: (to) => links.push(to) });
+	const path = ["pi", "project", "session"];
+	function open(data) {
+		let pending;
+		click({ notification: { close() {}, data }, waitUntil: (p) => { pending = p; } });
+		return pending;
+	}
+	const target = "/pwa/w/pi/project/session?app=pi.coding.app";
+	windows.push(tab("/w/pi/project/session"), tab("/"), tab("/pwa/x/other/"));
+	await open(path);
+	await open(null);
+	await open(["pi", "..", "session"]);
+	assert.deepEqual(links, [target, "/pwa/", "/pwa/"]);
+	links.length = 0;
+	windows.push(tab("/pwa/"));
+	await open(path);
+	windows.push(tab(target));
+	await open(path);
+	assert.deepEqual(links, ["/pwa/", target, target]);
 });
 
 test("VAPID subject is an explicit public contact or empty to disable", () => {

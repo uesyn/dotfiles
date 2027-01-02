@@ -214,6 +214,7 @@ test("worker → project ACL → Vault → delivery and revocation", async (t) =
 		keys: { auth: "a".repeat(22), p256dh: "a".repeat(87) },
 	};
 	assert.equal((await call("pair", { subscription })).ok, true);
+	const nextPair = Date.now() + 15000; // per-person pairing limit
 	const [{ challenge }] = await received();
 	assert.ok(challenge);
 	assert.equal((await call("confirm", { challenge, subscription }, other)).ok, false);
@@ -328,6 +329,15 @@ test("worker → project ACL → Vault → delivery and revocation", async (t) =
 	await turn(false);
 	await role(project, "viewer");
 	await turn(true);
+	// The old device must receive nothing once the app proves its new subscription.
+	if (Date.now() < nextPair) await wait(nextPair - Date.now());
+	const app = { ...subscription, endpoint: subscription.endpoint + "app" };
+	assert.ok((await call("pair", { subscription: app })).ok);
+	const migrated = await call("confirm", { subscription: app, challenge: (await received()).at(-1).challenge });
+	assert.equal(migrated.previous, current.devices[0].fingerprint);
+	const after = (await call("status")).devices;
+	assert.equal(after.length, 1);
+	assert.notEqual(after[0].fingerprint, migrated.previous);
 	await s.host.root(
 		async (c) => (await c.get(SignIns, {})).revoke({ person: user.person, signIn: login.signIn }, c),
 		ctx,
@@ -348,6 +358,9 @@ test("worker → project ACL → Vault → delivery and revocation", async (t) =
 	});
 	assert.deepEqual((await call("status", {}, other)).devices, []);
 	const sw = await fetch(new URL("push/sw.js", url));
+	const pwa = await fetch(new URL("/pwa/x/uesyn.notifications/push/sw.js", url));
+	assert.equal(pwa.status, 200);
+	assert.equal(await pwa.text(), await sw.text());
 	assert.equal(sw.status, 200);
 	assert.match(sw.headers.get("content-type"), /javascript/);
 	assert.doesNotMatch(sw.headers.get("content-security-policy") ?? "", /\bsandbox\b/i);

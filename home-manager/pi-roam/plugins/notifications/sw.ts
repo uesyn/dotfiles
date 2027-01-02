@@ -36,14 +36,15 @@ self.addEventListener('push', event => event.waitUntil((async () => {
 async function openSession(path){
  const valid=Array.isArray(path) && path.length>=3 &&
    path.every(id=>typeof id==='string' && /^[a-zA-Z0-9_-]+$/.test(id));
- const pathname=valid ? '/w/'+path.join('/') : '/';
- const target=valid ? pathname+'?app=pi.coding.app' : '/';
+ const home=new URL(self.registration.scope).pathname.startsWith('/pwa/') ? '/pwa/' : '/';
+ const pathname=valid ? home+'w/'+path.join('/') : home;
+ const target=valid ? pathname+'?app=pi.coding.app' : home;
  // The worker has a separate scope. Window clients are most recently focused first.
  const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
  const tabs=windows.filter(tab=>{
    const url=new URL(tab.url);
    return tab.frameType!=='nested' && url.origin===self.location.origin &&
-     (url.pathname==='/' || url.pathname.startsWith('/w/'));
+     (url.pathname===home || url.pathname.startsWith(home+'w/'));
  });
  const current=tabs.find(tab=>new URL(tab.url).pathname===pathname);
  const tab=current ?? tabs[0];

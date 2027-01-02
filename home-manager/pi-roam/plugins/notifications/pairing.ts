@@ -50,3 +50,39 @@ export async function challenge(
 		controller.abort();
 	}
 }
+
+export async function fingerprint(subscription: PushSubscription) {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(subscription.endpoint));
+	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// Chrome and the installed Android app share a profile but not a notification
+// scope. Keep one lock (the original scope) across both in web.tsx.
+export function pushWorkers(workers: ServiceWorkerContainer, own: string, pathname: string) {
+	const scope = pathname.startsWith("/pwa/") ? `/pwa${own}` : own;
+	async function matching(path: string, expected: string) {
+		const reg = await workers.getRegistration(path);
+		// A lookup also returns Pi's root worker when we have none of our own.
+		if (!reg || new URL(reg.scope).pathname !== path) return;
+		const sub = await reg.pushManager.getSubscription();
+		if (sub && (await fingerprint(sub)) === expected) return { reg, sub };
+	}
+	return {
+		register: () => workers.register(scope + "sw.js", { scope }),
+		async needsMigration(current: string) {
+			return scope !== own && !!(await matching(own, current));
+		},
+		async remove(current: string) {
+			const local = (await matching(scope, current)) ?? (scope !== own && (await matching(own, current)));
+			if (local) await local.sub.unsubscribe();
+		},
+		async confirm(save: () => Promise<{ previous?: string }>) {
+			// The server atomically replaces this login's record. Only then retire
+			// its old subscription, checking again under the lock after any prompt.
+			const { previous } = await save();
+			if (scope === own || !previous) return;
+			const old = await matching(own, previous);
+			if (old && (await old.sub.unsubscribe())) await old.reg.unregister();
+		},
+	};
+}

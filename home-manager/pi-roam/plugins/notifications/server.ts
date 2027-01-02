@@ -461,7 +461,8 @@ export default defineFacet((host) => {
 						old,
 					),
 				);
-				return { ok: true };
+				// The page may retire only the endpoint this confirmation actually displaced.
+				return { ok: true, previous: old[0]?.fingerprint };
 			});
 		throw Error("unknown action");
 	}
