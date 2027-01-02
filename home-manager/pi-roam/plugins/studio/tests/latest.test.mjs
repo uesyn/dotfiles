@@ -151,7 +151,14 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		assert.equal((await scan()).rows[0].state, "again");
 		await assert.rejects(api.verify(selection, c));
 		assert.equal(await api.verify({ ...selection, range: { from: base, to: index.stamp } }, c), folder);
+		const partial = (await scan()).rows[0];
+		assert.equal(partial.stage, "partial");
+		assert.equal(partial.index.stamp, index.stamp);
+		assert.equal(partial.index.state, "new");
 		await api.confirm({ ...staged, display: index.display }, c);
+		const marked = (await scan()).rows[0];
+		assert.equal(marked.index.state, "reviewed");
+		assert.equal(marked.state, "again");
 		const current = await api.open({ ...added, expected: 1, view: "latest" }, c);
 		await api.confirm({ ...added, expected: 1, display: current.display }, c);
 		assert.equal((await inspect("staged"))[0].state, "reviewed");
@@ -268,6 +275,37 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		await assert.rejects(api.verify(quote, c));
 		await assert.rejects(api.confirm({ ...target, epoch, display: rest.display }, c));
 		assert.ok((await compact([])).ops.startsWith("===+===!==="));
+
+		// Keep the same HEAD and bytes while the index becomes unmerged.
+		// The old ticket and a frozen batch must both refuse this path.
+		const before = (await scan()).rows.find((row) => row.path === path);
+		const live = { at, epoch, path, expected: before.generation };
+		const ticket = await api.open({ ...live, view: "pre-merge" }, c);
+		git("read-tree", "-i", "-m", base, "HEAD", comparison);
+		assert.ok(git("ls-files", "-u", "--", path));
+		await assert.rejects(api.confirm({ ...live, display: ticket.display }, c));
+		await assert.rejects(api.markListed({ ...live, stamp: before.stamp }, c));
+		assert.equal(await api.markBatch({ at, epoch, rows: [{ path, expected: live.expected, stamp: before.stamp }] }, c), 0);
+		const conflict = await api.open({ ...live, view: "unmerged" }, c);
+		assert.equal(conflict.current.text, ticket.current.text);
+		assert.notEqual(conflict.stamp, ticket.stamp);
+		const conflictAnchor = {
+			...check, range: { from: revealedRange.from, to: conflict.stamp },
+			side: "new", line: 11, quote: ["inserted", "line 11"],
+		};
+		assert.equal(await api.verify(conflictAnchor, c), folder);
+		assert.equal(await api.verify({ ...conflictAnchor, side: "old", quote: ["line 11"] }, c), folder);
+		await assert.rejects(api.verify({ ...conflictAnchor, quote: ["wrong"] }, c));
+		await assert.rejects(api.verify({ ...conflictAnchor, range: { ...conflictAnchor.range, to: ticket.stamp } }, c));
+		// An edit outside the selected lines also invalidates the frozen diff.
+		await writeFile(file, lines.join("") + "changed elsewhere\n");
+		await assert.rejects(api.verify(conflictAnchor, c));
+		await writeFile(file, lines.join(""));
+		await assert.rejects(api.confirm({ ...live, display: conflict.display }, c));
+		git("reset", "-q", "HEAD", "--", path);
+		await assert.rejects(api.verify(conflictAnchor, c));
+		await assert.rejects(api.confirm({ ...live, display: conflict.display }, c));
+		assert.equal((await scan()).rows.find((row) => row.path === path).state, "new");
 	}, ctx);
 	assert.deepEqual(server.errors, []);
 });

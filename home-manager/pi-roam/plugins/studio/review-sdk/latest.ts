@@ -36,15 +36,20 @@ export const Comparison = union([Working, str({ pattern: oid, max: 64 })]);
 const commitId = new RegExp(oid);
 export const isCommit = (target: string) => commitId.test(target);
 export type Comparison = Static<typeof Comparison>;
-const row = obj({
-	path: RepoPath,
-	status: union([FileStatus, lit("untracked")]),
+const snapshot = {
+	status: union([FileStatus, lit("untracked"), lit("noDiff")]),
 	generation: int(),
 	stamp: opt(id),
 	overLimit: opt(bool()),
 	state: oneOf("new", "again", "unknown", "reviewed"),
+};
+const row = obj({
+	path: RepoPath,
+	...snapshot,
+	stage: opt(oneOf("staged", "partial", "indexOnly", "conflict")),
+	index: opt(obj(snapshot)),
 });
-const listing = obj({ root: FolderPath, epoch: id, base: id, head: id, partial: bool(), rows: arr(row) });
+const listing = obj({ root: FolderPath, epoch: id, base: id, head: id, partial: bool(), conflicts: int({ min: 0 }), rows: arr(row) });
 // Omit context for contiguous reads (including thread verification). An empty
 // expansion list asks for just Git changes and their surrounding context.
 export const REVIEW_EXPANSIONS_MAX = 1024;
@@ -70,7 +75,7 @@ export type LatestList = Static<typeof listing>;
 export type LatestRow = Static<typeof row>;
 export type LatestView = Static<typeof preview>;
 export const Latest = plugin("uesyn.changes").remote("latest-review", {
-	version: 10,
+	version: 12,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

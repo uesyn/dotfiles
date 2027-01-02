@@ -107,7 +107,7 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					(expected !== undefined && saved.generation !== expected)
 				)
 					throw stale();
-				const { preview, version } = await reviewCall(
+				const { preview, version, conflict } = await reviewCall(
 					a.on,
 					a.root,
 					{ kind: "latest", folder: a.owner.folder, path, comparison, base: saved.range.base, ...request.cursor, ifNoneMatch, quoteSide },
@@ -119,7 +119,7 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				// The path may have been confirmed or undone while its diff was loading.
 				const current = await store.lookup(query, ctx);
 				if (current?.range.epoch !== saved.range.epoch || current.generation !== saved.generation) throw stale();
-				return { preview, version, base: saved.range.base };
+				return { preview, version, conflict, base: saved.range.base };
 			}
 			return {
 				revision: self.derive([revision], ([n]) => n),
@@ -128,21 +128,26 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					await drainRemoved(store, at.machine, a.on, a.check, ctx);
 					const result = await latestRange(a, ctx, comparison);
 					if (!result) throw stale();
-					const rows = result.files.map(({ path, status, version, mark, overLimit }): LatestRow => ({
-						path,
-						status,
-						generation: mark?.generation ?? 0,
-						...(overLimit ? { overLimit } : {}),
-						...(version ? { stamp: stamp(version, comparison) } : {}),
-						state: !version
-							? "unknown"
-							: !mark?.version
-								? "new"
-								: stamp(version, comparison) === stamp(mark.version, comparison)
-									? "reviewed"
-									: "again",
-					}));
-					return { root: a.root, ...result.range, head: result.head, partial: result.partial, rows };
+					const rows = result.files.map(({ path, stage, index, mark, indexMark, ...file }): LatestRow => {
+						const snapshot = ({ status, version, overLimit }: typeof file, target: Comparison, saved: typeof mark) => {
+							const id = version && stamp(version, target, stage === "conflict");
+							return {
+								status,
+								generation: saved?.generation ?? 0,
+								...(overLimit ? { overLimit } : {}),
+								...(id ? { stamp: id } : {}),
+								state: !id || stage === "conflict" ? "unknown" : !saved?.version ? "new" :
+									id === stamp(saved.version, target) ? "reviewed" : "again",
+							} satisfies NonNullable<LatestRow["index"]>;
+						};
+						return {
+							path,
+							...snapshot(file, stage === "indexOnly" ? "staged" : comparison, mark),
+							...(stage ? { stage } : {}),
+							...(index ? { index: snapshot(index, "staged", indexMark) } : {}),
+						};
+					});
+					return { root: a.root, ...result.range, head: result.head, partial: result.partial, conflicts: result.conflicts, rows };
 				},
 				history: async ({ at }, ctx) => {
 					const a = await access(at, ctx);
@@ -152,11 +157,12 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 				},
 				open: async ({ at, comparison = "latest", epoch, path, expected, view, cursor, ifNoneMatch }, ctx) => {
 					const a = await access(at, ctx);
-					const { preview, version } = await read(a, path, ctx, comparison, { epoch, expected, cursor, ifNoneMatch });
+					const { preview, version, conflict } = await read(a, path, ctx, comparison, { epoch, expected, cursor, ifNoneMatch });
 					const display = randomUUID();
 					for (const [id, t] of tickets) if (t.view === view) tickets.delete(id);
 					if (tickets.size >= 128) tickets.delete(tickets.keys().next().value!);
-					const id = stamp(version, comparison);
+					const id = stamp(version, comparison, conflict);
+					if (conflict) return { ...preview, stamp: id, display };
 					tickets.set(display, { comparison, epoch, path, expected, view, stamp: id, env: new WeakRef(a.on.env) });
 					return { ...preview, stamp: id, display };
 				},
@@ -228,10 +234,10 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 						: range.to.startsWith("review:index:")
 							? "staged"
 							: "latest";
-					const { base, preview, version } = await read(a, path, ctx, comparison, {
+					const { base, preview, version, conflict } = await read(a, path, ctx, comparison, {
 						quoteSide: side, cursor: { line, column: 0 },
 					});
-					if (range.from !== base || range.to !== stamp(version, comparison)) throw stale();
+					if (range.from !== base || range.to !== stamp(version, comparison, conflict)) throw stale();
 					const file = side === "old" ? preview.before : preview.current;
 					if (file.kind !== "file") throw stale();
 					const lines = file.text.split("\n");

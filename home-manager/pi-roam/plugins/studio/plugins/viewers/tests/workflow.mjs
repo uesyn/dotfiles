@@ -21,6 +21,8 @@ import {
 
 for (const mode of [
 	"coding",
+	"studio-stage-phone",
+	"studio-stage-desktop",
 	"studio-phone",
 	"studio-desktop",
 	"studio-large-phone",
@@ -120,6 +122,12 @@ for (const mode of [
 			await mkdir(join(folder, "src"));
 			const tail = mode === "without-threads" ? Array.from({ length: 30 }, (_, i) => `context ${i}\n`).join("") : "";
 			await writeFile(join(folder, nested), "before\n" + tail);
+			if (mode.startsWith("studio-stage-")) {
+				await writeFile(join(folder, "conflict.ts"), "base\n");
+				git("add", "conflict.ts");
+				await writeFile(join(folder, "deleted.ts"), "old\n");
+				git("add", "deleted.ts");
+			}
 			git("add", "example.ts", nested);
 			git("commit", "-qm", "base");
 			if (mode.startsWith("studio-"))
@@ -132,8 +140,25 @@ for (const mode of [
 				]) {
 					git("commit", "--allow-empty", "-qm", title);
 				}
+			if (mode.startsWith("studio-stage-")) {
+				git("checkout", "-qb", "other");
+				await writeFile(join(folder, "conflict.ts"), "other\n");
+				git("commit", "-qam", "other");
+				git("checkout", "-q", "topic");
+				await writeFile(join(folder, "conflict.ts"), "current\n");
+				git("commit", "-qam", "current");
+				assert.throws(() => git("merge", "other"));
+				assert.ok(git("ls-files", "-u"));
+			}
 			await writeFile(join(folder, "example.ts"), "const value = 2;\n" + suffix);
 			await writeFile(join(folder, nested), "after\n" + tail);
+			if (mode.startsWith("studio-stage-")) {
+				await writeFile(join(folder, "added.ts"), "added\n");
+				git("add", "example.ts", "added.ts", nested);
+				git("rm", "-q", "deleted.ts");
+				await writeFile(join(folder, "example.ts"), "const value = 3;\n");
+				await writeFile(join(folder, nested), "before\n");
+			}
 			if (mode === "studio-tabs") {
 				for (const file of wideTabs) await writeFile(join(folder, file), "export const flag = true;\n".repeat(90));
 				git("add", ...wideTabs);
@@ -195,6 +220,66 @@ for (const mode of [
 				await b.click(`[data-review-choice="${choice}"]`);
 				await visible(`[data-review-target="${choice}"]`);
 			};
+			if (mode.startsWith("studio-stage-")) {
+				await visible(`${item} [data-stage="partial"]`);
+				await visible('[data-review-path="added.ts"] [data-stage="staged"]');
+				await visible('[data-stage="indexOnly"]');
+				for (const scheme of ["light", "dark"]) {
+					await b.colorScheme(scheme);
+					assert.ok(await b.evaluate(`Array.from(document.querySelectorAll('[data-review-path]')).every(el => el.scrollWidth <= el.clientWidth + 1)`));
+					assert.equal(await b.evaluate(`new Set([...document.querySelectorAll('[data-git-status]')].map(el => getComputedStyle(el).color)).size`), 3);
+				}
+				const conflict = '[data-review-path="conflict.ts"]';
+				await visible(`${conflict} [data-stage="conflict"]`);
+				assert.equal(await b.evaluate(`!!document.querySelector('${conflict} [data-review-check]')`), false);
+				await b.click(`${conflict} [data-review-name]`);
+				await visible('[data-vcs-line="new:1"]');
+				await b.click('[data-vcs-line="new:1"]');
+				await visible("[data-vcs-comment-text]");
+				await b.type("[data-vcs-comment-text]", "Which side should we keep?");
+				await b.click("[data-vcs-comment-save]");
+				await visible("[data-vcs-thread]");
+				await b.wait(`document.querySelector('[data-vcs-thread]').textContent.includes('Which side should we keep?')`);
+				assert.equal(await b.evaluate(`!!document.querySelector('[data-review-confirm]')`), false);
+				if (mode.endsWith("phone")) await b.click('[data-resource="review"] [data-review-back]');
+				// Sending the comment can finish an agent turn and trigger a rescan.
+				await b.click(`${item}:not([aria-disabled="true"]) [data-review-name]`);
+				const value = (n) => b.wait(`document.querySelector('[data-resource="review"] [data-vcs-diff]')?.textContent.includes('value = ${n};')`);
+				await value(3);
+				await b.click('[data-review-diff="staged"]');
+				await value(2);
+				await b.click('[data-review-confirm]');
+				await b.wait(`document.querySelector('[data-review-confirm]:enabled')?.textContent.includes('Undo')`);
+				const progress = () => b.evaluate(`document.querySelector('[data-review-tree] progress').value`);
+				assert.equal(await progress(), 0);
+				await b.click('[data-review-diff="allChanges"]');
+				await value(3);
+				await b.wait(`document.querySelector('[data-review-confirm]:enabled')?.textContent.includes('Mark reviewed')`);
+				await b.click('[data-review-diff="staged"]');
+				await value(2);
+				if (mode.endsWith("phone")) await b.click('[data-resource="review"] [data-review-back]');
+				await visible(`${item}[data-review-state="new"]`);
+				await b.click("[data-review-refine]");
+				await b.click('[data-stage-filter="partlyStaged"]');
+				await b.wait(`document.querySelector('[data-review-bulk]').textContent.includes('(2)')`);
+				await b.click("[data-review-bulk]");
+				await visible("[data-things-confirm-go]");
+				await b.click("[data-things-confirm-go]");
+				await b.wait(`document.querySelectorAll('[data-review-state="reviewed"]').length === 2`);
+				assert.equal(await progress(), 2);
+				if (!mode.endsWith("phone")) {
+					await b.click('[data-review-dismiss="example.ts"]');
+					await b.wait(`!document.querySelector('[data-review-tab="example.ts"]')`);
+					assert.equal(await progress(), 2);
+				}
+				await compare("staged");
+				await visible('[data-review-conflicts]');
+				assert.equal(await b.evaluate(`!!document.querySelector('${conflict}')`), false);
+				await visible(`${item}[data-review-state="reviewed"]`);
+				await visible('[data-review-path="src/nested #1.ts"][data-review-state="reviewed"]');
+				await visible('[data-review-path="added.ts"][data-review-state="new"]');
+				return;
+			}
 			if (mode.startsWith("studio-large-")) {
 				await b.click(`${notes} [data-review-name]`);
 				await visible("[data-review-show-page]");

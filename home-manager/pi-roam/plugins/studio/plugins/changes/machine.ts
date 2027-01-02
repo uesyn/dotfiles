@@ -24,6 +24,11 @@ type Request =
 		column?: number;
 	}
 	| { kind: "destroy"; homeId: string; volume: string };
+type Snapshot = {
+	version?: Version;
+	overLimit?: boolean;
+	status: "untracked" | "added" | "modified" | "deleted" | "typechange" | "noDiff";
+};
 type Reply = {
 	history: { id: string; title: string }[];
 	identity: string;
@@ -31,7 +36,9 @@ type Reply = {
 		head: string;
 		base: string;
 		partial?: boolean;
-		files: { version?: Version; overLimit?: boolean; path: string; status: "untracked" | "added" | "modified" | "deleted" | "typechange" }[];
+		conflicts?: number;
+		conflict?: boolean;
+		files: (Snapshot & { path: string; stage?: "staged" | "partial" | "indexOnly" | "conflict"; index?: Snapshot })[];
 		version?: Version;
 		preview?: Omit<LatestView, "display" | "stamp">;
 	};

@@ -100,6 +100,7 @@ export const ReviewMode = plugin("uesyn.changes").component<ModeProps>("review-m
 // Review supplies a frozen, server-verified patch. The Viewer owns
 // selection, layout and editor leases just as in a regular Git preview.
 export type SnapshotProps = {
+	readOnly?: boolean;
 	patch: ParsedPatch;
 	resumeKey: string;
 	session: SessionId;

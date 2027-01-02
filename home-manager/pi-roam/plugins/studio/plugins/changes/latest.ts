@@ -58,12 +58,17 @@ export async function latestRange(access: Access, ctx: Context, comparison: Comp
 		range,
 		head: result.head,
 		partial: !!result.partial,
-		files: result.files.map((file) => ({ ...file, mark: marks.get(markKey(file.path, comparison)) })),
+		conflicts: result.conflicts ?? 0,
+		files: result.files.map((file) => ({
+			...file,
+			mark: marks.get(markKey(file.path, file.stage === "indexOnly" ? "staged" : comparison)),
+			indexMark: file.index && marks.get(markKey(file.path, "staged")),
+		})),
 	};
 }
 
-export const stamp = (v: Version, comparison: Comparison) =>
-	(isCommit(comparison) ? "review:commit:" : comparison === "staged" ? "review:index:" : "review:") +
+export const stamp = (v: Version, comparison: Comparison, conflict = false) =>
+	(conflict ? "review:conflict:" : isCommit(comparison) ? "review:commit:" : comparison === "staged" ? "review:index:" : "review:") +
 	storageId(JSON.stringify(v.kind === "deleted" ? null : [v.digest, v.executable]));
 
 // A list row or a display ticket pins the expected stamp. Persist only the

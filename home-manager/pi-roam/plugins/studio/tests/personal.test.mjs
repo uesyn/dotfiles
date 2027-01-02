@@ -7,7 +7,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner, person, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { Personal } from "../plugins/changes/personal.ts";
 import { subset, fixtureGit } from "./review.mjs";
-import { latestRange, confirmLatest } from "../plugins/changes/latest.ts";
+import { latestRange, confirmLatest, stamp } from "../plugins/changes/latest.ts";
 import { snapshotVersion } from "../plugins/changes/version.ts";
 import { chmod, mkdir, readFile, stat, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -104,11 +104,13 @@ test("personal range: first open wins, stale views fail and only my progress res
 		const changed = await latestRange(access, c);
 		assert.notEqual(changed.range.epoch, initial.range.epoch);
 		assert.notEqual(changed.head, initial.head);
+		const version = snapshotVersion({ kind: "file", text: "B", executable: false });
 		const ticket = {
 			path: "tracked",
 			epoch: changed.range.epoch,
 			expected: 0,
-			version: snapshotVersion({ kind: "file", text: "B", executable: false }),
+			comparison: "latest",
+			stamp: stamp(version, "latest"),
 		};
 		await writeFile(file, "C");
 		assert.equal(await confirmLatest(access, ticket, c), false);
@@ -118,7 +120,7 @@ test("personal range: first open wins, stale views fail and only my progress res
 		const racing = { ...access, check: () => writeFile(file, "C") };
 		assert.equal(await confirmLatest(racing, ticket, c), true);
 		const after = await latestRange(access, c);
-		assert.deepEqual(after.files[0].mark.version, ticket.version);
+		assert.deepEqual(after.files[0].mark.version, version);
 		assert.equal(await readFile(file, "utf8"), "C");
 		await writeFile(file, "B");
 		assert.equal((await latestRange(access, c)).files[0].mark.generation, 1);
@@ -194,6 +196,15 @@ test("Latest: scoped tracked net changes, follows HEAD, no untracked replacement
 	const staged = (args) => latest({ base, comparison: "staged", ...args });
 	const indexed = await staged({ observe: true });
 	assert.deepEqual(indexed.files.map((f) => f.path), ["src/added #1", "src/cancel", "src/change", "src/remove"]);
+	const byPath = new Map(all.files.map((file) => [file.path, file]));
+	assert.equal(byPath.get("src/added #1").stage, "staged");
+	assert.equal(byPath.get("src/remove").stage, "staged");
+	assert.equal(byPath.get("src/change").stage, "partial");
+	assert.deepEqual(byPath.get("src/change").index.version, indexed.files[2].version);
+	assert.equal(byPath.get("src/cancel").stage, "indexOnly");
+	assert.deepEqual(byPath.get("src/cancel").version, indexed.files[1].version);
+	assert.equal(byPath.get("src/deleted").stage, undefined);
+	assert.equal(byPath.get("src/untracked").stage, undefined);
 	const frozen = (await staged({ path: "src/change" })).preview;
 	assert.equal(frozen.current.text, "staged");
 	assert.deepEqual(indexed.files[2].version, snapshotVersion(frozen.current));
@@ -491,4 +502,55 @@ test("Review counts unified UTF-8 bytes and keeps replacement pairs on the same 
 	const folded = await open({ context: [] });
 	assert.equal(folded.ops, "===!");
 	assert.equal(folded.next, undefined);
+});
+
+test("Unmerged paths stay readable without hiding ordinary changes, even after markers disappear", async (t) => {
+	const host = (await remote(t, "local")).testHost();
+	const root = join(host.home, "repo"), folder = join(root, "src");
+	await mkdir(folder, { recursive: true });
+	const git = fixtureGit(root);
+	const put = (name, value) => writeFile(join(root, name), value + "\n");
+	const latest = (args) => machineCall(host, root, "", { kind: "latest", folder, ...args }, ctx);
+	const path = "src/a";
+	git("init", "-qb", "one");
+	for (const name of [path, "outside", "src/delete", "src/normal"]) await put(name, "base");
+	git("add", ".");
+	git("commit", "-qm", "base");
+	git("checkout", "-qb", "two");
+	for (const name of [path, "outside", "src/delete", "src/add"]) await put(name, "other");
+	git("add", ".");
+	git("commit", "-qm", "other");
+	git("checkout", "-q", "one");
+	for (const name of [path, "outside", "src/add"]) await put(name, "current");
+	git("rm", "-q", "src/delete");
+	git("add", ".");
+	git("commit", "-qm", "current");
+	assert.throws(() => git("merge", "two"));
+	assert.ok(git("ls-files", "-u", "--", path));
+	await put("src/normal", "staged");
+	git("add", "src/normal");
+	await put("src/normal", "<<<<<<< HEAD");
+	const before = await readFile(join(root, ".git/index"));
+	const list = await latest({ observe: true });
+	assert.equal(list.conflicts, 3);
+	assert.equal(list.files.length, 4);
+	assert.equal(list.files.find(f => f.path === "src/normal").stage, "partial");
+	assert.equal(list.files.filter(f => f.stage === "conflict").length, 3);
+	const staged = await latest({ observe: true, comparison: "staged" });
+	assert.equal(staged.conflicts, 3);
+	assert.deepEqual(staged.files.map(f => f.path), ["src/normal"]);
+	const markers = await readFile(join(root, path), "utf8");
+	assert.equal((await latest({ path })).preview.current.text, markers);
+	assert.equal((await latest({ path, digestOnly: true })).version, undefined);
+	assert.deepEqual(await readFile(join(root, ".git/index")), before);
+	assert.equal(await readFile(join(root, path), "utf8"), markers);
+	await put(path, "current");
+	const same = (await latest({ observe: true })).files.find(f => f.path === path);
+	assert.equal(same.stage, "conflict");
+	assert.equal(same.status, "noDiff");
+	assert.equal(same.version, undefined);
+	git("add", path);
+	const resolved = await latest({ observe: true });
+	assert.equal(resolved.conflicts, 2);
+	assert.ok(!resolved.files.some(f => f.path === path));
 });

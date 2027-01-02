@@ -25,6 +25,7 @@ import {
 	type LatestView,
 	type ReviewCursor,
 	REVIEW_EXPANSIONS_MAX,
+	REVIEW_BYTES_MAX,
 	REVIEW_WARNING_BYTES,
 	type LatestRow,
 } from "../../review-sdk/latest.ts";
@@ -45,6 +46,7 @@ export type ReviewContext = {
 export function ReviewDocument({
 	updating,
 	resumeKey,
+	switchDiff,
 	shown,
 	origin,
 	session,
@@ -63,6 +65,7 @@ export function ReviewDocument({
 	origin: { comparison: Comparison; pin: () => () => void };
 	updating: ReadonlySet<string>;
 	resumeKey: string;
+	switchDiff?: () => void;
 	shown: boolean;
 	path: string;
 	rows: LatestRow[];
@@ -84,13 +87,15 @@ export function ReviewDocument({
 		path: row.path,
 		expected: row.generation,
 	});
-	const current = data.rows.find((row) => row.path === path);
-	const index = current ? rows.indexOf(current) : -1;
+	const listed = data.rows.find((row) => row.path === path);
+	const staged = origin.comparison === "staged" && !!listed?.index;
+	const current = staged && listed?.index ? { path, stage: listed.stage, ...listed.index } : listed;
+	const index = listed ? rows.indexOf(listed) : -1;
 	// Keep the displayed row as a navigation anchor even when marking it
 	// removes it from the filtered list. Never advance on confirmation.
 	const visible = new Set(rows);
-	const navigation = current && index < 0 ? sequence.filter((row) => row === current || visible.has(row)) : rows;
-	const position = current ? navigation.indexOf(current) : -1;
+	const navigation = listed && index < 0 ? sequence.filter((row) => row === listed || visible.has(row)) : rows;
+	const position = listed ? navigation.indexOf(listed) : -1;
 	const previous = position > 0 ? navigation[position - 1] : undefined;
 	const next = position >= 0 ? navigation[position + 1] : undefined;
 	// Opening a Viewer freezes one snapshot. Background scans may update the
@@ -108,7 +113,9 @@ export function ReviewDocument({
 	useEffect(() => {
 		if (shown) visit(true);
 	}, [shown]);
-	const snapshot = useLoad(visited || shown ? request : undefined, async ({ view, expected, cursor = { line: 1, column: 0, context: [] }, stamp }, ctx): Promise<Opened> => {
+	// A background scan must not unmount a draft on the previous snapshot.
+	const noPreview = !editors && current?.stage === "conflict" && !current.stamp;
+	const snapshot = useLoad((visited || shown) && !noPreview ? request : undefined, async ({ view, expected, cursor = { line: 1, column: 0, context: [] }, stamp }, ctx): Promise<Opened> => {
 		if (!current?.stamp) throw Error(t("expired"));
 		// Undo commits its generation before the listing subscription catches up.
 		// Open only that successor, never silently accept another concurrent mark.
@@ -157,7 +164,7 @@ export function ReviewDocument({
 		reopen({ view, cursor, stamp: opened.preview.stamp });
 	}
 	const patch = useMemo(() => {
-		if (!opened || warn) return;
+		if (!opened || warn || opened.row.status === "noDiff") return;
 		const { stamp } = opened.preview;
 		const { patch, additions, deletions } = pagePatch(opened.preview);
 		const path = opened.row.path;
@@ -210,14 +217,39 @@ export function ReviewDocument({
 		<>
 			{action.error && <ErrorLine text={action.error} />}
 			<div className={styles.viewer}>
-				{snapshot.kind === "failed" && (
+				{listed?.index && (
+					<div className={styles.filters} role="group" aria-label={t("partlyStaged")}>
+						{(["allChanges", "staged"] as const).map((choice) => {
+							const active = (choice === "staged") === (origin.comparison === "staged");
+							return (
+								<Button
+									key={choice}
+									density="compact"
+									hierarchy={active ? "secondary" : "tertiary"}
+									data-review-diff={choice}
+									aria-pressed={active}
+									disabled={blocked || !switchDiff || updating.has(path)}
+									onClick={active ? undefined : switchDiff}
+								>
+									{t(choice)}
+								</Button>
+							);
+						})}
+					</div>
+				)}
+				{staged && <small>{t("stagedHint")}</small>}
+				{current?.stage === "conflict" && opened && !stale && !warn && <small role="status">{t("conflictHint")}</small>}
+				{current?.stage === "indexOnly" && <small>{t("indexOnly")}</small>}
+				{(snapshot.kind === "failed" || noPreview) && (
 					<>
-						<ErrorLine text={snapshot.error} />
+						{noPreview ? (
+							<p>{current.status === "noDiff" ? t("noDiff") : current.overLimit ? t("overLimit", REVIEW_BYTES_MAX / 1048576) : t("unavailable")}</p>
+						) : snapshot.kind === "failed" && <ErrorLine text={snapshot.error} />}
 						<Button density="compact" onClick={back}>
 							{t("back")}
 						</Button>
-						<Button density="compact" disabled={updating.has(path)} onClick={() => reopen({ view })}>
-							{t("reopen")}
+						<Button density="compact" disabled={updating.has(path)} onClick={() => noPreview ? reload() : reopen({ view })}>
+							{t(noPreview ? "refresh" : "reopen")}
 						</Button>
 					</>
 				)}
@@ -277,6 +309,7 @@ export function ReviewDocument({
 						{Snapshot && (
 							<Snapshot
 								key={JSON.stringify([opened.preview.stamp, opened.cursor.line, opened.cursor.column, !!opened.cursor.context])}
+								readOnly={stale}
 								context={contextControls(opened)}
 								resumeKey={resumeKey}
 								{...patch}
@@ -326,19 +359,22 @@ export function ReviewDocument({
 									<ChevronRightIcon />
 								</IconButton>
 							</div>
-							<Button
-								density="compact"
-								hierarchy={current?.state === "reviewed" ? "tertiary" : "primary"}
-								data-review-confirm=""
-								disabled={locked || stale}
-								onClick={() => current && void mark(current)}
-							>
-								{t(current?.state === "reviewed" ? "undo" : "confirm")}
-							</Button>
+							{current?.stage !== "conflict" && opened.row.stage !== "conflict" && (
+								<Button
+									density="compact"
+									hierarchy={current?.state === "reviewed" ? "tertiary" : "primary"}
+									data-review-confirm=""
+									disabled={locked || stale}
+									onClick={() => current && void mark(current)}
+								>
+									{staged ? t(current?.state === "reviewed" ? "undoStaged" : "confirmStaged")
+										: t(current?.state === "reviewed" ? "undo" : "confirm")}
+								</Button>
+							)}
 						</div>
 					</>
 				) : (
-					snapshot.kind === "loading" && <span role="status">{t("loading")}</span>
+					!noPreview && snapshot.kind === "loading" && <span role="status">{t("loading")}</span>
 				)}
 			</div>
 		</>

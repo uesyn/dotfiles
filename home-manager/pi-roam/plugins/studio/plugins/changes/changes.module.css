@@ -92,7 +92,7 @@
 	margin-inline-start: auto;
 }
 .warning {
-	color: var(--semantic-color-text-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
 }
 .range,
 .tools,
@@ -171,4 +171,33 @@
 		min-block-size: var(--semantic-dimension-size-large);
 		min-inline-size: var(--semantic-dimension-size-large);
 	}
+}
+.filename {
+	flex: 1;
+}
+.gitStatus[data-git-status="added"],
+.gitStatus[data-git-status="untracked"] {
+	color: var(--semantic-color-text-positive);
+}
+.gitStatus[data-git-status="deleted"] {
+	color: var(--semantic-color-text-negative);
+}
+.gitStatus[data-git-status="modified"],
+.gitStatus[data-git-status="typechange"] {
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+.stage {
+	border-radius: var(--semantic-dimension-radius-small);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+	background: var(--semantic-color-background-fill-secondary-information);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+.stage[data-stage="partial"],
+.stage[data-stage="indexOnly"] {
+	background: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+.stage[data-stage="conflict"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
 }

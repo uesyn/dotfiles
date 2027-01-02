@@ -3,17 +3,38 @@
 Open **Review** at the top right of Studio (the circled check mark on phones),
 or use the standalone Review entry in a transcript host. Use the review target menu to choose:
 
-- **Working Tree** (default): the net difference between HEAD and the working tree,
+- **Changes** (default): one row per path changed on disk or in the index since HEAD,
   including non-ignored untracked files (`U`). Clear **Include untracked files**
   for tracked files only. Staging unchanged bytes keeps working tree progress.
-- **Staged**: HEAD to the Git index, independent of later working tree edits.
+- **Staged only**: HEAD to the Git index, independent of later working tree edits.
 - **A commit**: search the latest 100 commits by subject or ID. Review just
   that commit against its first parent, or an empty tree for a root commit.
+
+The tree shows `A` (added), `M` (modified), `D` (deleted), `T` (type changed)
+and `U` (untracked). `S` means fully staged; `◐` means there are both staged
+and unstaged changes. Search filters can show either group or just partial files.
+Filtering by staging status changes membership, not the displayed diff.
+
+For partial files, switch between **All changes** (HEAD to disk) and **Staged**
+(HEAD to index) in the viewer. Marking the displayed diff affects that version
+only. The tree, progress, and **Mark all** always use the listed version,
+regardless of the diff selected in any tab. If edits cancel the staged change
+on disk, the row is labeled **Staged only** and uses the index snapshot. Choose **Staged only**
+from the target menu to review exactly what would be committed.
+
+An unresolved Git conflict (`!`) stays in **Changes** even if the working
+file matches HEAD. With Threads, comment on visible lines of the in-progress
+HEAD-to-working-tree diff. Sending checks the quoted lines and the unresolved
+snapshot again. Resolving the conflict invalidates that snapshot even if the
+bytes are unchanged. Sent comments remain in Threads on the original version.
+Resolve conflicts outside Review and refresh. Until Git reports resolution,
+these paths are excluded from confirmations, progress and the staged list.
+The live comparisons report the number of unresolved paths separately.
 
 Switching targets preserves personal progress. Each commit has its own record;
 Personal preferences remember only the last working mode. A selected commit
 is kept only on the current page for the same session, conversation and location.
-When HEAD changes, the next live scan starts fresh for both Working Tree and Staged.
+When HEAD changes, the next live scan starts fresh for both Changes and Staged only.
 It never transfers confirmations to a new commit or resets shared Threads.
 An untracked replacement at a staged deletion is not read. Review never stages files.
 

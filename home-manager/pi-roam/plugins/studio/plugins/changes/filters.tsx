@@ -15,13 +15,23 @@ export const statuses: ReviewRow["status"][] = [
 ];
 export const states: ReviewRow["state"][] = ["again", "new", "unknown", "reviewed"];
 
-export function Filters<T extends ReviewRow["status"] | ReviewRow["state"]>({
+export type StageFilter = "hasStaged" | "hasUnstaged" | "partlyStaged" | "conflict";
+export const stages: StageFilter[] = ["hasStaged", "hasUnstaged", "partlyStaged", "conflict"];
+export function matchesStage(row: ReviewRow, filter: StageFilter) {
+	if (row.stage === "conflict" || filter === "conflict") return row.stage === filter;
+	if (filter === "hasStaged") return !!row.stage;
+	if (filter === "hasUnstaged") return row.stage !== "staged";
+	return row.stage === "partial" || row.stage === "indexOnly";
+}
+
+type Filter = ReviewRow["status"] | ReviewRow["state"] | StageFilter;
+export function Filters<T extends Filter>({
 	items,
 	counts,
 	selected,
 	select,
 	total,
-	review = false,
+	group = "filterStatus",
 	reset,
 }: {
 	items: T[];
@@ -29,15 +39,19 @@ export function Filters<T extends ReviewRow["status"] | ReviewRow["state"]>({
 	selected: T[];
 	select: (items: T[]) => void;
 	total: number;
-	review?: boolean;
+	group?: "byReview" | "filterStatus" | "byStage";
 	reset?: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const label = (item: ReviewRow["status"] | ReviewRow["state"]) => t(item);
-	const tag = (value: string) => (review ? { "data-review-filter": value } : { "data-git-filter": value });
+	const label = (item: Filter) => t(item);
+	const tag = (value: string) => {
+		if (group === "byReview") return { "data-review-filter": value };
+		if (group === "byStage") return { "data-stage-filter": value };
+		return { "data-git-filter": value };
+	};
 	const all = !selected.length && !reset;
 	return (
-		<div className={styles.filters} role="group" aria-label={t(review ? "byReview" : "filterStatus")}>
+		<div className={styles.filters} role="group" aria-label={t(group)}>
 			<Button
 				density="compact"
 				hierarchy={all ? "secondary" : "tertiary"}

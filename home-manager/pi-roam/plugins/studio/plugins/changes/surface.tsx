@@ -31,7 +31,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FileIndex, ReviewThreads, type GitBadgeProps, type ModeProps } from "../../review-sdk/contract.web.ts";
 import { useLoad } from "../../review-sdk/load.ts";
 import { useTurnEnds } from "../../review-sdk/turns.ts";
-import { Filters, states, statuses } from "./filters.tsx";
+import { Filters, matchesStage, stages, states, statuses, type StageFilter } from "./filters.tsx";
 import { comparisonPreference } from "./plugin.ts";
 import { messages } from "./messages.ts";
 import {
@@ -40,7 +40,6 @@ import {
 	type Comparison,
 	type LatestList,
 	REVIEW_BATCH_SIZE,
-	type ListedFile,
 	REVIEW_BYTES_MAX,
 	type LatestRow,
 } from "../../review-sdk/latest.ts";
@@ -89,12 +88,13 @@ export function TreeBadges({ session, machine, folder, conversation, children }:
 }
 
 const changes = plugin("uesyn.changes");
-type ReviewTabs = { paths: string[]; active?: string; reading: boolean };
+type ReviewTabs = { paths: string[]; active?: string; reading: boolean; staged?: string[] };
 const tabSlot = changes.pageSlot<ReviewTabs>("review-tabs", { initial: { paths: [], reading: false } });
 const filterSlot = changes.pageSlot<{
 	search: string;
 	filters: LatestRow["state"][];
 	git: LatestRow["status"][];
+	stage?: StageFilter[];
 	threaded: boolean;
 }>("review-filters", { initial: { search: "", filters: [], git: [], threaded: false } });
 type Place = ModeProps & Controls & At;
@@ -240,7 +240,7 @@ function ComparisonPicker(props: PickerProps) {
 					aria-haspopup="dialog"
 					disabled={origin.switching || origin.editing > 0}
 				>
-					{isCommit(target) ? target.slice(0, 8) : target === "staged" ? t("staged") : t("latest")} ▾
+					{isCommit(target) ? target.slice(0, 8) : target === "staged" ? t("stagedOnly") : t("latest")} ▾
 				</Button>
 			}
 		>
@@ -276,7 +276,7 @@ function TargetList({ origin, api, at, close }: PickerProps & { close: () => voi
 							onClick={() => select(choice)}
 						>
 							<span className={styles.commitText}>
-								{t(choice)}
+								{t(choice === "staged" ? "stagedOnly" : "latest")}
 								<span className={styles.meta}>{t(choice === "latest" ? "worktree" : "indexOnly")}</span>
 							</span>
 						</Button>
@@ -328,12 +328,15 @@ function Queue(props: QueueProps) {
 	const checkedAt = new Date(data.checkedAt).toLocaleTimeString(locale);
 
 	const Threads = useComponent(ReviewThreads);
-	const versions = useMemo(() => new Map(data.rows.map((r) => [r.path, r.stamp])), [data.rows]);
-
 	const scope = JSON.stringify([origin.scope, data.epoch, origin.comparison]);
 	const [options, save] = usePageSlot(filterSlot, scope);
-	const { search, filters, git, threaded } = options;
+	const { search, filters, git, stage, threaded } = options;
 	const [tabs, setTabs] = usePageSlot(tabSlot, scope);
+	// Tabs choose what to read, never what the tree counts or confirms.
+	const versions = useMemo(() => new Map(data.rows.map((r) => [r.path, r.stamp])), [data.rows]);
+	function comparison(row: LatestRow) {
+		return row.stage === "indexOnly" ? "staged" : origin.comparison;
+	}
 	const menu = useSheet();
 	const { paths, active: selected, reading } = tabs;
 	const [gone, setGone] = useState(false);
@@ -345,12 +348,13 @@ function Queue(props: QueueProps) {
 		if (data.partial) return;
 		const kept = paths.filter((path) => versions.has(path));
 		if (kept.length === paths.length) return;
+		const staged = tabs.staged?.filter((path) => versions.has(path));
 		if (selected && !versions.has(selected)) {
 			setGone(true);
-			setTabs({ paths: kept, reading: false });
-		} else setTabs({ ...tabs, paths: kept });
+			setTabs({ paths: kept, staged, reading: false });
+		} else setTabs({ ...tabs, staged, paths: kept });
 	}, [busy, failed, data.partial, paths, versions, selected, tabs, setTabs]);
-	const active = !!selected || isCommit(origin.comparison) || !!search || !!filters.length || !!git.length || threaded;
+	const active = !!selected || isCommit(origin.comparison) || !!search || !!filters.length || !!git.length || !!stage?.length || threaded;
 	useEffect(() => {
 		origin.remember({ comparison: origin.comparison, active });
 	}, [origin.remember, origin.comparison, active]);
@@ -361,6 +365,7 @@ function Queue(props: QueueProps) {
 	function activate(path: string) {
 		setGone(false);
 		setTabs((old) => ({
+			...old,
 			paths: old.paths.includes(path) ? old.paths : [...old.paths, path],
 			active: path,
 			reading: true,
@@ -372,6 +377,7 @@ function Queue(props: QueueProps) {
 			const paths = old.paths.filter((p) => p !== path);
 			return {
 				paths,
+				staged: old.staged?.filter((p) => p !== path),
 				active: old.active === path ? paths.at(-1) : old.active,
 				reading: old.reading && paths.length > 0,
 			};
@@ -391,8 +397,8 @@ function Queue(props: QueueProps) {
 	}
 	async function mark(row: LatestRow) {
 		const { path, generation: expected, stamp } = row;
-		if (!stamp) return;
-		const target = { at, comparison: origin.comparison, epoch: data.epoch, path, expected };
+		if (!stamp || row.stage === "conflict") return;
+		const target = { at, comparison: comparison(row), epoch: data.epoch, path, expected };
 		const pending = inFlight.current;
 		if (pending.has(path)) return;
 		pending.add(path);
@@ -405,15 +411,20 @@ function Queue(props: QueueProps) {
 		if (result.kind === "failed") reload();
 	}
 	const [refine, setRefine] = useState(false);
-	const refined = !!(search || threaded || git.length);
+	const refined = !!(search || threaded || git.length || stage?.length);
 	const { base, root } = data;
+	const stageCounts = new Map<StageFilter, number>();
 	const groups = new Map<LatestRow["state"], number>(),
 		kinds = new Map<LatestRow["status"], number>();
 	for (const r of data.rows) {
+		for (const key of stages) {
+			if (matchesStage(r, key)) stageCounts.set(key, (stageCounts.get(key) ?? 0) + 1);
+		}
 		groups.set(r.state, (groups.get(r.state) ?? 0) + 1);
 		kinds.set(r.status, (kinds.get(r.status) ?? 0) + 1);
 	}
 	const done = groups.get("reviewed") ?? 0;
+	const total = data.rows.length - (stageCounts.get("conflict") ?? 0);
 	groups.set("new", (groups.get("new") ?? 0) + (groups.get("again") ?? 0));
 	const sequence = useMemo(() => ordered(data.rows), [data.rows]);
 	const query = search.trim().toLowerCase();
@@ -423,23 +434,30 @@ function Queue(props: QueueProps) {
 				(r) =>
 					(!filters.length || filters.includes(r.state) || (r.state === "again" && filters.includes("new"))) &&
 					(!git.length || git.includes(r.status)) &&
+					(!stage?.length || stage.some((key) => matchesStage(r, key))) &&
 					(!threaded || counts?.has(appendedPath(root, r.path)!)) &&
 					r.path.toLowerCase().includes(query),
 			),
-		[sequence, filters, git, threaded, counts, root, query],
+		[sequence, filters, git, stage, threaded, counts, root, query],
 	);
 	// Freeze both membership and versions when the sheet opens. Scans can
 	// change the filtered list while the person is deciding or during a batch.
-	const eligible = useMemo(() => rows.flatMap(({ path, generation, stamp, state }) =>
-		stamp && (state === "new" || state === "again") ? [{ path, expected: generation, stamp }] : [],
-	), [rows]);
-	const [batch, setBatch] = useState<ListedFile[]>();
+	const eligible = rows.flatMap((row) => {
+		const { path, generation, stamp, state } = row;
+		return row.stage !== "conflict" && stamp && (state === "new" || state === "again")
+			? [{ comparison: comparison(row), file: { path, expected: generation, stamp } }]
+			: [];
+	});
+	const [batch, setBatch] = useState<{
+		items: typeof eligible;
+		conflicts: number;
+	}>();
 	const [processed, setProcessed] = useState<number>();
 	const [skipped, setSkipped] = useState(0);
-	const statesByPath = useMemo(() => new Map(data.rows.map((row) => [row.path, row.state])), [data.rows]);
+	const byPath = useMemo(() => new Map(data.rows.map((row) => [row.path, row])), [data.rows]);
 	const tabList = (mobile: boolean) =>
 		paths.map((path) => {
-			const state = statesByPath.get(path);
+			const state = byPath.get(path)?.state;
 			const active = path === selected;
 			const label = (
 				<span className={layout.tabText}>
@@ -481,7 +499,7 @@ function Queue(props: QueueProps) {
 			{batch && (
 				<ConfirmSheet
 					data={{ "data-review-bulk-confirm": "" }}
-					title={t("bulkTitle", batch.length)}
+					title={t("bulkTitle", batch.items.length)}
 					text={t("bulkScope")}
 					act={t("confirm")}
 					danger={false}
@@ -490,19 +508,32 @@ function Queue(props: QueueProps) {
 						let marked = 0;
 						setProcessed(0);
 						try {
-							for (let i = 0; i < batch.length; i += REVIEW_BATCH_SIZE) {
-								ctx.abortSignal?.throwIfAborted();
-								const rows = batch.slice(i, i + REVIEW_BATCH_SIZE);
-								marked += await api.markBatch({ at, comparison: origin.comparison, epoch: data.epoch, rows }, ctx);
-								setProcessed(i + rows.length);
+							let processed = 0;
+							for (const comparison of new Set(batch.items.map((item) => item.comparison))) {
+								const files = batch.items.filter((item) => item.comparison === comparison).map((item) => item.file);
+								for (let i = 0; i < files.length; i += REVIEW_BATCH_SIZE) {
+									ctx.abortSignal?.throwIfAborted();
+									const rows = files.slice(i, i + REVIEW_BATCH_SIZE);
+									marked += await api.markBatch({ at, comparison, epoch: data.epoch, rows }, ctx);
+									processed += rows.length;
+									setProcessed(processed);
+								}
 							}
-							setSkipped(batch.length - marked);
+							setSkipped(batch.items.length - marked);
+						} catch (error) {
+							reload();
+							throw error;
 						} finally {
 							setProcessed(undefined);
 						}
 					}}
 				>
-					{processed !== undefined && <span role="status">{t("bulkProgress", processed, batch.length)}</span>}
+					{origin.comparison !== "staged" && !isCommit(origin.comparison) && (
+						<small>{t("bulkTargets", batch.items.filter((item) => item.comparison !== "staged").length,
+							batch.items.filter((item) => item.comparison === "staged").length)}</small>
+					)}
+					{batch.conflicts > 0 && <div>{t("bulkConflicts", batch.conflicts)}</div>}
+					{processed !== undefined && <span role="status">{t("bulkProgress", processed, batch.items.length)}</span>}
 				</ConfirmSheet>
 			)}
 			{gone && <small role="status">{t("gone")}</small>}
@@ -560,9 +591,9 @@ function Queue(props: QueueProps) {
 								name={t("tree")}
 								line={
 									<span role="status">
-										{!busy && !data.partial && done === data.rows.length && done > 0
+										{!busy && !data.partial && !data.conflicts && done === total && done > 0
 											? t("complete")
-											: t("progress", done, data.rows.length)}
+											: t("progress", done, total)}
 									</span>
 								}
 								actions={
@@ -574,7 +605,7 @@ function Queue(props: QueueProps) {
 											disabled={busy || updating.size > 0 || !eligible.length || !!batch}
 											onClick={() => {
 												setSkipped(0);
-												setBatch(eligible);
+												setBatch({ items: eligible, conflicts: rows.filter((row) => row.stage === "conflict").length });
 											}}
 										>
 											{t("bulk", eligible.length)}
@@ -592,12 +623,15 @@ function Queue(props: QueueProps) {
 								}
 							/>
 						</div>
+						{data.conflicts > 0 && <div role="status" className={styles.warning} data-review-conflicts="">
+							{t("conflictCount", data.conflicts)}
+						</div>}
 						{skipped > 0 && <div role="status">{t("bulkSkipped", skipped)}</div>}
 						<progress
 							className={styles.progress}
-							aria-label={t("progress", done, data.rows.length)}
+							aria-label={t("progress", done, total)}
 							value={done}
-							max={data.rows.length || 1}
+							max={total || 1}
 						/>
 						{(origin.comparison === "latest" || origin.comparison === "tracked") && (
 							<label>
@@ -623,7 +657,7 @@ function Queue(props: QueueProps) {
 										total={data.rows.length}
 										selected={filters}
 										select={(filters) => save((prev) => ({ ...prev, filters }))}
-										review
+										group="byReview"
 									/>
 									<IconButton
 										data-review-refine=""
@@ -652,6 +686,19 @@ function Queue(props: QueueProps) {
 											selected={git}
 											select={(git) => save((prev) => ({ ...prev, git }))}
 										/>
+										{(stageCounts.has("hasStaged") || stageCounts.has("conflict") || !!stage?.length) && (
+											<>
+												<small>{t("byStage")}</small>
+												<Filters
+													group="byStage"
+													items={stages}
+													counts={stageCounts}
+													total={data.rows.length}
+													selected={stage ?? []}
+													select={(stage) => save((prev) => ({ ...prev, stage }))}
+												/>
+											</>
+										)}
 										{counts && (
 											<label>
 												<Checkbox.Root
@@ -670,7 +717,7 @@ function Queue(props: QueueProps) {
 									<Button
 										density="compact"
 										hierarchy="tertiary"
-										onClick={() => save((prev) => ({ ...prev, search: "", git: [], threaded: false }))}
+										onClick={() => save((prev) => ({ ...prev, search: "", git: [], stage: [], threaded: false }))}
 									>
 										{t("resetSearch", rows.length)}
 									</Button>
@@ -680,7 +727,7 @@ function Queue(props: QueueProps) {
 									{(row, name) => (
 										<ReviewItem
 											key={row.path}
-											disabled={busy || !row.stamp || updating.has(row.path)}
+											disabled={busy || updating.has(row.path)}
 											mark={mark}
 											row={row}
 											name={name}
@@ -708,28 +755,38 @@ function Queue(props: QueueProps) {
 						</div>
 					)}
 					{!selected && <span className={layout.empty}>{t("selectFile")}</span>}
-					{paths.map((path) => (
-						<Tabs.Panel
-							keepMounted
-							value={path}
-							key={path}
-
-							className={layout.document}
-							data-resource={path === selected ? "review" : undefined}
-						>
-							<ReviewDocument
-								{...props}
-								updating={updating}
-								resumeKey={JSON.stringify([scope, path])}
-								shown={path === selected}
-								path={path}
-								rows={rows}
-								sequence={sequence}
-								open={open}
-								back={back}
-							/>
-						</Tabs.Panel>
-					))}
+					{paths.map((path) => {
+						const row = byPath.get(path);
+						const staged = !!tabs.staged?.includes(path);
+						const target = staged && row?.index ? "staged" : row ? comparison(row) : origin.comparison;
+						return (
+							<Tabs.Panel
+								keepMounted
+								value={path}
+								key={path}
+								className={layout.document}
+								data-resource={path === selected ? "review" : undefined}
+							>
+								<ReviewDocument
+									{...props}
+									key={String(staged)}
+									origin={{ ...origin, comparison: target }}
+									switchDiff={row?.index && !origin.editing ? () => setTabs((old) => ({
+										...old,
+										staged: staged ? old.staged?.filter((p) => p !== path) : [...(old.staged ?? []), path],
+									})) : undefined}
+									updating={updating}
+									resumeKey={JSON.stringify(target === origin.comparison ? [scope, path] : [scope, path, target])}
+									shown={path === selected}
+									path={path}
+									rows={rows}
+									sequence={sequence}
+									open={open}
+									back={back}
+								/>
+							</Tabs.Panel>
+						);
+					})}
 				</Tabs.Root>
 			</div>
 		</>
@@ -749,12 +806,15 @@ function ReviewItem({
 	open: (row: LatestRow) => void;
 }) {
 	const { t } = useMessages(messages);
+	const conflict = row.stage === "conflict";
+	const badge = row.stage && t(row.stage === "partial" ? "partlyStaged" : row.stage);
 	const reviewed = row.state === "reviewed";
+	const unavailable = disabled || (!row.stamp && !row.index && !conflict);
 	return (
 		<FileTree.Item
 			data-review-state={row.state}
 			data-review-path={row.path}
-			aria-disabled={disabled}
+			aria-disabled={unavailable}
 			onKeyDown={(ev) => {
 				if (
 					ev.target !== ev.currentTarget ||
@@ -765,31 +825,40 @@ function ReviewItem({
 				)
 					return;
 				ev.preventDefault();
-				if (!disabled) open(row);
+				if (!unavailable) open(row);
 			}}
 			onClick={() => {
-				if (!disabled) open(row);
+				if (!unavailable) open(row);
 			}}
 		>
 			<FileTree.ItemIcon />
-			<FileTree.ItemLabel data-review-name="">{name}</FileTree.ItemLabel>
-			<small title={t(row.status)} data-git-status={row.status}>
-				{row.status[0].toUpperCase()}
-			</small>
-			{(row.state === "again" || row.state === "unknown") && (
-				<small className={styles.warning}>● {row.overLimit ? t("overLimit", REVIEW_BYTES_MAX / 1048576) : t(row.state)}</small>
+			<FileTree.ItemLabel className={styles.filename} data-review-name="">{name}</FileTree.ItemLabel>
+			{badge && (
+				<small className={styles.stage} data-stage={row.stage} title={badge} aria-label={badge}>
+					{conflict ? "!" : row.stage === "indexOnly" ? t("stagedOnly") : row.stage === "staged" ? "S" : "◐"}
+				</small>
 			)}
-			<Checkbox.Root
-				data-review-check={row.path}
-				checked={reviewed}
-				disabled={disabled}
-				aria-label={t(reviewed ? "undoFile" : "markFile", row.path)}
-				onClick={(ev) => ev.stopPropagation()}
-				onKeyDown={(ev) => ev.stopPropagation()}
-				onCheckedChange={() => mark(row)}
-			>
-				<Checkbox.Indicator />
-			</Checkbox.Root>
+			{conflict ? <small>{t("conflict")}</small> : (
+				<>
+					<small className={styles.gitStatus} title={t(row.status)} aria-label={t(row.status)} data-git-status={row.status}>
+						{row.status[0].toUpperCase()}
+					</small>
+					{(row.state === "again" || row.state === "unknown") && (
+						<small className={styles.warning}>● {row.overLimit ? t("overLimit", REVIEW_BYTES_MAX / 1048576) : t(row.state)}</small>
+					)}
+					<Checkbox.Root
+						data-review-check={row.path}
+						checked={reviewed}
+						disabled={disabled || !row.stamp}
+						aria-label={t(reviewed ? "undoFile" : "markFile", row.path)}
+						onClick={(ev) => ev.stopPropagation()}
+						onKeyDown={(ev) => ev.stopPropagation()}
+						onCheckedChange={() => mark(row)}
+					>
+						<Checkbox.Indicator />
+					</Checkbox.Root>
+				</>
+			)}
 		</FileTree.Item>
 	);
 }

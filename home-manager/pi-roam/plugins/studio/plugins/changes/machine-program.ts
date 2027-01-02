@@ -167,47 +167,92 @@ async function latest() {
   const staged=r.comparison==='staged';
   const includeOthers=!commit && !staged && r.comparison!=='tracked';
   const spec=r.path ?? (relative || '.');
+  // A conflicted path can have up to three index entries, or no HEAD
+  // diff at all. Only Git knows whether the path has been resolved.
+  const conflicts=new Set();
+  if(!commit && (r.observe || r.path!==undefined)) {
+    const bytes=git(['ls-files','--unmerged','-z','--',spec]);
+    const entries=bytes.toString().split('\0');
+    check(Buffer.from(bytes.toString()).equals(bytes) && entries.pop()==='');
+    for(const entry of entries) {
+      const name=entry.slice(entry.indexOf('\t')+1);
+      check(entry.includes('\t') && name.startsWith(prefix));
+      allowed(name);
+      conflicts.add(name);
+    }
+  }
+  const conflict=conflicts.has(r.path);
+  // Quotes are readable on a conflict; confirmations and index previews are not.
+  if(conflict && (staged || r.digestOnly)) return {head,base,files:[]};
   const source=commit ? ['diff-tree','-r','--no-commit-id',...(parent?[]:['--root'])] : ['diff',...(staged?['--cached']:[])];
-  const diff=()=>git([...source,'--no-ext-diff','--no-textconv','--ignore-submodules=all','--no-renames',
-    '--raw','--numstat','--no-abbrev','-z',...(parent?[parent]:[]),base,'--',spec]);
+  const diff=(args=source,revisions=parent?[parent,base]:[base])=>git([...args,'--no-ext-diff','--no-textconv','--ignore-submodules=all','--no-renames',
+    '--raw','--numstat','--no-abbrev','-z','--diff-filter=AMDT',...revisions,'--',spec]);
   const raw=diff();
-  // With auto-refresh off, raw M records can describe only a stat change.
-  // In the same diff invocation, numstat omits those but retains mode-only
-  // changes and empty added/deleted files (0,0). No second index or lock.
-  // We only use numstat for membership: accept Git's -/- for large blobs
-  // rather than making Git compute a second, full line diff.
-  const records=raw.toString().split('\0');
-  check(Buffer.from(raw.toString()).equals(raw) && records.pop()==='');
-  const changes=new Map(), headers=new Map(), fields=[];
-  let cursor=0;
-  while(records[cursor]?.startsWith(':')) {
-    const header=records[cursor++], name=records[cursor++];
-    const type=/ ([AMDT])$/.exec(header);
-    check(type && name && !changes.has(name));
-    changes.set(name,type[1]);
-    headers.set(name,header);
+  function parse(raw) {
+    // With auto-refresh off, raw M records can describe only a stat change.
+    // In the same diff invocation, numstat omits those but retains mode-only
+    // changes and empty added/deleted files (0,0). No second index or lock.
+    // We only use numstat for membership: accept Git's -/- for large blobs
+    // rather than making Git compute a second, full line diff.
+    const records=raw.toString().split('\0');
+    check(Buffer.from(raw.toString()).equals(raw) && records.pop()==='');
+    const changes=new Map(), headers=new Map(), fields=[];
+    let cursor=0;
+    while(records[cursor]?.startsWith(':')) {
+      const header=records[cursor++], name=records[cursor++];
+      const type=/ ([AMDT])$/.exec(header);
+      check(type && name && !changes.has(name));
+      changes.set(name,type[1]);
+      headers.set(name,header);
+    }
+    for(;cursor<records.length;cursor++) {
+      const stat=/^(?:[0-9]+|-)\t(?:[0-9]+|-)\t([\s\S]+)$/.exec(records[cursor]);
+      check(stat && changes.has(stat[1]));
+      fields.push(changes.get(stat[1]),stat[1]);
+      changes.delete(stat[1]);
+    }
+    for(const type of changes.values()) check(type==='M');
+    return {fields,headers};
   }
-  for(;cursor<records.length;cursor++) {
-    const stat=/^(?:[0-9]+|-)\t(?:[0-9]+|-)\t([\s\S]+)$/.exec(records[cursor]);
-    check(stat && changes.has(stat[1]));
-    fields.push(changes.get(stat[1]),stat[1]);
-    changes.delete(stat[1]);
+  const {fields,headers}=parse(raw);
+  // Join by literal repository path under the same index/HEAD fence. Only
+  // listing requests need stage metadata, never previews or confirmations.
+  const stages=new Map();
+  if(r.observe && !commit && !staged && r.path===undefined) {
+    const net=new Set(fields.filter((_,i)=>i%2));
+    for(const name of conflicts) {
+      stages.set(name,{stage:'conflict'});
+      if(!net.has(name)) fields.push('!',name);
+    }
+    const cached=parse(diff(['diff','--cached']));
+    if(cached.fields.length) {
+      const working=parse(diff(['diff'],[]));
+      const dirty=new Set(working.fields.filter((_,i)=>i%2));
+      for(let i=0;i<cached.fields.length;i+=2) {
+        const type=cached.fields[i], name=cached.fields[i+1];
+        if(conflicts.has(name)) continue;
+        // An edit can cancel the staged change, leaving no HEAD-to-disk diff.
+        const stage=!net.has(name)?'indexOnly':dirty.has(name)?'partial':'staged';
+        stages.set(name,{stage,type,header:cached.headers.get(name)});
+        if(stage==='indexOnly') fields.push(type,name);
+      }
+    }
   }
-  for(const type of changes.values()) check(type==='M');
   if(includeOthers && (!r.path || !fields.length)) {
     for(const name of others(spec,head)) {
-      if(headers.has(name) || (r.path && name!==r.path)) continue;
+      if(conflicts.has(name) || headers.has(name) || (r.path && name!==r.path)) continue;
       // Exclude internal data even on machines that keep review state in the worktree.
       if(name.split('/').some(p=>/^(\.git|\.studio-review)$/i.test(p))) continue;
       fields.push('U',name);
     }
   }
   const files=[];
-  const statuses={U:'untracked',A:'added',M:'modified',D:'deleted',T:'typechange'};
+  const statuses={'!':'noDiff',U:'untracked',A:'added',M:'modified',D:'deleted',T:'typechange'};
   for(let i=0;i<fields.length;i+=2) {
     const status=statuses[fields[i]], name=fields[i+1];
     check(status && name.startsWith(prefix));
     allowed(name);
+    const entry=stages.get(name);
     const content=body=>status==='deleted'?absent:(staged||commit)?blobContent(headers.get(name),body):read(name,body);
     if(r.path!==undefined) {
       check(name===r.path && fields.length===2);
@@ -220,7 +265,7 @@ async function latest() {
       const version=current.version??current, previous=before.version??before;
       check(status==='deleted'||version.kind==='file');
       if(version.kind===previous.kind && version.digest===previous.digest && version.executable===previous.executable) return unavailable;
-      const reply={head,base,files:[],version};
+      const reply={head,base,files:[],version,conflict};
       if(body) {
         // Thread anchors name a source line on one side, never a diff row.
         const left=r.quoteSide==='new'?absent:before, right=r.quoteSide==='old'?absent:current;
@@ -249,15 +294,24 @@ async function latest() {
     if(files.length===3000) break;
     const item={path:name,status};
     if(r.observe) {
-      try {
-        const value=await content(0);
-        if(status==='deleted'||value.kind==='file') item.version=value;
-      } catch(e) { if(e===overLimit) item.overLimit=true; }
+      async function observe(target,load) {
+        try {
+          const value=target.status==='deleted'?absent:await load();
+          if(target.status==='deleted'||value.kind==='file') target.version=value;
+        } catch(e) { if(e===overLimit) target.overLimit=true; }
+      }
+      const index=()=>blobContent(entry.header,0);
+      if(entry) item.stage=entry.stage;
+      if(status!=='noDiff') await observe(item,item.stage==='indexOnly'?index:()=>content(0));
+      if(item.stage==='partial') {
+        item.index={status:statuses[entry.type]};
+        await observe(item.index,index);
+      }
     }
     files.push(item);
   }
   if(!commit && r.observe) check(stamp()===initialStamp && currentHead()===head);
-  return {head,base,files,partial:fields.length>6000};
+  return {head,base,files,conflicts:conflicts.size,partial:fields.length>6000};
 }
 function run() {
   check(!root.split('/').some(p => /^(\.git|\.studio-review)$/i.test(p)));

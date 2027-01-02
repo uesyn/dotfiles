@@ -319,6 +319,7 @@ function Snapshot(props: SnapshotProps) {
 						text={props.patch}
 						controls={props.context}
 						layers={layers}
+						readOnly={!!props.readOnly}
 						verify={async () => {}}
 					/>
 				)}
@@ -375,6 +376,7 @@ export default defineFacet((host, self) => {
 });
 
 function Lines({
+	readOnly,
 	readingLayout,
 	controls,
 	session,
@@ -386,6 +388,7 @@ function Lines({
 	full,
 }: {
 	session: SessionId;
+	readOnly?: boolean;
 	readingLayout?: { current: boolean };
 	controls?: SnapshotProps["context"];
 	resource: FileResource | DiffResource;
@@ -527,7 +530,7 @@ function Lines({
 					</Button>
 				)}
 				{selection && <small>{t("lineRange", selection.from, selection.to)}</small>}
-				{layers.toolbar}
+				{!readOnly && layers.toolbar}
 			</div>
 			{controls?.expansionLimit && <small role="status">{t("expansionLimit")}</small>}
 			{cut && <>{t("truncated")}</>}
@@ -557,7 +560,7 @@ function Lines({
 							!layers.entries.find((e) => e.id === owner)?.tool?.extend
 						)
 							return;
-					} else if (layers.blocked) return;
+					} else if (readOnly || layers.blocked) return;
 					const chosen =
 						extend && selection?.side === next.side
 							? { side: next.side, from: Math.min(selection.from, next.from), to: Math.max(selection.to, next.to) }
