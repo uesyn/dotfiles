@@ -15,7 +15,23 @@ let
     { name = "bash-sandbox"; }
   ];
   extensionsDir = "${config.home.homeDirectory}/.local/share/pi/extensions";
-  pstackDir = "${config.home.homeDirectory}/.local/share/pi/pstack";
+  pstackSkills = "${inputs.cursor-plugins}/pstack/skills";
+  # Upstream relies on poteto-mode to select principles. Let Pi select them directly.
+  principles =
+    lib.mapAttrs'
+      (
+        name: _:
+        lib.nameValuePair "pi/skills/${name}/SKILL.md" {
+          text = lib.replaceStrings [ "disable-model-invocation: true\n" ] [ "" ] (
+            builtins.readFile "${pstackSkills}/${name}/SKILL.md"
+          );
+        }
+      )
+      (
+        lib.filterAttrs (name: type: type == "directory" && lib.hasPrefix "principle-" name) (
+          builtins.readDir pstackSkills
+        )
+      );
 in
 {
   options.dotfiles.pi = {
@@ -196,7 +212,6 @@ in
       # terminal; multiplexer attaches and IDE daemons leave no SSH markers.
       home.sessionVariables.PI_CLIPBOARD_OSC52 = "1";
       home.file.".local/share/pi/extensions".source = "${extensionsTree}";
-      home.file.".local/share/pi/pstack".source = inputs.pstack-claude;
       # Built-in MCP support (no pi-mcp-adapter package): servers in
       # ~/.pi/agent/mcp.json are connected directly. Tool names are
       # mcp__<server>__<tool>; `exposure = "direct"` declares them to the model.
@@ -218,21 +233,24 @@ in
       home.file.".pi/agent/confluence-readonly.json".text = builtins.toJSON pi.confluence;
 
       # Skills live under ~/.config/pi/skills; the config below points Pi there.
-      xdg.configFile = {
-        "pi/skills/k8s-api-conventions" = {
-          source = ./skills/k8s-api-conventions;
-          recursive = true;
+      xdg.configFile =
+        principles
+        // {
+          "pi/skills/k8s-api-conventions" = {
+            source = ./skills/k8s-api-conventions;
+            recursive = true;
+          };
+          "pi/skills/kubebuilder" = {
+            source = ./skills/kubebuilder;
+            recursive = true;
+          };
+          "pi/skills/kubebuilder/references" = {
+            source = "${kubebuilder}/docs";
+          };
+        }
+        // lib.optionalAttrs pi.gondolinSandbox.enable {
+          "pi/gondolin-sandbox.json".text = builtins.toJSON pi.gondolinSandbox.config;
         };
-        "pi/skills/kubebuilder" = {
-          source = ./skills/kubebuilder;
-          recursive = true;
-        };
-        "pi/skills/kubebuilder/references" = {
-          source = "${kubebuilder}/docs";
-        };
-      } // lib.optionalAttrs pi.gondolinSandbox.enable {
-        "pi/gondolin-sandbox.json".text = builtins.toJSON pi.gondolinSandbox.config;
-      };
 
       assertions = [
         {
@@ -273,7 +291,7 @@ in
           ];
         };
         settings = {
-          packages = [ pstackDir ] ++ lib.optional pi.gondolinSandbox.enable "${gondolinSandboxPackage}";
+          packages = lib.optional pi.gondolinSandbox.enable "${gondolinSandboxPackage}";
           compaction = {
             enabled = true;
             keepRecentTokens = 20000;
@@ -285,10 +303,11 @@ in
             "+find"
             "+ls"
             "+codemode"
-          ] ++ map (extension: "+${extension.tool}") (lib.filter (extension: extension ? tool) enabledExtensions);
-          extensions = map (
-            extension: "${extensionsDir}/${extension.name}"
-          ) enabledExtensions;
+          ]
+          ++ map (extension: "+${extension.tool}") (
+            lib.filter (extension: extension ? tool) enabledExtensions
+          );
+          extensions = map (extension: "${extensionsDir}/${extension.name}") enabledExtensions;
           skills = [
             "${config.home.homeDirectory}/.config/pi/skills"
           ];

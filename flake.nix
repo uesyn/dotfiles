@@ -12,8 +12,8 @@
       url = "github:earendil-works/pi/main";
       flake = false;
     };
-    pstack-claude = {
-      url = "github:michael-denyer/pstack-claude";
+    cursor-plugins = {
+      url = "github:cursor/plugins";
       flake = false;
     };
     kubebuilder = {

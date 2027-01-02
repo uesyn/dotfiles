@@ -63,8 +63,7 @@ stays out of the store tree Pi loads.
 - `bash` (codemode's too) and `!`/`!!` run inside nono. `write`, `edit`, `read`,
   `grep`, `find`, `ls` and MCP run directly as Pi. Nested `nono run` does not
   work. See `home-manager/pi/extensions/bash-sandbox/README.md`.
-- Delegate with the pstack `agent` tool. Run `git`, `gh` and `ast-grep` through
-  the sandboxed `bash` tool.
+- Run `git`, `gh` and `ast-grep` through the sandboxed `bash` tool.
 - `mutableSettings = true` merges the declared settings into a writable
   `settings.json` on `home-manager switch`, not at launch, so stop Pi before
   you switch. A declared value wins and nested objects merge, but

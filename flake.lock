@@ -29,6 +29,22 @@
         "type": "github"
       }
     },
+    "cursor-plugins": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798877868,
+        "narHash": "sha256-+a1Ib0MIY4T7+vyxa9gWRLWVbTqHl/VSA2AmzwYX0j8=",
+        "owner": "cursor",
+        "repo": "plugins",
+        "rev": "a5edb84a705ff364f9892d4489bde657e4a99cfe",
+        "type": "github"
+      },
+      "original": {
+        "owner": "cursor",
+        "repo": "plugins",
+        "type": "github"
+      }
+    },
     "flake-parts": {
       "inputs": {
         "nixpkgs-lib": [
@@ -157,30 +173,14 @@
         "type": "github"
       }
     },
-    "pstack-claude": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1797919944,
-        "narHash": "sha256-baO1sOIPZ4lFHso13XiEgq2Ifb8Se9tvXCM0hcSddg8=",
-        "owner": "michael-denyer",
-        "repo": "pstack-claude",
-        "rev": "1fab7c970e33b977a4abe2cf2a78b84038a29d9b",
-        "type": "github"
-      },
-      "original": {
-        "owner": "michael-denyer",
-        "repo": "pstack-claude",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
+        "cursor-plugins": "cursor-plugins",
         "home-manager": "home-manager",
         "kubebuilder": "kubebuilder",
         "llm-agents": "llm-agents",
         "nixpkgs": "nixpkgs_2",
-        "pi-src": "pi-src",
-        "pstack-claude": "pstack-claude"
+        "pi-src": "pi-src"
       }
     },
     "systems": {
