@@ -22,7 +22,7 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 .pi-review-media-hint {
-	padding: 0.5rem;
+	padding: var(--semantic-dimension-space-padding-small);
 	overflow-wrap: anywhere;
 	justify-content: space-between;
 }
@@ -31,7 +31,7 @@
 	font: inherit;
 	background: transparent;
 	color: inherit;
-	border: 1px solid var(--semantic-color-border-secondary);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 .pi-review-media-sheetScroll {
 	overflow: auto;
@@ -49,7 +49,7 @@
 .pi-review-media-outline {
 	position: absolute;
 	box-sizing: border-box;
-	border: 2px solid #2563eb;
-	background: #3b82f626;
+	border: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-text-link);
+	background: color-mix(in srgb, var(--semantic-color-text-link) 15%, transparent);
 	pointer-events: none;
 }
