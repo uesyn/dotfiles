@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkValue } from "@earendil-works/pi-roam/v1/server";
-import { files, explorer, vcs, moveTool, resolveLayout, revealExplorer } from "../view-preferences.ts";
+import { files, vcs, moveTool, resolveLayout } from "../view-preferences.ts";
 import { iconNames, PersonalSettings, Preferences } from "../defaults.ts";
 
 test("Activity icons work as defaults and personal overrides; only people can request native", () => {
@@ -16,10 +16,10 @@ test("Activity icons work as defaults and personal overrides; only people can re
 test("Studio defaults allow partial settings and unavailable view IDs", () => {
   for (const value of [
     {},
-    { sidebar: { width: 192, lowerHeight: 80 } },
+    { sidebar: { width: 192 } },
     { sessions: { showBranches: false } },
-    { layout: { filer: "", bottom: [] } },
-    { layout: { filer: null, floating: ["plugin.view"] } },
+    { layout: { bottom: [] } },
+    { layout: { floating: ["plugin.view"] } },
     { activityBar: { hidden: ["optional.plugin.view"] } },
     { icons: { "optional.plugin.view": "columns" } },
   ])
@@ -40,26 +40,22 @@ test("Studio defaults reject invalid dimensions, misplaced keys and unknown icon
     assert.notEqual(checkValue(Preferences, value), undefined);
 });
 
-const inherit = { filer: null, center: null, right: null, below: null, bottom: null, floating: null };
+const inherit = { center: null, right: null, below: null, bottom: null, floating: null };
 
-test("Only Explorer can be assigned to Filer", () => {
-  const mounted = [files, explorer, vcs];
-  for (const filer of [files, vcs, "pi.terminals.pane"]) {
-    assert.equal(resolveLayout({ filer }, inherit, mounted).left, "");
-    assert.equal(resolveLayout({}, { ...inherit, filer }, mounted).left, "");
-  }
-  for (const filer of [null, ""]) assert.equal(resolveLayout({ filer }, inherit, mounted).left, "");
-  assert.equal(resolveLayout({}, inherit, [files]).left, "");
+test("personal migration keeps unrelated overrides and removes the retired sidebar", () => {
+  const before = { layout: { filer: "", below: ["info"] }, icons: { info: "native" } };
+  const after = PersonalSettings.migrate(before, 1);
+  assert.deepEqual(after, { layout: { below: ["info"] }, icons: before.icons });
+  assert.equal(checkValue(PersonalSettings.schema, after), undefined);
 });
 
 test("only edited zones stop inheriting; personal views outrank every global zone", () => {
-  const personal = { ...inherit, bottom: [explorer, "terminal"], below: [] };
-  const global = { filer: explorer, center: ["terminal", "docs"], right: ["inbox", "docs"], below: ["info"] };
-  assert.deepEqual(resolveLayout(global, personal, [explorer]), {
-    left: "",
-    choices: { center: ["docs"], right: ["inbox"], below: [], bottom: [explorer, "terminal"], floating: [] },
+  const personal = { ...inherit, bottom: ["test.view", "terminal"], below: [] };
+  const global = { center: ["terminal", "docs"], right: ["inbox", "docs"], below: ["info"] };
+  assert.deepEqual(resolveLayout(global, personal, ["test.view"]), {
+    center: ["docs"], right: ["inbox"], below: [], bottom: ["test.view", "terminal"], floating: [],
   });
-  assert.deepEqual(resolveLayout({ ...global, right: ["other"] }, personal, [explorer]).choices.right, [
+  assert.deepEqual(resolveLayout({ ...global, right: ["other"] }, personal, ["test.view"]).right, [
     "other",
   ]);
 });
@@ -74,46 +70,22 @@ test("moving shortcuts preserves unavailable plugin positions and appends unrank
 
 test("live Workbench and Btw suggestions never displace explicit choices", () => {
   const btw = "uesyn.btw.pane";
-  const all = [files, vcs, explorer, btw];
+  const all = [files, vcs, btw];
   const initial = resolveLayout({}, inherit, all);
-  assert.equal(initial.left, explorer);
-  assert.deepEqual(initial.choices.right, []);
-  assert.deepEqual(initial.choices.floating, [btw]);
+  assert.deepEqual(initial.right, []);
+  assert.deepEqual(initial.floating, [btw]);
   const stock = resolveLayout({ below: ["info"] }, inherit, [files, vcs]);
-  assert.equal(stock.left, "");
-  assert.deepEqual(stock.choices.right, []);
-  assert.deepEqual(stock.choices.floating, []);
-  assert.equal(resolveLayout({ filer: null }, inherit, all).left, "");
-  assert.equal(resolveLayout({ filer: explorer }, inherit, all).left, explorer);
-  assert.equal(resolveLayout({}, { ...inherit, filer: "" }, all).left, "");
-  assert.equal(resolveLayout({}, { ...inherit, filer: explorer }, [files]).left, explorer);
-  const moved = resolveLayout({}, { ...inherit, center: [explorer, btw] }, all);
-  assert.equal(moved.left, "");
-  assert.deepEqual(moved.choices.floating, []);
-  assert.deepEqual(moved.choices.right, []);
-  assert.deepEqual(resolveLayout({ right: [vcs] }, inherit, all).choices.right, []);
-  assert.deepEqual(resolveLayout({}, { ...inherit, floating: [], right: [] }, all).choices, {
+  assert.deepEqual(stock.right, []);
+  assert.deepEqual(stock.floating, []);
+  const moved = resolveLayout({}, { ...inherit, center: ["test.view", btw] }, all);
+  assert.deepEqual(moved.floating, []);
+  assert.deepEqual(moved.right, []);
+  assert.deepEqual(resolveLayout({ right: [vcs] }, inherit, all).right, []);
+  assert.deepEqual(resolveLayout({}, { ...inherit, floating: [], right: [] }, all), {
     center: [],
     right: [],
     below: [],
     bottom: [],
     floating: [],
   });
-});
-
-test("Explorer only substitutes for Files at the current conversation start", () => {
-  const root = { machine: "local", folder: "/project" };
-  const spot = { machine: root.machine, path: root.folder };
-  assert.ok(revealExplorer(undefined, "1", null));
-  assert.ok(revealExplorer({ conversation: "1" }, "1", root));
-  assert.ok(revealExplorer({ conversation: "1", spot }, "1", root));
-  assert.equal(revealExplorer({ conversation: "1", spot }, "1", null), false);
-  assert.equal(revealExplorer({ conversation: "2", spot }, "1", root), false);
-  assert.ok(revealExplorer({ spot }, "1", root));
-  assert.ok(revealExplorer({}, "1", root));
-  assert.equal(revealExplorer({ spot }, "1", null), false);
-  for (const other of [{ ...spot, machine: "remote" }, { ...spot, path: "/other" }]) {
-    assert.equal(revealExplorer({ conversation: "1", spot: other }, "1", root), false);
-    assert.equal(revealExplorer({ spot: other }, "1", root), false);
-  }
 });

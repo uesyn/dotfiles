@@ -11,7 +11,7 @@ and session settings.
 | Plugin | Role |
 | --- | --- |
 | Studio | Session navigation, tabs, split panels and floating dialogs |
-| Explorer | Persistent file tree |
+| [Explorer](plugins/explorer/README.md) | Working tree and resumable file tabs |
 | [Review](plugins/changes/README.md) | Personal review progress for Git changes |
 | Viewers | Files, comparisons, images and PDF documents |
 | Threads | Contextual review conversations |

@@ -3,7 +3,6 @@ import {
   bool,
   int,
   map,
-  nullable,
   obj,
   oneOf,
   opt,
@@ -67,7 +66,6 @@ export const iconNames = [
 
 const views = arr(str({ min: 1 }));
 const layout = {
-  filer: opt(nullable(str())),
   center: opt(views),
   right: opt(views),
   below: opt(views),
@@ -78,7 +76,6 @@ export const fields = {
   sidebar: obj({
     width: opt(int({ min: 192, max: 520 })),
     collapsed: opt(bool()),
-    lowerHeight: opt(int({ min: 20, max: 80 })),
   }),
   sessions: obj({ showBranches: opt(bool()) }),
   layout: obj(layout),
@@ -103,13 +100,24 @@ const personal = optionalFields({
   icons: map(oneOf("native", ...iconNames)),
 });
 export type Personal = Static<typeof personal>;
+// Both persisted schemas used to include the sidebar Explorer. Preserve unrelated overrides.
+export function migratePreferences(old: unknown): Preferences {
+  const next = structuredClone(old) as Preferences & {
+    layout?: { filer?: unknown };
+    sidebar?: { lowerHeight?: unknown };
+  };
+  delete next.layout?.filer;
+  delete next.sidebar?.lowerHeight;
+  return next;
+}
 export const PersonalSettings = studio.preference<Personal>("preferences", {
-  version: 1,
+  version: 2,
+  migrate: migratePreferences,
   schema: personal,
   default: {},
 });
 export const Defaults = studio.thing("defaults", {
-  version: 1,
+  version: 2,
   seed: { name: "Studio defaults", input: {} },
   input: obj({}),
   state: { preferences: Preferences },

@@ -44,7 +44,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web/layout";
 import type { SessionPartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { Side } from "./lower.tsx";
 import { IconButton, Modal } from "@earendil-works/elanor-react";
 import {
   foldHandles,
@@ -59,6 +58,7 @@ import {
   route,
   type Layout,
   type View,
+  type Side,
 } from "./panels.ts";
 import type { useShortcuts } from "./tools.tsx";
 import { FoldHandle } from "./handles.tsx";
@@ -75,7 +75,6 @@ type Props = SessionPartProps & {
   mobile?: {
     shortcuts: ReturnType<typeof useShortcuts>;
     rail: HTMLDivElement | null;
-    embedded?: Side;
     launch: (item: Side | ThingId) => void;
   };
   add: (item: Side | ThingId, group: PaneGroupId) => void;
@@ -152,7 +151,6 @@ export function Views({ session, conversation, entries, menu, layout, edit, mobi
   for (const view of layout.views) {
     const { pane, part, piece, thing } = view;
     const entry = entries.find((p) => p.part === part);
-    if (entry && entry === mobile?.embedded) continue;
     // A Thing reports keepMounted only after its view resolves.
     if (thing || entry?.keepMounted) retainable.add(pane);
     if (entry?.tabName || thing)
@@ -289,7 +287,6 @@ export function Views({ session, conversation, entries, menu, layout, edit, mobi
             panes={panes}
             active={active}
             shortcuts={mobile.shortcuts}
-            embedded={mobile.embedded}
             layout={layout}
             edit={edit}
             launch={mobile.launch}

@@ -384,12 +384,7 @@
   margin: 12px 0;
   color: var(--muted);
 }
-.sessionList {
-  display: contents;
-}
-.sessionList[hidden],
-.sidebar[hidden],
-.mobileFiler[hidden] {
+.sidebar[hidden] {
   display: none;
 }
 .shell[data-phone] {
@@ -461,8 +456,7 @@
   border-block-start: var(--semantic-dimension-border-width-default) solid var(--edge);
 }
 .dialogBody,
-.mobileView,
-.mobileFiler {
+.mobileView {
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -577,61 +571,6 @@
   background: var(--semantic-color-background-scrim-hover);
   border: none;
 }
-.lowerSlot {
-  display: contents;
-}
-.lower {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  border-top: 1px solid var(--edge);
-}
-.lower .lowerTitle {
-  justify-content: flex-start;
-  gap: var(--semantic-dimension-space-padding-small);
-  width: 100%;
-  min-height: var(--semantic-dimension-size-medium);
-  flex: none;
-  color: var(--muted);
-  font: var(--semantic-typography-ui-secondary);
-  font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.105em;
-}
-.lowerTitle svg {
-  width: var(--semantic-dimension-size-icon);
-  height: var(--semantic-dimension-size-icon);
-}
-.lowerTitle[aria-expanded="false"] svg:first-child {
-  transform: rotate(-90deg);
-}
-.lowerBody {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  container-type: inline-size;
-  padding: 0 10px 8px;
-}
-.horizontalGrip {
-  position: absolute;
-  inset-inline: 0;
-  top: -4px;
-  height: 8px;
-  z-index: 1;
-  cursor: row-resize;
-  touch-action: none;
-}
-.horizontalGrip:hover,
-.horizontalGrip:active,
-.horizontalGrip:focus-visible {
-  background: linear-gradient(transparent 35%, var(--accent) 35% 65%, transparent 65%);
-}
-
 /* Side views such as Terminals use flex:1 and size containment. Match the
    native view host without constraining long lists to a fixed block size. */
 .hosted {

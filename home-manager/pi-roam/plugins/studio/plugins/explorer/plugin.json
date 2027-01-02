@@ -2,13 +2,14 @@
   "name": "uesyn.explorer",
   "version": "0.1.0",
   "title": "Explorer",
-  "description": "Browse a session tree without replacing it with the file.",
+  "description": "Browse session files in a resumable tabbed workspace.",
   "icon": "folder_open",
   "requires": [
     "pi.layout",
     "pi.sessions",
     "pi.transcript",
     "pi.files",
-    "pi.environments"
+    "pi.environments",
+    "uesyn.viewers"
   ]
 }

@@ -1,3 +1,4 @@
+import { route } from "../route.ts";
 import { fixtureGit, reviewRoot, subset, workingDiff } from "../../../tests/review.mjs";
 import { example } from "../../../review-sdk/tests/pdf.mjs";
 import assert from "node:assert/strict";
@@ -31,7 +32,7 @@ for (const mode of [
 	"studio",
 	"without-threads",
 	"phone",
-	"explorer-only",
+	"viewer-only",
 	"media",
 	"annotated-media",
 	"media-providers",
@@ -39,9 +40,9 @@ for (const mode of [
 ]) {
 	test(`Explorer → viewer → review: ${mode}`, { skip: BROWSER_SKIP, timeout: 90000 }, async (t) => {
 		const media = mode.includes("media");
-		const names = ["explorer"];
-		if (mode !== "explorer-only") names.push("changes", "viewers");
-		if (!["explorer-only", "without-threads", "media"].includes(mode)) names.push("threads");
+		const names = ["viewers"];
+		if (mode !== "viewer-only") names.push("changes", "explorer");
+		if (!["viewer-only", "without-threads", "media"].includes(mode)) names.push("threads");
 		if (mode.startsWith("studio")) names.push("studio", "btw", "worktree-session");
 		const suite = mode === "studio" && process.env.STUDIO_SUITE;
 		const root = suite ? resolve(suite) : await subset(t, names);
@@ -98,7 +99,7 @@ for (const mode of [
 		const ui = await openPage(
 			{
 				plugins: [...plugins, TEST_MODEL_PROVIDER],
-				...(media ? { allowWarnings: "PDF.js uses its bundled handler" } : {}),
+				...(media || mode === "studio" ? { allowWarnings: "PDF.js uses its bundled handler" } : {}),
 				viewport: mode.endsWith("phone") ? PHONE : DESKTOP,
 				as: owner,
 			},
@@ -164,7 +165,11 @@ for (const mode of [
 				git("add", ...wideTabs);
 			}
 			await writeFile(join(folder, "NOTES"), mode.startsWith("studio-large-") ? ("x".repeat(63) + "\n").repeat(164000) : "other file");
-			if (mode === "studio") await symlink("missing.ts", join(folder, "broken-link"));
+			if (mode === "studio") {
+				await symlink("missing.ts", join(folder, "broken-link"));
+				await writeFile(join(folder, "sample.pdf"), example());
+				await writeFile(join(folder, "wide.ts"), "// " + "x".repeat(600));
+			}
 		}
 		const { pi, machine } = await server.host.root(
 			async (c) => ({
@@ -199,7 +204,7 @@ for (const mode of [
 				await b.screenshot(join(dir, `${mode}-${name}.png`));
 			};
 			await ui.open(`${base}?app=uesyn.studio.app`);
-			const drawer = '[data-studio-filer="uesyn.explorer.tree"]';
+			const explorer = "[data-explorer-mode]";
 			await visible('[data-review-mode][aria-pressed="false"]');
 			await capture("entry");
 			assert.equal(
@@ -538,11 +543,11 @@ for (const mode of [
 			await visible(`${main} [data-vcs-diff]`);
 			assert.equal(
 				await b.evaluate(
-					`!!document.querySelector('[data-explorer] [data-vcs-diff], [data-studio-drawer-view] [data-resource="review"], [data-studio-lower] [data-resource="review"]')`,
+					`!!document.querySelector('[data-explorer] [data-vcs-diff], [data-studio-drawer-view] [data-resource="review"]')`,
 				),
 				false,
 			);
-			if (mobile) await b.wait(`document.querySelector('${drawer}').getAttribute('aria-pressed')==='false'`);
+			if (mobile) await b.wait(`document.querySelector('${explorer}').getAttribute('aria-pressed')==='false'`);
 			else await visible(item);
 			for (const scheme of ["light", "dark"]) {
 				await b.colorScheme(scheme);
@@ -618,22 +623,13 @@ for (const mode of [
 			assert.deepEqual(b.errors, []);
 			return;
 		}
-		if (mode === "studio") await ui.open(`${base}?app=uesyn.studio.app`);
 		const show = (part) => ui.open(`${base}/-/~side/${part}`);
-		if (mode === "studio") {
-			// Workbench should integrate without a manual Filer assignment or pi.json.
-			await visible('[data-studio-lower="uesyn.explorer.tree"]');
-			await visible("[data-review-mode]");
-			assert.equal(
-				await b.evaluate(`document.querySelector('[data-studio-tool]').dataset.studioTool`),
-				"uesyn.explorer.tree",
-			);
-			assert.equal(await b.evaluate(`!!document.querySelector('[data-studio-tool^="uesyn.changes."]')`), false);
-		} else await show("uesyn.explorer.tree");
+		const showFile = (name) => {
+			const parts = route.format({ kind: "file", machine, path: join(folder, name) });
+			return show(`uesyn.viewers.resource/${parts.map(encodeURIComponent).join("/")}`);
+		};
 		if (media) {
-			const pdf = '[data-explorer] button[title$="/sample.pdf"]';
-			await visible(pdf);
-			await b.click(pdf);
+			await showFile("sample.pdf");
 			const canvas = '[data-viewer-media="pdf"] canvas';
 			await visible(canvas);
 			await b.click('[aria-label="Next page"]');
@@ -689,31 +685,28 @@ for (const mode of [
 				);
 				const png = await b.evaluate(`document.querySelector('${canvas}').toDataURL().split(',')[1]`);
 				await writeFile(join(folder, "sample.png"), Buffer.from(png, "base64"));
-				await show("uesyn.explorer.tree");
-				const image = '[data-explorer] button[title$="/sample.png"]';
-				await visible(image);
-				await b.click(image);
+				await showFile("sample.png");
 				const raster = '[data-viewer-media="image"] canvas';
 				await visible(raster);
 				const before = await b.box(raster);
-				await b.click('[aria-label="Zoom in"]');
+				await b.click('[data-resource="file"]:has([data-viewer-media="image"]) [aria-label="Zoom in"]');
 				assert.ok((await b.box(raster)).width > before.width);
 			}
 			assert.deepEqual(b.errors, []);
 			return;
 		}
 		const item = '[data-explorer] button[title$="/example.ts"]';
-		await visible(item);
 		if (mode === "studio") {
+			await ui.open(`${base}?app=uesyn.studio.app`);
+			await visible("[data-review-mode]");
+			await b.click("[data-explorer-mode]");
+			await visible(item);
 			await b.click('[data-explorer] button[title$="/broken-link"]');
 			await visible("[data-threads-link-error]");
-		}
-		await b.click(item);
-		if (mode === "studio")
-			await b.wait(
-				`document.querySelector('[data-explorer]')?.checkVisibility()&&!document.querySelector('[data-threads-link-error]')`,
-			);
-		if (mode === "explorer-only") {
+			await b.click(item);
+			await b.wait(`!document.querySelector('[data-threads-link-error]')`);
+		} else await showFile("example.ts");
+		if (mode === "viewer-only") {
 			await b.wait(`document.body.innerText.includes('value')`);
 			assert.deepEqual(b.errors, []);
 			return;
@@ -752,15 +745,6 @@ for (const mode of [
 			if (mode === "studio") {
 				await b.click('[data-explorer] button[title$="/NOTES"]');
 				await b.wait(`document.body.innerText.includes('other file')`);
-				// Right-click the inactive file. Copy the menu's path, not the active tab's.
-				await b.evaluate(`navigator.clipboard.writeText = async path => { window.copiedPath = path }`);
-				await b.evaluate(`[...document.querySelectorAll('[data-pane-title]')].find(el => el.textContent === 'example.ts')
-					.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))`);
-				const copy = '[data-tab-action="uesyn.viewers.copy-path"]';
-				await visible(copy);
-				await b.click(copy);
-				await b.wait(`window.copiedPath !== undefined`);
-				assert.equal(await b.evaluate(`window.copiedPath`), join(folder, "example.ts"));
 				await b.click(item);
 				await b.wait(`document.querySelector('[data-vcs-comment-text]')?.value === 'review this value'`);
 			}
@@ -780,7 +764,10 @@ for (const mode of [
 				await b.wait(`!document.querySelector('[data-probe-finish]')`);
 			}
 			await b.click('[data-resource="file"]:has([data-vcs-thread]) [data-threads-list]');
-			await b.wait(`document.querySelector('[data-threads-inbox]')?.innerText.includes('review this value')`);
+			if (mode === "studio") {
+				await b.click('[data-review-thread-file="example.ts"]');
+				await b.wait(`!document.querySelector('[data-review-thread-file]')`);
+			} else await b.wait(`document.querySelector('[data-threads-inbox]')?.innerText.includes('review this value')`);
 		} else await b.wait(`document.querySelector('[data-resource]')?.innerText.includes('value')`);
 		if (mode === "providers") {
 			assert.equal(await b.evaluate(`!!document.querySelector('[data-threads-inbox] textarea')`), false);
@@ -796,6 +783,24 @@ for (const mode of [
 			await visible('[data-resource="file"] [data-vcs-thread]');
 		}
 		if (mode === "studio") {
+			const wide = '[data-explorer] button[title$="/wide.ts"]';
+			const lines = `Array.from(document.querySelectorAll('[data-explorer] [data-vcs-diff]')).find(node => node.checkVisibility())`;
+			await b.click(wide);
+			await b.wait(`${lines}?.textContent.includes('x'.repeat(100))`);
+			await b.evaluate(`${lines}.scrollLeft = 180`);
+			await b.wait(`${lines}.scrollLeft === 180`);
+			await b.click('[data-explorer] button[title$="/sample.pdf"]');
+			await b.click('[data-explorer] [aria-label="Next page"]');
+			await b.click('[data-explorer] [aria-label="Zoom in"]');
+			await b.click("[data-explorer-close]");
+			await visible('[data-explorer-mode][aria-pressed="false"]');
+			await b.click("[data-explorer-mode]");
+			await visible('[data-explorer] [data-viewer-media="pdf"] canvas');
+			assert.equal(await b.evaluate(`document.querySelector('[data-explorer] input[name=page]').value`), "2");
+			assert.ok(await b.evaluate(`document.querySelector('[data-explorer]').innerText.includes('125%')`));
+			await b.click(wide);
+			await b.wait(`${lines}?.scrollLeft === 180`);
+			await b.click("[data-explorer-close]");
 			await b.click("[data-review-mode]");
 			await b.click('[data-review-path="example.ts"]');
 			await visible('[data-resource="review"] [data-vcs-thread]');
@@ -838,6 +843,15 @@ for (const mode of [
 			await b.click('[data-resource="diff"] [data-vcs-cancel]');
 		}
 		if (mode === "coding") {
+			// Right-click the inactive file. Copy the menu's path, not the active tab's.
+			await b.evaluate(`navigator.clipboard.writeText = async path => { window.copiedPath = path }`);
+			await b.evaluate(`[...document.querySelectorAll('[data-pane-title]')].find(el => el.textContent === 'example.ts')
+				.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))`);
+			const copy = '[data-tab-action="uesyn.viewers.copy-path"]';
+			await visible(copy);
+			await b.click(copy);
+			await b.wait(`window.copiedPath !== undefined`);
+			assert.equal(await b.evaluate(`window.copiedPath`), join(folder, "example.ts"));
 			await b.click('[data-resource="diff"] [data-vcs-line="old:1"]');
 			await b.type('[data-resource="diff"] [data-vcs-comment-text]', "old value");
 			await b.wait(`document.querySelector('[data-resource="diff"] header button')?.disabled`);

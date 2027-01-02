@@ -1,7 +1,13 @@
-.pane {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	min-block-size: 0;
-	min-inline-size: 0;
+.grip {
+	flex: none;
+	inline-size: var(--semantic-dimension-space-gap-small);
+	cursor: col-resize;
+	touch-action: none;
+}
+.grip:hover,
+.grip:focus-visible {
+	background: var(--semantic-color-border-secondary);
+}
+@media (max-width: 48rem) {
+	.grip { display: none; }
 }

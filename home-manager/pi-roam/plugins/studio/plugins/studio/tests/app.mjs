@@ -30,7 +30,7 @@ for (const git of [true, false]) {
       timeout: 160000,
     },
     async (t) => {
-      const plugins = [root, TEST_MODEL_PROVIDER];
+      const plugins = [root, TEST_MODEL_PROVIDER, resolve(import.meta.dirname, "fixtures/floating")];
       const page = await openPage(
         { plugins, viewport: DESKTOP, as: owner, ownServer: "Changes pi.json" },
         ctx,
@@ -41,7 +41,7 @@ for (const git of [true, false]) {
         JSON.stringify({
           kinds: {
             "uesyn.studio.defaults": {
-              value: { layout: { filer: "uesyn.explorer.tree", right: [] }, activityBar: { hidden: [] } },
+              value: { layout: { right: [] }, activityBar: { order: ["test.floating.launcher"], hidden: [] } },
             },
           },
         }),
@@ -59,7 +59,6 @@ for (const git of [true, false]) {
         run("init", "-qb", "main");
         run("commit", "--allow-empty", "-qm", "initial");
       }
-      for (let i = 0; i < 32; i++) writeFileSync(resolve(page.server.home, `source-${i}.txt`), "example");
       const project = await db.makeWorkspace(
         {
           workspace: db.pi,
@@ -167,7 +166,8 @@ for (const git of [true, false]) {
           `document.querySelector('[data-studio] [data-message]')?.textContent.includes('studio draft') || document.querySelector('[data-studio] [data-message]')?.value?.includes('studio draft')`,
         );
       }
-      await wait('[data-studio-tool="uesyn.explorer.tree"]');
+      await wait("[data-explorer-mode]");
+      await wait("[data-review-mode]");
       assert.equal(
         await b.evaluate(
           `!!document.querySelector('[data-studio-tool="pi.files.pane"],[data-studio-tool="pi.vcs.changes"],[data-studio-tool="uesyn.btw.pane"]')`,
@@ -179,32 +179,7 @@ for (const git of [true, false]) {
           `document.querySelector('[data-studio-area]').getBoundingClientRect().width > innerWidth / 2`,
         ),
       );
-      const lower = '[data-studio-lower="uesyn.explorer.tree"]';
-      const handle = lower + ' [role="separator"]';
-      const lowerBody = "[data-studio-lower-body]";
-      const scroller = lowerBody + " [data-threads-tree]";
-      await wait(lower + ' [data-explorer] button[title$="/source-0.txt"]');
       await b.wait(`!document.querySelector('[data-studio-edge="right"]')`);
-      const original = await b.box(lower);
-      await b.drag(handle, 155, original.y - 100);
-      await b.wait(
-        `document.querySelector('${lower}').getBoundingClientRect().height > ${original.height + 50}`,
-      );
-      await b.wait(
-        `document.querySelector('${scroller}').scrollHeight>document.querySelector('${scroller}').clientHeight`,
-      );
-      await b.evaluate(`document.querySelector('${scroller}').scrollTop=120`);
-      await b.click(lower + " button[aria-expanded]");
-      await wait(lowerBody + "[hidden]");
-      await b.click('[data-studio-tool="uesyn.explorer.tree"]');
-      await wait(lowerBody + ":not([hidden])");
-      assert.ok(await b.evaluate(`document.querySelector('${scroller}').scrollTop>0`));
-      await b.evaluate(`document.querySelector('${scroller}').scrollTop=0`);
-      await b.click('[data-studio-lower] [data-explorer] button[title$="/source-0.txt"]');
-      await wait("[data-pane-close]");
-      await wait(lower);
-      await b.click("[data-pane-close]");
-      await b.wait(`!document.querySelector('[data-pane-close]')`);
       await openLayout(b);
       if (git) {
         await chooseLayout(b, "center", "pi.debug.session-info");
@@ -231,20 +206,17 @@ for (const git of [true, false]) {
         await b.wait(
           `document.querySelector('[data-message]').textContent.includes('studio draft') || document.querySelector('[data-message]').value?.includes('studio draft')`,
         );
-        await openLayout(b);
-        await chooseLayout(b, "filer", "");
-        await closeLayout(b);
         await b.click(inboxButton);
         await wait(low);
         const full = await b.box(low);
         const area = await b.box("[data-studio-area]");
         assert.ok(full.height > area.height * 0.85);
-        const upper = '[data-pane-body][data-pane="side:uesyn.explorer.tree"]';
-        await b.click('[data-studio-tool="uesyn.explorer.tree"]');
+        const upper = '[data-pane-body][data-pane="side:test.floating.launcher"]';
+        await b.click('[data-studio-tool="test.floating.launcher"]');
         await wait(upper);
         assert.ok((await b.box(low)).y > (await b.box(upper)).y);
         assert.ok((await b.box(low)).height < full.height * 0.7);
-        await b.click('[data-pane-close="side:uesyn.explorer.tree"]');
+        await b.click('[data-pane-close="side:test.floating.launcher"]');
         await b.wait(
           `document.querySelector('${low}')?.getBoundingClientRect().height>${full.height * 0.85}`,
         );
@@ -253,7 +225,7 @@ for (const git of [true, false]) {
         await b.click(rightButton);
         await wait(low);
         assert.equal(await b.evaluate(`!!document.querySelector('${upper}')`), false);
-        await b.click('[data-studio-tool="uesyn.explorer.tree"]');
+        await b.click('[data-studio-tool="test.floating.launcher"]');
         await wait(upper);
         // A tab dragged from the center joins a real lower-right group.
         const dest = await b.box(low);
@@ -266,15 +238,11 @@ for (const git of [true, false]) {
         await b.wait(
           `document.querySelector('${upper}')?.getBoundingClientRect().height>${full.height * 0.85}`,
         );
-        await b.click('[data-pane-close="side:uesyn.explorer.tree"]');
+        await b.click('[data-pane-close="side:test.floating.launcher"]');
         await openLayout(b);
         await b.click('[data-studio-assigned="uesyn.threads.inbox"] button');
         await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       }
-      if (git) await chooseLayout(b, "filer", "uesyn.explorer.tree");
-      await wait('[data-studio-lower="uesyn.explorer.tree"]');
-      await chooseLayout(b, "filer", "");
-      await b.wait(`!document.querySelector('[data-studio-lower]')`);
       await chooseLayout(b, "bottom", "uesyn.threads.inbox");
       await wait('[data-studio-assigned="uesyn.threads.inbox"] button');
       await chooseLayout(b, "right", "pi.debug.session-info");
@@ -319,31 +287,31 @@ for (const git of [true, false]) {
       await b.click('[data-pane-close="side:pi.terminals.pane"]');
       await b.wait(`!document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')`);
       await b.wait(`!document.querySelector('${bottomPanel}')`);
-      await b.click('[data-studio-tool="uesyn.explorer.tree"]');
+      await b.click('[data-studio-tool="test.floating.launcher"]');
       await wait(rightPanel + '[aria-expanded="true"]');
       await b.click('[data-studio-tool="pi.debug.session-info"]');
       await wait('[data-pane-tab="side:pi.debug.session-info"]');
       const infoTab = '[data-pane-tab="side:pi.debug.session-info"]';
-      assert.equal((await b.box(infoTab)).y, (await b.box('[data-pane-tab="side:uesyn.explorer.tree"]')).y);
+      assert.equal((await b.box(infoTab)).y, (await b.box('[data-pane-tab="side:test.floating.launcher"]')).y);
       await b.click('[data-pane-close="side:pi.debug.session-info"]');
-      await b.click('[data-pane-close="side:uesyn.explorer.tree"]');
+      await b.click('[data-pane-close="side:test.floating.launcher"]');
       await b.wait(`!document.querySelector('[data-pane-close]')`);
       await openLayout(b);
       await b.click('[data-studio-assigned="uesyn.threads.inbox"] button');
       await b.click('[data-studio-assigned="pi.debug.session-info"] button');
       await closeLayout(b);
-      // Opening Explorer must not reuse the last active group, even when a
+      // Opening the launcher must not reuse the last active group, even when a
       // bottom-only layout has been folded.
       await b.click('[data-studio-terminal]');
       await wait(bottomPanel + '[aria-expanded="true"]');
-      const fileTool = '[data-studio-tool="uesyn.explorer.tree"]';
+      const launcherTool = '[data-studio-tool="test.floating.launcher"]';
       for (const folded of [false, true]) {
         if (folded) {
           await b.click(bottomPanel);
           await wait(bottomPanel + '[aria-expanded="false"]');
         }
         // An unassigned beside shortcut creates the missing right split
-        // directly, without opening Explorer or disturbing Terminal.
+        // directly, without opening the launcher or disturbing Terminal.
         const shortcut = "uesyn.threads.inbox";
         const tool = `[data-studio-tool="${shortcut}"]`;
         await b.click(tool);
@@ -352,26 +320,26 @@ for (const git of [true, false]) {
         const tab = await b.box(`[data-pane-tab="side:${shortcut}"]`);
         assert.ok(tab.x > chat.x && tab.y === chat.y);
         assert.equal(
-          await b.evaluate(`!!document.querySelector('[data-pane-tab="side:uesyn.explorer.tree"]')`),
+          await b.evaluate(`!!document.querySelector('[data-pane-tab="side:test.floating.launcher"]')`),
           false,
         );
         await wait(bottomPanel + `[aria-expanded="${!folded}"]`);
         await b.click(tool);
         await b.wait(`!document.querySelector('${rightPanel}')`);
-        await b.click(fileTool);
+        await b.click(launcherTool);
         await wait(rightPanel + '[aria-expanded="true"]');
-        await wait(fileTool + "[data-focused]");
+        await wait(launcherTool + "[data-focused]");
         await b.wait(
-          `document.activeElement?.closest('[data-pane-body]')?.dataset.pane === 'side:uesyn.explorer.tree'`,
+          `document.activeElement?.closest('[data-pane-body]')?.dataset.pane === 'side:test.floating.launcher'`,
         );
         assert.equal(
           await b.evaluate(`document.querySelector('${bottomPanel}').getAttribute('aria-expanded')`),
           String(!folded),
         );
         const chatBox = await b.box('[data-pane-tab="transcript"]');
-        const filesBox = await b.box('[data-pane-tab="side:uesyn.explorer.tree"]');
-        assert.ok(filesBox.x > chatBox.x && filesBox.y === chatBox.y);
-        await b.click(fileTool);
+        const launcherBox = await b.box('[data-pane-tab="side:test.floating.launcher"]');
+        assert.ok(launcherBox.x > chatBox.x && launcherBox.y === chatBox.y);
+        await b.click(launcherTool);
         await b.wait(`!document.querySelector('${rightPanel}')`);
       }
       await b.click(bottomPanel);
@@ -379,10 +347,10 @@ for (const git of [true, false]) {
       await wait('[data-studio-terminal][data-focused]');
       await b.click('[data-pane-close="side:pi.terminals.pane"]');
       await b.wait(`!document.querySelector('${bottomPanel}')`);
-      await b.click('[data-studio-tool="uesyn.explorer.tree"]');
-      await wait('[data-studio-area="side:uesyn.explorer.tree"]');
+      await b.click('[data-studio-tool="test.floating.launcher"]');
+      await wait('[data-studio-area="side:test.floating.launcher"]');
       await b.click('[data-studio-terminal]');
-      await wait('[data-studio-view="uesyn.explorer.tree"]');
+      await wait('[data-studio-view="test.floating.launcher"]');
       await wait('[data-studio-area="side:pi.terminals.pane"]');
       // A panel is the whole split, not its default tab. Verify actual
       // geometry and preserved tab nodes, not just the button indicators.
@@ -402,7 +370,7 @@ for (const git of [true, false]) {
       const originalTabs = await b.evaluate(
         `Array.from(document.querySelectorAll('[data-pane-tab]'),e=>e.dataset.paneTab)`,
       );
-      assert.ok(originalTabs.includes("side:uesyn.explorer.tree") && originalTabs.includes(inboxPane));
+      assert.ok(originalTabs.includes("side:test.floating.launcher") && originalTabs.includes(inboxPane));
       await b.click(rightPanel);
       await wait(rightPanel + '[aria-expanded="false"]');
       await shown(inboxPane, false);
@@ -444,43 +412,43 @@ for (const git of [true, false]) {
       await shown(inboxPane, true);
       await wait(rightPanel + '[aria-expanded="true"]');
       if (git) {
-        // Move Explorer below Chat. The right panel now contains only Threads,
-        // and the bottom panel must fold both Explorer and Terminals together.
+        // Move the launcher below Chat. The right panel now contains only Threads,
+        // and the bottom panel must fold both the launcher and Terminals together.
         const zone = await b.box(body(term));
-        const fileTab = '[data-pane-tab="side:uesyn.explorer.tree"]';
+        const launcherTab = '[data-pane-tab="side:test.floating.launcher"]';
         const termTab = '[data-pane-tab="side:pi.terminals.pane"]';
-        await b.drag(fileTab, zone.x + zone.width / 2, zone.y + zone.height / 2);
+        await b.drag(launcherTab, zone.x + zone.width / 2, zone.y + zone.height / 2);
         await b.wait(
-          `document.querySelector('${fileTab}')?.getBoundingClientRect().top === document.querySelector('${termTab}')?.getBoundingClientRect().top`,
+          `document.querySelector('${launcherTab}')?.getBoundingClientRect().top === document.querySelector('${termTab}')?.getBoundingClientRect().top`,
         );
         await b.click(bottomPanel);
         await shown(inboxPane, true);
-        for (const tab of [fileTab, termTab])
+        for (const tab of [launcherTab, termTab])
           await b.wait(`document.querySelector('${tab}')?.checkVisibility() !== true`);
         await b.click(rightPanel);
         await shown(inboxPane, false);
         await b.click(bottomPanel);
-        for (const tab of [fileTab, termTab])
+        for (const tab of [launcherTab, termTab])
           await b.wait(`document.querySelector('${tab}')?.checkVisibility()`);
         await b.click(rightPanel);
         await shown(inboxPane, true);
-        // Explorer is a singleton. Closing the last right tab must not let
-        // the right control reopen or move the bottom group's Explorer.
+        // The launcher is a singleton. Closing the last right tab must not let
+        // the right control reopen or move the bottom group's launcher.
         await b.click('[data-pane-tab="side:uesyn.threads.inbox"]');
         await wait(inbox + "[data-focused]");
         await b.click(inbox);
         await b.wait(`!document.querySelector('${rightPanel}')`);
         await wait(bottomPanel + '[aria-expanded="true"]');
-        await wait(fileTab);
+        await wait(launcherTab);
         await b.click(`[data-studio-close]:not([data-studio-close="${id}"])`);
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 1`);
       }
       await openLayout(b);
       await wait("[data-studio-layout]");
       await b.click("[data-studio-disclosure=shortcuts]");
-      await b.click('[aria-label="Move down: Explorer"]');
+      await b.click('[aria-label="Move down: Open Files"]');
       await b.wait(
-        `document.querySelectorAll('[data-studio-tool]')[1]?.dataset.studioTool === 'uesyn.explorer.tree'`,
+        `document.querySelectorAll('[data-studio-tool]')[1]?.dataset.studioTool === 'test.floating.launcher'`,
       );
       assert.deepEqual(page.server.pageErrors, []);
       await closeLayout(b);
@@ -497,9 +465,6 @@ for (const git of [true, false]) {
       await b.wait(
         `document.querySelector('[data-pane-tab="side:pi.terminals.pane"]')?.checkVisibility() !== true`,
       );
-      await openLayout(b);
-      await b.wait(`document.querySelector('[data-studio-picker="filer"]')?.textContent.includes('Off')`);
-      await closeLayout(b);
       if (git) {
         await startSession();
         await b.wait(`document.querySelectorAll('[data-studio-tab]').length === 2`);

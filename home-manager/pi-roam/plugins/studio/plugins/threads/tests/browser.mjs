@@ -1,10 +1,11 @@
+import { studioRoot } from "../../studio/tests/fixtures/studio.mjs";
 import { fixtureGit, subset, workingDiff } from "../../../tests/review.mjs";
 import { example } from "../../../review-sdk/tests/pdf.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, pathSegments } from "@earendil-works/pi-roam/v1";
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
@@ -24,7 +25,7 @@ test(
 	"Page 2 selection stays hidden from the agent until Send, then reaches the agent as an image",
 	{ skip: BROWSER_SKIP, timeout: 100000 },
 	async (t) => {
-		const root = await subset(t, ["threads", "explorer", "viewers"]);
+		const root = await subset(t, ["threads", "viewers"]);
 		const ui = await openPage(
 			{
 				plugins: [root, TEST_MODEL_PROVIDER],
@@ -36,10 +37,8 @@ test(
 		);
 		t.after(() => ui.close(context));
 		const { browser: b, as: user, server } = ui;
-		await writeFile(join(server.home, ".tree-hidden"), "hidden");
 		await mkdir(join(server.home, "nested"));
 		await writeFile(join(server.home, "nested", "example.pdf"), example());
-		await writeFile(join(server.home, "example.png"), "");
 		const { pi, machine } = await server.host.root(
 			async (ctx) => ({
 				machine: (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
@@ -50,32 +49,8 @@ test(
 		const h = await testHarness(server, { plugins: [root], location: { machine, folder: server.home } }, context);
 		t.after(() => h.close(context));
 		const { session } = h;
-		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
-		const nested = '[data-threads-tree] button[title$="/nested"]';
-		await b.wait(`!!document.querySelector('${nested}')`);
-		assert.equal(await b.evaluate(`document.body.innerText.includes("example.pdf")`), false);
-		const hidden = `!!document.querySelector('[data-threads-tree] button[title$="/.tree-hidden"]')`;
-		assert.equal(await b.evaluate(hidden), false);
-		await b.click("[data-threads-hidden]");
-		await b.wait(hidden);
-		assert.equal(
-			await b.evaluate(`document.querySelector('[data-threads-hidden]').getAttribute('aria-pressed')`),
-			"true",
-		);
-		await b.reload();
-		await b.wait(hidden);
-		await b.click("[data-threads-hidden]");
-		await b.wait(`!(${hidden}) && !!document.querySelector('${nested}')`);
-		await b.click(nested);
-		await b.wait(`document.body.innerText.includes("example.pdf")`);
-		await b.click(nested);
-		await b.wait(`!document.body.innerText.includes("example.pdf")`);
-		await b.click(nested);
-		await b.wait(`document.body.innerText.includes("example.pdf")`);
-		await b.evaluate(
-			`[...document.querySelectorAll("*")].find(e=>e.childElementCount===0 && e.textContent==="example.pdf").click()`,
-		);
-
+		const openFile = (file) => ui.open(`/w/${pi}/${session}/-/~side/uesyn.viewers.resource/file/${machine}/${pathSegments(file).map(encodeURIComponent).join("/")}`);
+		await openFile(join(server.home, "nested", "example.pdf"));
 		const canvas = "[data-viewer-media] canvas";
 		await b.click('[aria-label="Next page"]');
 		await b.wait(
@@ -175,16 +150,14 @@ test(
 		assert.equal(await b.evaluate(`document.querySelector("${canvas}")===null`), true);
 		const path = join(server.home, "example.png");
 		await writeFile(path, Buffer.from(png, "base64"));
-		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
-		await b.wait(`document.body.innerText.includes("example.png")`);
-		await b.evaluate(
-			`[...document.querySelectorAll("*")].find(e=>e.childElementCount===0 && e.textContent==="example.png").click()`,
-		);
+		await openFile(path);
 		await b.wait(`document.querySelector('[data-viewer-media="image"] canvas')?.width>0`);
-		await b.click('[aria-label="Zoom in"]');
-		const zoomed = await b.box(canvas);
+		const image = '[data-resource="file"]:has([data-viewer-media="image"])';
+		await b.click(`${image} [aria-label="Zoom in"]`);
+		const raster = '[data-viewer-media="image"] canvas';
+		const zoomed = await b.box(raster);
 		assert.ok(zoomed.width > rect.width);
-		await b.drag(canvas, zoomed.x + 5, zoomed.y + 5);
+		await b.drag(raster, zoomed.x + 5, zoomed.y + 5);
 		await b.type("[data-vcs-comment-text]", "Changed file");
 		await writeFile(path, Buffer.alloc(Buffer.from(png, "base64").length)); // Same size, different contents.
 		await b.click("[data-vcs-comment-save]");
@@ -265,16 +238,17 @@ test("Expand context across layouts, preserve typed text and reject changed diff
 });
 
 test(
-	"Explorer tree refresh, keyboard navigation, text drag and immediate delivery",
+	"Explorer tree refresh, keyboard navigation and symlink handling",
 	{ skip: BROWSER_SKIP, timeout: 100000 },
 	async (t) => {
-		const root = await subset(t, ["threads", "explorer"]);
+		const root = studioRoot;
 		const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
 		t.after(() => ui.close(context));
 		const { browser: b, server } = ui;
 		const folder = join(server.home, "project");
 		const nested = join(folder, "nested");
 		await mkdir(nested, { recursive: true });
+		await writeFile(join(folder, ".tree-hidden"), "hidden");
 		await writeFile(join(nested, "a.txt"), "first");
 		await symlink("missing.txt", join(folder, "broken-link"));
 		await symlink("nested/a.txt", join(folder, "file-link"));
@@ -288,7 +262,8 @@ test(
 		const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
 		t.after(() => h.close(context));
 		const { session } = h;
-		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
+		await ui.open(`/w/${pi}/${session}?app=uesyn.studio.app`);
+		await b.click("[data-explorer-mode]");
 		const tree = "[data-threads-tree]";
 		const row = (name) => `${tree} [role=treeitem][title$="/${name}"]`;
 		const shown = (selector) => `!!document.querySelector('${selector}')`;
@@ -296,6 +271,17 @@ test(
 			for (const type of ["keyDown", "keyUp"]) await b.call("Input.dispatchKeyEvent", { type, key, code: key });
 		};
 		await b.wait(shown(row("nested")));
+		const hidden = shown(row(".tree-hidden"));
+		assert.equal(await b.evaluate(hidden), false);
+		await b.click("[data-threads-hidden]");
+		await b.wait(hidden);
+		await b.click("[data-explorer-close]");
+		await b.wait(`!(${shown(tree)})`);
+		await b.reload();
+		await b.click("[data-explorer-mode]");
+		await b.wait(hidden);
+		await b.click("[data-threads-hidden]");
+		await b.wait(`!(${hidden})`);
 		await b.click(row("broken-link"));
 		await b.wait(shown("[data-threads-link-error]"));
 		await b.evaluate(`document.querySelector('${row("nested")}').focus()`);
@@ -311,9 +297,59 @@ test(
 		await writeFile(join(nested, "sample.txt"), "one\ntwo\nthree\nfour\nfive\n");
 		await b.click("[data-threads-refresh]");
 		await b.wait(shown(row("updated.txt")) + " && " + shown(row("sample.txt")));
-		await b.click(row("sample.txt"));
-		// Without Viewers, Explorer opens the standard Files pane. The Inbox
-		// commands must bind the current session even before it has been opened.
+		// Native buttons must not add a border to every row or push refresh onto a second line.
+		assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('${row("a.txt")}')).borderTopWidth`), "0px");
+		await b.click(row("nested"));
+		await b.wait(`!(${shown(row("sample.txt"))})`);
+		await b.wait(shown(row("nested") + "[aria-expanded=false]"));
+		await b.click(row("nested"));
+		await b.wait(shown(row("a.txt")));
+		await b.wait(shown(row("sample.txt")));
+		assert.equal(await b.evaluate(`document.querySelector('${row("sample.txt")}').innerText.trim()`), "sample.txt");
+		await b.click(row("file-link"));
+		await b.wait(`document.querySelector('[data-explorer] [data-resource="file"]')?.innerText.includes('first')`);
+		await b.size(PHONE);
+		await b.click("[data-explorer-back]");
+		await b.wait(shown(row("nested")));
+		for (const viewport of [PHONE, DESKTOP]) {
+			await b.size(viewport);
+			for (const value of ["dark", "light"]) {
+				await b.call("Emulation.setEmulatedMedia", {
+					features: [{ name: "prefers-color-scheme", value }],
+				});
+				const hidden = await b.box("[data-threads-hidden]");
+				const refresh = await b.box("[data-threads-refresh]");
+				assert.equal(hidden.y, refresh.y);
+			}
+		}
+	},
+);
+
+test(
+	"Text drag and immediate delivery through the standard Files pane without Viewers",
+	{ skip: BROWSER_SKIP, timeout: 100000 },
+	async (t) => {
+		const root = await subset(t, ["threads"]);
+		const ui = await openPage({ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
+		t.after(() => ui.close(context));
+		const { browser: b, server } = ui;
+		const folder = join(server.home, "project");
+		await mkdir(folder);
+		const file = join(folder, "sample.txt");
+		await writeFile(file, "one\ntwo\nthree\nfour\nfive\n");
+		const { pi, machine } = await server.host.root(
+			async (ctx) => ({
+				machine: (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
+				pi: await (await ctx.get(Things, {})).pi({}, ctx),
+			}),
+			context,
+		);
+		const h = await testHarness(server, { plugins: [root], location: { machine, folder } }, context);
+		t.after(() => h.close(context));
+		const { session } = h;
+		await ui.open(`/w/${pi}/${session}/-/~side/pi.files.file/${machine}/${pathSegments(file).map(encodeURIComponent).join("/")}`);
+		const shown = (selector) => `!!document.querySelector('${selector}')`;
+		// The standard Files pane must bind the current session before Inbox has been opened.
 		await b.click("[data-files-viewers]");
 		await b.click('[data-files-viewer="uesyn.threads.source"]');
 		const line = (n) => `[data-vcs-line="new:${n}"]`;
@@ -360,34 +396,5 @@ test(
 		await b.wait(`document.body.innerText.includes("Remove this reply?")`);
 		await b.click("[data-things-confirm-go]");
 		await b.wait(`!(${shown(`${thread} [data-vcs-comment="${comment}"]`)}) && ${shown(thread)}`);
-
-		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
-		await b.wait(shown(row("nested")));
-		await b.click(row("nested"));
-		await b.wait(shown(row("a.txt")));
-		// Native buttons must not add a border to every row or push refresh onto a second line.
-		assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('${row("a.txt")}')).borderTopWidth`), "0px");
-		await b.click(row("nested"));
-		await b.wait(`!(${shown(row("sample.txt"))})`);
-		await b.wait(shown(row("nested") + "[aria-expanded=false]"));
-		await b.click(row("nested"));
-		await b.wait(shown(row("a.txt")));
-		await b.wait(shown(row("sample.txt")));
-		assert.equal(await b.evaluate(`document.querySelector('${row("sample.txt")}').innerText.trim()`), "sample.txt");
-		await b.click(row("file-link"));
-		await b.wait(`document.querySelector('[data-files-shown]')?.innerText.includes('first')`);
-		await ui.open(`/w/${pi}/${session}/-/~side/uesyn.explorer.tree`);
-		await b.wait(shown(row("nested")));
-		for (const viewport of [PHONE, DESKTOP]) {
-			await b.size(viewport);
-			for (const value of ["dark", "light"]) {
-				await b.call("Emulation.setEmulatedMedia", {
-					features: [{ name: "prefers-color-scheme", value }],
-				});
-				const hidden = await b.box("[data-threads-hidden]");
-				const refresh = await b.box("[data-threads-refresh]");
-				assert.equal(hidden.y, refresh.y);
-			}
-		}
 	},
 );

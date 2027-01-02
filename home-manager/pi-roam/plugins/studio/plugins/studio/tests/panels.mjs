@@ -33,6 +33,13 @@ function valid(l) {
   assert.equal(l.views.length + 1, panesOf(l.tree).length);
   assert.ok(!hidden(l, l.focus));
 }
+test("Restoring an old session removes only the retired Explorer pane", () => {
+  const base = open(initial, terminal, "bottom");
+  const old = open(base, side("uesyn.explorer.tree"), "right");
+  const restored = parseLayout(old);
+  valid(restored);
+  assert.deepEqual(restored.views, base.views);
+});
 test("Empty edges cannot be toggled, even after closing the last tab", () => {
   assert.deepEqual(foldHandles(initial), []);
   for (const edge of ["right", "bottom"]) {

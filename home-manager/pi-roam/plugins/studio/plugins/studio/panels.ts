@@ -21,11 +21,11 @@ import {
   type PaneId,
   type PaneNode,
 } from "@earendil-works/pi-roam/v1/web/layout";
-import type { SideOpenOptions } from "@earendil-works/pi-roam/v1/web/transcript";
-import type { Side } from "./lower.tsx";
+import type { SessionPart, SideOpenOptions } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { Edge } from "./placement.ts";
 import type { Zone } from "./view-preferences.ts";
 
+export type Side = Extract<SessionPart, { slot: "side" }>;
 export const chat = "transcript" as PaneId;
 export type View = {
   dialog?: true;
@@ -97,7 +97,7 @@ export function parseLayout(value: unknown): Layout | undefined {
   }
   if (ids.size) return;
   const { mobile, mobilePins } = value as Layout;
-  return tidy({
+  const restored = tidy({
     ...(strings(mobilePins)
       ? {
           mobilePins: [...new Set(mobilePins)].filter(
@@ -114,6 +114,9 @@ export function parseLayout(value: unknown): Layout | undefined {
     center,
     lower: typeof lower === "string" ? lower : null,
   });
+  // A stored Explorer tab no longer has a side part to render.
+  const stale = stored.filter((v) => v.part === "uesyn.explorer.tree").map((v) => v.pane);
+  return stale.length ? close(restored, stale) : restored;
 }
 export const layoutSlot = plugin("uesyn.studio").pageSlot<Layout>("layout", {
   initial,

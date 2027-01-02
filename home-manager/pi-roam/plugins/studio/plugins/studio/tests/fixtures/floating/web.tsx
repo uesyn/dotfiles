@@ -3,7 +3,7 @@ import { FolderIcon, plugin as web } from "@earendil-works/pi-roam/v1/web";
 import { FilesPane } from "@earendil-works/pi-roam/v1/web/files";
 import { SessionParts, sidePart, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 
-const messages = plugin("test.floating").messages({ en: { title: "Open Filer" } });
+const messages = plugin("test.floating").messages({ en: { title: "Open Files" } });
 function Launcher() {
   const side = useSessionSide();
   return (
@@ -11,8 +11,8 @@ function Launcher() {
       <button data-launch-background="" onClick={() => side?.open(FilesPane, undefined, { focus: false })}>
         Open in background
       </button>
-      <button data-launch-filer="" onClick={() => side?.open(FilesPane)}>
-        Reveal Filer
+      <button data-launch-files="" onClick={() => side?.open(FilesPane)}>
+        Reveal Files
       </button>
     </>
   );

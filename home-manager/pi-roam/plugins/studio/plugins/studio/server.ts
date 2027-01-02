@@ -1,20 +1,19 @@
 import { defineFacet, method } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Preferences as PersonPreferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { PersonalSettings, Defaults, fields, Preferences } from "./defaults.ts";
+import { PersonalSettings, Defaults, fields, Preferences, migratePreferences } from "./defaults.ts";
 import { studio } from "./plugin.ts";
 
 const saved = studio.document("preferences", {
-  version: 2,
-  // Version 2 only widens the icon choices. Chord validates the migrated value.
-  migrate: (old) => old as Preferences,
+  version: 3,
+  migrate: migratePreferences,
   schema: Preferences,
   persist: true,
   checkpointWhen: () => true,
   initial: () => ({}),
 });
 const store = studio.local("defaults-store", {
-  version: 1,
+  version: 2,
   params: {},
   members: { preferences: Preferences, update: method(Preferences) },
 });

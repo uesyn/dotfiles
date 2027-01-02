@@ -1,0 +1,8 @@
+{
+  "name": "test.previews",
+  "version": "0.1.0",
+  "title": "Preview test links",
+  "description": "Open file previews from the session header.",
+  "icon": "code",
+  "requires": ["pi.sessions", "pi.transcript", "uesyn.viewers"]
+}

@@ -185,16 +185,14 @@ function Shell({
     };
   }, [phone, shell]);
   const [terminalSlot, setTerminalSlot] = useState<HTMLDivElement | null>(null);
-  const [lower, setLower] = useState<HTMLDivElement | null>(null);
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const [personal, fold] = usePageSlot(slots.collapsed);
   const { sidebar } = useDefaults();
   const folded = personal ?? sidebar?.collapsed ?? false;
   const [drawerButton, setDrawerButton] = useState<HTMLDivElement | null>(null);
-  const [drawer, setDrawer] = useState<"sessions" | "filer" | null>(active ? null : "sessions");
-  const showMobileList = (show: boolean) => setDrawer(show ? "sessions" : null);
-  const visible = phone ? drawer !== null : !folded;
-  useEffect(() => setDrawer(active ? null : "sessions"), [active, phone]);
+  const [listOpen, showMobileList] = useState(!active);
+  const visible = phone ? listOpen : !folded;
+  useEffect(() => showMobileList(!active), [active, phone]);
   const add = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [reveal, requestReveal] = useState(0);
@@ -302,9 +300,9 @@ function Shell({
     <IconButton
       className={mobileStyles.toggle}
       data-studio-toggle=""
-      aria-pressed={drawer === "sessions"}
+      aria-pressed={listOpen}
       aria-label={t("toggle")}
-      onClick={() => showMobileList(drawer !== "sessions")}
+      onClick={() => showMobileList(!listOpen)}
     >
       <MenuIcon />
     </IconButton>
@@ -381,35 +379,28 @@ function Shell({
         data-studio-sidebar=""
         hidden={!visible}
       >
-        <div className={styles.sessionList} hidden={phone && drawer === "filer"}>
-          <Sessions
-            root={root}
-            parentPath={path.slice(0, base).map((step) => step.workspace)}
-            target={{
-              selected: standalone?.thing,
-              openSide: session
-                ? (id) => {
-                    requestSide({ session, thing: id });
-                    showMobileList(false);
-                  }
-                : undefined,
-              onSelect: () => showMobileList(false),
-              onRemoved: (id) => {
-                if (session === id) close(id, "delete");
-              },
-              button: add,
-              place: path.at(session ? -2 : -1)?.workspace ?? root,
-              reveal,
-            }}
-            active={path.map((step) => step.workspace)}
-          />
-          {phone && settings && <div className={styles.drawerFooter}>{settings}</div>}
-        </div>
-        <div
-          className={phone ? styles.mobileFiler : styles.lowerSlot}
-          hidden={phone && drawer !== "filer"}
-          ref={setLower}
+        <Sessions
+          root={root}
+          parentPath={path.slice(0, base).map((step) => step.workspace)}
+          target={{
+            selected: standalone?.thing,
+            openSide: session
+              ? (id) => {
+                  requestSide({ session, thing: id });
+                  showMobileList(false);
+                }
+              : undefined,
+            onSelect: () => showMobileList(false),
+            onRemoved: (id) => {
+              if (session === id) close(id, "delete");
+            },
+            button: add,
+            place: path.at(session ? -2 : -1)?.workspace ?? root,
+            reveal,
+          }}
+          active={path.map((step) => step.workspace)}
         />
+        {phone && settings && <div className={styles.drawerFooter}>{settings}</div>}
         {!phone && grip}
       </div>
       <div className={styles.editor} inert={phone && visible}>
@@ -439,18 +430,7 @@ function Shell({
               }}
               rail={area}
               terminalSlot={terminalSlot}
-              lower={lower}
-              drawer={
-                phone
-                  ? {
-                      button: drawerButton,
-                      shown: drawer === "filer",
-                      show: (show) => setDrawer(show ? "filer" : null),
-                    }
-                  : undefined
-              }
-              sidebarVisible={visible}
-              revealSidebar={() => fold(false)}
+              drawer={phone ? { button: drawerButton, close: () => showMobileList(false) } : undefined}
             />
           </div>
         ) : standalone ? (

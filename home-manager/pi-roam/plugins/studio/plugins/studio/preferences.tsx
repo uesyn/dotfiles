@@ -46,7 +46,7 @@ import {
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import { iconNames, PersonalSettings, type Personal, Defaults, type Preferences } from "./defaults.ts";
-import type { Side } from "./lower.tsx";
+import type { Side } from "./panels.ts";
 
 const Choices = createContext<Personal>({});
 export function usePersonal() {
@@ -108,14 +108,12 @@ export const slots = {
     initial: null,
     stored: { version: 1, schema: nullable(bool()) },
   }),
-  lowerHeight: size("lower-height"),
 };
 export function useReset() {
   const host = useHost();
   return () => {
     slotOf(host, slots.width).remove();
     slotOf(host, slots.collapsed).remove();
-    slotOf(host, slots.lowerHeight).remove();
   };
 }
 // Google Material Symbols (Apache-2.0), paths repackaged by Elanor.

@@ -12,10 +12,8 @@
         sidebar = {
           width = 260;
           collapsed = false;
-          lowerHeight = 44;
         };
         sessions.showBranches = true;
-        # Use Studio’s own Explorer, Changes and Btw defaults.
         layout = {
           below = [ "pi.debug.session-info" ];
           bottom = [ "pi.terminals.pane" ];

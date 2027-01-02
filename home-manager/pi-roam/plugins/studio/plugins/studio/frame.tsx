@@ -1,5 +1,5 @@
-import { ReviewMode } from "../../review-sdk/contract.web.ts";
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { ExplorerMode, ReviewMode, type ModeProps } from "../../review-sdk/contract.web.ts";
+import { Button } from "@earendil-works/elanor-react";
 import { SessionElevations, NO_TIME, type SessionId, type ThingId } from "@earendil-works/pi-roam/v1";
 import { messages as codingMessages } from "@earendil-works/pi-roam/v1/coding";
 import { ShownThings } from "@earendil-works/pi-roam/v1/harness";
@@ -7,7 +7,6 @@ import { AgentConversation, SessionPresence } from "@earendil-works/pi-roam/v1/s
 import {
   createPortal,
   useComponent,
-  CommandScope,
   useAction,
   Menu,
   BoltIcon,
@@ -16,7 +15,6 @@ import {
   slotOf,
   useEvents,
   useHost,
-  useMessageText,
   useHeld,
   useMessages,
   usePageSlot,
@@ -26,7 +24,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
 import {
-  useConversationLocation,
   MainConversationOf,
   NOT_TOLD,
   SessionPlaceCommands,
@@ -39,7 +36,7 @@ import {
   SubagentPane,
 } from "@earendil-works/pi-roam/v1/web/subagents";
 import { TargetCommands } from "@earendil-works/pi-roam/v1/web/things";
-import { groupOf, PaneShown, type PaneGroupId } from "@earendil-works/pi-roam/v1/web/layout";
+import { groupOf, type PaneGroupId } from "@earendil-works/pi-roam/v1/web/layout";
 import {
   SessionParts,
   SessionSideProvider,
@@ -76,17 +73,14 @@ import {
   applyCenter,
   chat,
   layoutSlot,
-  close,
   open,
   show,
   find,
-  dismissDialog,
   selectMobile,
-  route,
+  type Side,
 } from "./panels.ts";
-import { LowerPane, type Side } from "./lower.tsx";
-import { zones, files, explorer, revealExplorer } from "./view-preferences.ts";
-import { usePlacement } from "./placement.ts";
+import { zones } from "./view-preferences.ts";
+import { useDestinations } from "./placement.ts";
 import type { Drawer } from "./mobile.tsx";
 import { Views } from "./views.tsx";
 import { messages } from "./messages.ts";
@@ -136,34 +130,17 @@ function Area({
   const [layout, edit] = usePageSlot(layoutSlot, session);
   const { drawer } = targets;
   const phone = !!drawer;
+  const Explorer = useComponent(ExplorerMode);
   const Review = useComponent(ReviewMode);
-  const reviewTarget = drawer ? drawer.button : targets.terminalSlot;
-  const text = useMessageText();
+  const modeTarget = drawer ? drawer.button : targets.terminalSlot;
+  const mode: ModeProps = {
+    session, conversation, compact: phone,
+    renderLauncher: (button) => modeTarget && createPortal(button, modeTarget),
+  };
   const { entries, menu, singles } = useTools(parts);
-  const placement = usePlacement(singles, session);
+  const { plans } = useDestinations(singles);
   const shortcuts = useShortcuts(menu, phone);
-  const { plans, left, closed, setClosed } = placement;
-  // Phone owns the configured singleton even when it is already a desktop
-  // tab. Use that tab's route without moving it out of its desktop group.
-  const embedded = targets.lower
-    ? singles.find((p) => p.part === left && (phone || !find(layout, p)))
-    : undefined;
-  const existing = embedded && find(layout, embedded);
-  const [visited, visit] = useState<string>();
-  useEffect(() => {
-    if (drawer?.shown && embedded) visit(embedded.part);
-  }, [drawer?.shown, embedded?.part]);
-  const [filer, setFiler] = useState<{ part: string; piece: readonly string[] }>();
   const ready = useDefaultsReady();
-  // A dismissed Explorer dialog must not permanently block a new Filer assignment.
-  const formerDialog = layout.views.find(
-    (v) => v.dialog && v.part === left && v.pane !== layout.activeDialog,
-  );
-  useEffect(() => {
-    if (!ready || phone || !formerDialog) return;
-    setFiler({ part: left, piece: formerDialog.piece });
-    edit((old) => close(old, [formerDialog.pane]));
-  }, [ready, phone, formerDialog, left, edit]);
   // Remember which defaults this session has already seen: closing or
   // dragging a configured tab is not an invitation to create it again.
   const center = plans.center;
@@ -174,35 +151,12 @@ function Area({
       edit((old) => (old === layout ? next : applyCenter(old, center.configured, center.targets)));
   }, [ready, center, layout, edit]);
   function launch(item: Side | ThingId, value?: unknown, options?: SideOpenOptions, group?: PaneGroupId) {
-    if (drawer && targets.sidebarVisible && item !== embedded && options?.focus !== false) drawer.show(false);
+    if (drawer && options?.focus !== false) drawer.close();
     if (typeof item === "string") {
       edit((old) => open(old, item, group ?? "right", options, undefined, phone));
       return;
     }
-    // An explicit group + takes precedence over the sidebar default. The
-    // single Filer instance yields to that tab until the tab is closed.
-    const piece =
-      value !== undefined
-        ? item.pieceOf(value)
-        : embedded === item && group && filer?.part === item.part
-          ? filer.piece
-          : undefined;
-    if (embedded === item && !group) {
-      if (piece) {
-        if (existing) edit((old) => route(old, existing.pane, piece));
-        else setFiler({ part: item.part, piece });
-      }
-      if (drawer) {
-        if (options?.focus !== false) drawer.show(true);
-        return;
-      }
-      if (options?.focus !== false) {
-        edit(dismissDialog);
-        targets.revealSidebar();
-        setClosed(false);
-      }
-      return;
-    }
+    const piece = value === undefined ? undefined : item.pieceOf(value);
     const assigned = zones.find((z) => plans[z].targets.includes(item));
     edit((old) => {
       const peer = item.placement === "grouped" ? find(old, item) : undefined;
@@ -223,11 +177,9 @@ function Area({
   // A stable side is important: plugins may subscribe to events or register
   // commands for the lifetime of this area, not on every divider adjustment.
   const area = useId();
-  const where = useConversationLocation(session, conversation);
-  const root = where.kind === "ready" ? where.chosen : null;
-  const latest = useRef({ launch, entries, root, conversation });
+  const latest = useRef({ launch, entries });
   useLayoutEffect(() => {
-    latest.current = { launch, entries, root, conversation };
+    latest.current = { launch, entries };
   });
   const side = useMemo<SessionSide>(
     () => ({
@@ -236,11 +188,6 @@ function Area({
         const host = latest.current;
         if (typeof token === "string") host.launch(token, undefined, value as SideOpenOptions);
         else {
-          if (token.part === files && revealExplorer(value, host.conversation, host.root)) {
-            const filer = host.entries.find((e) => e.part === explorer);
-            // Only an unaddressed open should keep Explorer's previous conversation.
-            if (filer) return host.launch(filer, value === undefined ? undefined : host.conversation, opts);
-          }
           const entry = host.entries.find((e) => e.part === token.part);
           if (entry) host.launch(entry, value, opts);
         }
@@ -272,79 +219,17 @@ function Area({
     <SessionSideProvider value={side}>
       <OpenConversationProvider value={talk}>
         <SubagentAddress value={null}>
-          {Review &&
-            reviewTarget &&
-            createPortal(
-              <Review session={session} conversation={conversation} compact={phone} />,
-              reviewTarget,
-            )}
-          {drawer &&
-            embedded &&
-            drawer.button &&
-            createPortal(
-              <IconButton
-                data-studio-filer={embedded.part}
-                aria-label={text(embedded.title)}
-                aria-pressed={drawer.shown}
-                onClick={() => drawer.show(!drawer.shown)}
-              >
-                <embedded.icon />
-              </IconButton>,
-              drawer.button,
-            )}
-          {drawer &&
-            embedded &&
-            targets.lower &&
-            (drawer.shown || (visited === embedded.part && embedded.keepMounted)) &&
-            createPortal(
-              <PaneShown value={drawer.shown}>
-                <CommandScope>
-                  <div className={styles.hosted} data-studio-drawer-view={embedded.part}>
-                    <embedded.component
-                      key={embedded.part}
-                      session={session}
-                      conversation={conversation}
-                      piece={existing?.piece ?? (filer?.part === embedded.part ? filer.piece : [])}
-                      onPiece={(piece) =>
-                        existing
-                          ? edit((old) => route(old, existing.pane, piece))
-                          : setFiler({ part: embedded.part, piece })
-                      }
-                    />
-                  </div>
-                </CommandScope>
-              </PaneShown>,
-              targets.lower,
-            )}
+          {Explorer && <Explorer {...mode} />}
+          {Review && <Review {...mode} />}
           {!phone && (
             <Actions
               {...targets}
               layout={layout}
               edit={edit}
               shortcuts={shortcuts}
-              placement={placement}
-              embedded={embedded}
               openTool={(p) => launch(p)}
             />
           )}
-          {!phone &&
-            embedded &&
-            targets.lower &&
-            createPortal(
-              <LowerPane
-                key={embedded.part}
-                entry={embedded}
-                session={session}
-                conversation={conversation}
-                title={text(embedded.title)}
-                shown={targets.sidebarVisible}
-                collapsed={closed}
-                toggle={() => setClosed(!closed)}
-                piece={filer?.part === embedded.part ? filer.piece : []}
-                onPiece={(piece) => setFiler({ part: embedded.part, piece })}
-              />,
-              targets.lower,
-            )}
           <Views
             session={session}
             conversation={conversation}
@@ -352,7 +237,7 @@ function Area({
             menu={menu}
             layout={layout}
             edit={edit}
-            mobile={drawer && { rail: targets.rail, embedded, launch, shortcuts }}
+            mobile={drawer && { rail: targets.rail, launch, shortcuts }}
             add={(item, group) => launch(item, undefined, undefined, group)}
           >
             <Talk session={session} conversation={conversation} parts={parts} />

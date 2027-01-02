@@ -33,6 +33,9 @@ session URL, replace the `app` query parameter and omit Coding-specific routes.
   It defaults to deleting only the session and history. Removing the checkout
   and deleting a verified merged branch require separate explicit choices.
   Deletion requires Move permission.
+- Open [Explorer](../explorer/README.md) from the session bar (the folder icon on phones)
+  to browse files in its own tree and tabs. Close and reopen Explorer to resume without
+  adding tabs to the session or changing the workspace layout.
 - Open **Review** from the session bar (the checklist icon beside the folder on
   phones). Its tree and tabs are independent of Studio's regular workspace.
   Choose Working Tree (optionally including untracked files), Staged or a single
@@ -64,13 +67,9 @@ Studio's own row instead.
 The second row belongs to the session. It uses Elanor tabs and icon
 buttons with a 48px strip and 48px touch targets at default text size.
 Navigation icons are 24px; secondary actions like pin and close are 20px.
-The session picker, open tabs and launcher use Pi Roam's `RowSheet` and `ChoiceRow`. The project
-and Filer drawer stays inside Studio so its two shortcuts remain accessible
-while the drawer is open.
+The session picker, open tabs and launcher use Pi Roam's `RowSheet` and `ChoiceRow`.
+The workspace drawer stays inside Studio.
 
-- **Filer** opens Explorer. **Off** removes
-  this shortcut. Opening a file dismisses
-  the drawer; navigating folders does not.
 - **Chat** returns to the conversation without closing any views.
 - **Pinned views** stay on the scrolling strip in pin order. An unpinned
   view appears in italics only while selected. Tap its pin or double-tap its
@@ -84,7 +83,7 @@ while the drawer is open.
   session and do not rearrange desktop tabs.
 - **Open a view** launches Chat, configured activity shortcuts, session things
   and **New…** where allowed. Hidden shortcuts are under **More views**.
-  The Filer is not duplicated here. These controls use Studio's configured
+  These controls use Studio's configured
   order and icons, not a fixed list of plugins.
 
 Phone and desktop share the same open tabs. The phone remembers a separate
@@ -97,25 +96,20 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
 - In a desktop browser the workspace tabs share the title row when space allows.
   Workspace tabs switch sessions and things; the tabs below them switch session views.
   Drag a workspace tab or focus it and press Alt+Shift+Left/Right to move it.
-- Click the short mark in the middle of the left divider to hide Workspace
-  and the Filer together. Hover or focus the mark to reveal the arrow.
+- Click the short mark in the middle of the left divider to hide Workspace.
+  Hover or focus the mark to reveal the arrow.
   Click the mark at the edge to restore the sidebar. Drag elsewhere on the divider or focus
   the separator and use Left/Right to resize. Double-click or press Home to
   reset the width. Width, visibility and tab order survive reloads.
-- On desktop, Workspace stays above the Filer. Each section scrolls separately.
-  Drag their divider or focus it and use Up/Down. Double-click or Home
-  resets the height. Click the lower title or its shortcut to fold it.
-  The ratio is saved in this browser; folding is per session. An empty editor shows only Workspace.
 - Open your account in the top bar and select **Studio** under
-  **Your preferences**. **Filer** offers
-  Explorer under Workspace, or **Off**. Use **Add tab** and × for Center,
+  **Your preferences**. Use **Add tab** and × for Center,
   Upper right, Lower right, Bottom and Floating. A single-tab menu view can be assigned
   once; the arrow in the picker names the previous section. Adding a Center
   default opens its tab once per session, without taking focus. A closed tab stays closed
   if its plugin is disabled and later enabled again. Right, bottom and floating assignments
   specify where a view opens, not which views to launch. Changing the defaults
   never moves or closes existing tabs. Close an existing tab to let its new
-  default (including Filer) take effect.
+  default take effect.
 - All tabs in the editor, including Chat, can be dragged between groups or
   to a group's edge to split it. Chat cannot be closed. The **+** on a group
   opens a view there, lists available session things, and offers New… where
@@ -166,17 +160,16 @@ the Home Manager `settings.nix` example). This is the value, not a whole file:
 
 ```json
 {
-  "sidebar": { "width": 260, "collapsed": false, "lowerHeight": 44 },
+  "sidebar": { "width": 260, "collapsed": false },
   "sessions": { "showBranches": true },
   "layout": {
-    "filer": "uesyn.explorer.tree",
     "center": [],
     "right": [],
     "below": [],
     "bottom": ["pi.terminals.pane"],
     "floating": ["uesyn.btw.pane"]
   },
-  "activityBar": { "order": ["uesyn.explorer.tree", "pi.terminals.pane"], "hidden": [] },
+  "activityBar": { "order": ["pi.terminals.pane"], "hidden": [] },
   "icons": { "uesyn.threads.inbox": "inbox" }
 }
 ```
@@ -186,19 +179,16 @@ as a unit. Removing a group from the file leaves its last value in Global;
 set it to `{}` to clear it. Run `pi-roam config check` to see the policy report.
 
 - `sidebar.width` is 192–520 pixels, further limited by the viewport;
-  `lowerHeight` is 20–80 percent of the sidebar. `sessions.showBranches` only affects the list.
-- Layout uses singleton menu view IDs. `"filer": null` (or `""`) disables
-  the Filer. Only `uesyn.explorer.tree` enables it explicitly. With no setting,
-  Explorer appears under Sessions unless assigned elsewhere. Btw opens floating.
+  `sessions.showBranches` only affects the list.
+- Layout uses singleton menu view IDs. Btw opens floating.
   `right` and `below` are upper and lower right. Empty arrays clear assignments; Terminals is the
-  automatic bottom tab unless assigned elsewhere. A repeated view goes to the first of Filer, Center,
+  automatic bottom tab unless assigned elsewhere. A repeated view goes to the first of Center,
   Upper right, Lower right, Bottom and Floating. Per-conversation views like Subagents
   open on demand, not as defaults.
-- With no shortcut settings Studio puts Explorer first, followed by Terminals on phones.
-  Open [Review](../changes/README.md) from the top right, independently of the activity bar.
+- With no shortcut settings Studio puts Terminals first on phones. Explorer and
+  [Review](../changes/README.md) are independent of the activity bar.
   Studio hides the stock Files and Changes menu items and shortcuts. Plugins can still open
-  Changes and addressed Files panes. Browsing the current conversation root reveals Explorer
-  when available; other directories and conversations use Files to preserve their location.
+  Changes and Files panes directly, including the current conversation root.
 - Activity bar lists unranked tools after `order`. `hidden` wins even for a
   ranked tool. Reordering skips unavailable plugins without moving their slots.
   `icons` maps view IDs to these icon IDs, independently

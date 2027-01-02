@@ -15,16 +15,14 @@ import {
   useMessageText,
 } from "@earendil-works/pi-roam/v1/web";
 import { groupOf, type Pane, type PaneId } from "@earendil-works/pi-roam/v1/web/layout";
-import type { Side } from "./lower.tsx";
-import { chat, close, toggleMobilePin, selectMobile, type Layout } from "./panels.ts";
+import { chat, close, toggleMobilePin, selectMobile, type Layout, type Side } from "./panels.ts";
 import { messages } from "./messages.ts";
 import { Disclosure, type useShortcuts } from "./tools.tsx";
 import styles from "./mobile.module.css";
 
 export type Drawer = {
+  close: () => void;
   button: HTMLDivElement | null;
-  shown: boolean;
-  show: (visible: boolean) => void;
 };
 
 type SheetContent = (dismiss: (afterClose?: () => void) => void) => ReactNode;
@@ -122,7 +120,6 @@ export function MobileNavigation({
   panes,
   active,
   shortcuts,
-  embedded,
   launch,
   extra,
 }: {
@@ -132,16 +129,13 @@ export function MobileNavigation({
   panes: Pane[];
   active: Pane;
   shortcuts: ReturnType<typeof useShortcuts>;
-  embedded?: Side;
   launch: (entry: Side) => void;
   extra: SheetContent;
 }) {
   const { t } = useMessages(messages);
   const text = useMessageText();
-  const visible = shortcuts.visible.filter((entry) => entry !== embedded);
-  const others = shortcuts.entries.filter(
-    (entry) => entry !== embedded && shortcuts.omit.includes(entry.part),
-  );
+  const { visible } = shortcuts;
+  const others = shortcuts.entries.filter((entry) => shortcuts.omit.includes(entry.part));
   const lastTap = useRef<{ id: PaneId; time: number } | null>(null);
   const order = new Map(layout.mobile?.map((id, i) => [id, i]));
   const rank = (p: Pane) => order.get(p.pane) ?? Infinity;
@@ -222,8 +216,9 @@ export function MobileNavigation({
         <Tabs.Root className={styles.tabs} value={active.pane}>
           <Tabs.List className={styles.list} aria-label={t("views")}>
             <div className={styles.shortcut} data-current={active.pane === chat || undefined}>
-              <Tabs.Tab value={chat} className={styles.tab} data-studio-back="" onClick={() => select(chat)}>
-                {t("chat")}
+              <Tabs.Tab value={chat} className={styles.tab} data-studio-back="" aria-label={t("chat")} onClick={() => select(chat)}>
+                <ChatBubbleIcon />
+                <span>{t("chat")}</span>
               </Tabs.Tab>
             </div>
             <div className={styles.strip} ref={strip}>

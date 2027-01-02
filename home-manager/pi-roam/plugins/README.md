@@ -8,7 +8,7 @@
 
 ```text
 Studio → Explorer, Review (changes), Viewers, Threads, Btw, Worktree Session
-Review → Viewers
+Explorer, Review → Viewers
 ```
 
 例えば Threads を無効にすると Studio にも影響するが、Review と Viewers はそれだけで利用できる。Studio が6本を必須とするのは配布上の仕様で、各機能が互いを必須とするわけではない。型の参照や任意の拡張の登録だけで `requires` を追加しない。変更時は [パッケージテスト](studio/tests/package.test.mjs) と、該当するプラグインだけを配置する [連携テスト](studio/plugins/viewers/tests/workflow.mjs) で確認する。
@@ -30,9 +30,9 @@ Review → Viewers
 | --- | --- | --- |
 | [Studio](studio/plugins/studio/) | セッションの移動、パネル配置、表示設定 | 機能の入口を配置する。Git 操作や確認済み状態は管理しない。 |
 | [Worktree Session](studio/plugins/worktree-session/) | セッション作成・削除、チェックアウトの扱い | 画面とアクションを登録する。Studio は名前で参照し、Worktree Session 内のファイルは直接 import しない。 |
-| [Explorer](studio/plugins/explorer/) | 作業フォルダーのツリー | Viewers 不在時は標準の File ペインを開く。Threads が提供する `FileIndex` は任意。 |
+| [Explorer](studio/plugins/explorer/) | 作業フォルダーのツリーと専用タブ | 閲覧状態をページ内に保持し、実ファイルの表示は Viewers に渡す。 |
 | [Review](studio/plugins/changes/) | 比較対象、確認順、個人の確認済み状態 | `surface.tsx` が一覧とタブ、`document.tsx` が1ファイルの読み込み・確認・取り消しを扱う。検証済み差分の描画は Viewers に渡す。 |
-| [Viewers](studio/plugins/viewers/) | ファイル・差分・画像・PDF の表示、選択範囲 | `SnapshotViewer` を提供。注釈を表示するがコメントは保存しない。 |
+| [Viewers](studio/plugins/viewers/) | ファイル・差分・画像・PDF の表示、選択範囲 | `FileViewer` と `SnapshotViewer` を提供。注釈を表示するがコメントは保存しない。 |
 | [Threads](studio/plugins/threads/) | セッションで共有するコメント、位置情報、エージェントへの送信 | 一覧の件数、注釈、レビュー内の議論を提供。`review:` 範囲の投稿だけは Review の `Latest.verify` で照合し、照合できなければ投稿しない。 |
 | [Btw](studio/plugins/btw/) | 本会話から独立した個人の質問と履歴 | 読み取り専用の実行と復旧は worker 側。Studio は表示場所だけを扱う。Threads の共有履歴とは統合しない。 |
 

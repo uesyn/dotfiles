@@ -11,6 +11,8 @@ import {
 	plugin,
 	RefreshIcon,
 	useAction,
+	slotOf,
+	useHost,
 	useHeld,
 	useHeldEach,
 	useMessages,
@@ -19,7 +21,7 @@ import {
 	type PlainAccess,
 } from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LoadSlots } from "../../review-sdk/load.ts";
 import { messages } from "../../review-sdk/messages.ts";
 import styles from "./source-tree.module.css";
@@ -29,19 +31,22 @@ const ShowHidden = plugin("uesyn.explorer").pageSlot("show-hidden", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
 });
+const expandedSlot = plugin("uesyn.explorer").pageSlot<string[]>("expanded", { initial: [] });
+const scrollSlot = plugin("uesyn.explorer").pageSlot<number>("tree-scroll", { initial: 0 });
+
 type Scope = { session: SessionId; machine: MachineId; current: string | undefined; onPick: (path: string) => void };
-export function SourceBrowser({ folder, ...scope }: Scope & { folder: string }) {
+export function SourceBrowser({ folder, scope, ...props }: Scope & { folder: string; scope: string }) {
 	const { t } = useMessages(messages);
-	const [expanded, setExpanded] = useState<string[]>([]);
+	const [expanded, setExpanded] = usePageSlot(expandedSlot, scope);
 	const [hidden, setHidden] = usePageSlot(ShowHidden);
-	const scroll = useRef(0);
 	return (
 		<Tree
-			{...scope}
+			key={scope}
+			{...props}
 			folder={folder}
 			expanded={expanded}
 			onExpanded={setExpanded}
-			scroll={scroll}
+			scope={scope}
 			hidden={hidden}
 		>
 			<IconButton
@@ -138,36 +143,43 @@ function useTreeListings(
 // Restore once, after the expanded branches have arrived. If the toolbar wrapped or the folder changed,
 // prefer keeping the selected row visible over forcing the old pixel offset.
 function TreeViewport({
-	scroll,
+	scope,
+	current,
 	loading,
 	children,
 }: {
-	scroll: RefObject<number>;
+	scope: string;
+	current: string | undefined;
 	loading: boolean;
 	children: ReactNode;
 }) {
 	const viewport = useRef<HTMLDivElement>(null);
 	const shown = usePaneShown();
-	const initial = useRef(true);
-	// A retained pane may be detached from the document before cleanup.
-	// Remember the tree's own scroll offset while visible, not its host's.
+	const scroll = slotOf(useHost(), scrollSlot, scope);
+	const restored = useRef(false);
+	const selection = useRef<string | undefined>(undefined);
 	useLayoutEffect(() => {
 		const el = viewport.current;
-		if (!el || !shown || loading) return;
-		const frame = requestAnimationFrame(() => {
-			el.scrollTop = scroll.current;
-			if (initial.current) el.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
-			initial.current = false;
+		if (!el || !shown || loading || (restored.current && selection.current === current)) return;
+		// On a phone the tree can stay mounted behind the file until Back.
+		const observer = new ResizeObserver(() => {
+			if (!el.clientHeight) return;
+			observer.disconnect();
+			if (!restored.current) el.scrollTop = scroll.read();
+			if (current) el.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+			selection.current = current;
+			restored.current = true;
 		});
-		return () => cancelAnimationFrame(frame);
-	}, [shown, loading, scroll]);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, [shown, loading, scroll, current]);
 	return (
 		<div
 			ref={viewport}
 			className={styles.viewport}
 			data-threads-tree=""
 			onScroll={({ currentTarget }) => {
-				if (shown && currentTarget.clientHeight) scroll.current = currentTarget.scrollTop;
+				if (shown && restored.current && currentTarget.clientHeight) scroll.set(currentTarget.scrollTop);
 			}}
 		>
 			{children}
@@ -184,14 +196,14 @@ function Tree({
 	expanded,
 	onExpanded,
 	hidden,
-	scroll,
+	scope,
 	children,
 }: Scope & {
 	folder: string;
 	expanded: string[];
 	onExpanded: (paths: string[]) => void;
 	hidden: boolean;
-	scroll: RefObject<number>;
+	scope: string;
 	children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
@@ -288,7 +300,7 @@ function Tree({
 						{lastName(lookup.path)} · {t("loading")}
 					</Text>
 				))}
-			<TreeViewport scroll={scroll} loading={loading}>
+			<TreeViewport scope={scope} current={current} loading={loading}>
 				{files.kind === "failed" ? (
 					<ErrorLine text={files.error} />
 				) : files.kind === "unavailable" ? (

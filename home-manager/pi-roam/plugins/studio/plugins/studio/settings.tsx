@@ -25,7 +25,7 @@ import { iconNames, PersonalSettings, type Personal } from "./defaults.ts";
 import { StudioDefaults, useDefaultsReady, useIcons, useReset, useBranches, glyphs } from "./preferences.tsx";
 import { useDestinations } from "./placement.ts";
 import { Disclosure, useShortcuts, useTools } from "./tools.tsx";
-import { explorer, zones, moveTool, type Zone } from "./view-preferences.ts";
+import { zones, moveTool, type Zone } from "./view-preferences.ts";
 import { messages } from "./messages.ts";
 import styles from "./tools.module.css";
 
@@ -54,14 +54,13 @@ function Editor() {
 function Rows({ parts }: { parts: readonly SessionPart[] }) {
   const { menu, singles } = useTools(parts);
   const { entries, omit, sequence } = useShortcuts(menu);
-  const { left, chooseLeft, options, plans, assign } = useDestinations(singles);
+  const { plans, assign } = useDestinations(singles);
   const text = useMessageText();
   const { t } = useMessages(messages);
   const phone = useNarrowViewport();
   const icons = useIcons();
   const resetDevice = useReset();
   const branches = useBranches();
-  const filers = entries.filter((p) => p.part === explorer);
   const [personal, set] = usePreference(PersonalSettings);
   const action = useAction();
   function save(patch: Personal) {
@@ -111,23 +110,11 @@ function Rows({ parts }: { parts: readonly SessionPart[] }) {
   return (
     <div data-studio-layout="" aria-busy={action.pending} inert={action.pending}>
       <ErrorLine text={action.error} />
-      <RowList>
-        <PickRow
-          label={t("lower")}
-          data={{ "data-studio-picker": "filer" }}
-          value={left}
-          options={[
-            { value: "", label: t("off") },
-            ...filers.map((p) => ({ value: p.part, label: text(p.title) })),
-          ]}
-          onPick={(value) => save({ layout: chooseLeft(value) })}
-        />
-      </RowList>
       {!phone && (
         <>
           {zones.map((edge) => {
             const { targets, automatic } = plans[edge];
-            const available = options.filter((p) => !targets.includes(p));
+            const available = singles.filter((p) => !targets.includes(p));
             return (
               <section key={edge} aria-label={edgeName(edge)}>
                 <RowList>

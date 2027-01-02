@@ -50,12 +50,12 @@ test("the archive includes each plugin, SDK entry point and local PDF decoder", 
   for (const path of paths) assert.doesNotMatch(path, /(^|\/)(tests?|node_modules)\//);
 });
 
-test("only Studio and Review require other suite plugins", () => {
+test("only Studio, Explorer and Review require other suite plugins", () => {
   const manifests = json("package.json").chord.plugins.map((dir) => json(`${dir}/plugin.json`));
   const companions = manifests.map(({ name }) => name).filter((name) => name !== "uesyn.studio");
   for (const { name, requires } of manifests) {
     // Optional contributions (e.g. Threads annotations) must not force their host on.
-    const expected = name === "uesyn.studio" ? companions : name === "uesyn.changes" ? ["uesyn.viewers"] : [];
+    const expected = name === "uesyn.studio" ? companions : ["uesyn.changes", "uesyn.explorer"].includes(name) ? ["uesyn.viewers"] : [];
     assert.deepEqual(new Set(requires.filter((id) => id.startsWith("uesyn."))), new Set(expected), name);
   }
 });
