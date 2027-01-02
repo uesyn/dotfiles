@@ -110,7 +110,9 @@ function View({ session, conversation }: Place) {
 	const { t } = useMessages(messages);
 	const main = useMainConversation(session);
 	const feed = useHeld(AgentConversation, { session, conversation }, []);
-	if (main.kind === "loading" || feed.kind === "loading") return null;
+	if (main.kind === "failed") return <ErrorLine text={main.error} />;
+	if (feed.kind === "failed") return <ErrorLine text={feed.error} />;
+	if (main.kind === "loading" || feed.kind === "loading") return <p>{t("connecting")}</p>;
 	if (
 		main.kind !== "ready" ||
 		main.main !== conversation ||
@@ -146,12 +148,11 @@ function Threads(place: Place) {
 	const [blank, resetBlank] = useState("draft");
 	const [nonempty, mark] = useState<Set<string>>(() => new Set());
 	const rows = ready?.data.threads;
-	if (!send || !ready?.data.loaded || !rows)
-		return (
-			<p>
-				{hold.kind === "loading" || send ? t("connecting") : t("unavailable")}
-			</p>
-		);
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind === "loading") return <p>{t("connecting")}</p>;
+	if (hold.kind === "unavailable") return <p>{hold.why ?? t("unavailable")}</p>;
+	if (!send) return <p>{t("unavailable")}</p>;
+	if (!ready?.data.loaded || !rows) return <p>{t("connecting")}</p>;
 	// Keep unsent drafts local. Only the worker can issue a stored thread ID.
 	const options = [...rows, ...drafts.map((thread) => ({ ...empty, thread }))];
 	if (!options.length || (nonempty.has(blank) && !drafts.includes(blank)))
