@@ -6,6 +6,7 @@
   "icon": "code",
   "requires": [
     "pi.sessions",
+    "pi.layout",
     "pi.transcript",
     "pi.files",
     "pi.vcs"

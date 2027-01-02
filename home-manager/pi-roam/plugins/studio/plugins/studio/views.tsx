@@ -1,4 +1,5 @@
 import { ThingPlace, type SessionId, type ThingId } from "@earendil-works/pi-roam/v1";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   AddIcon,
   ChoiceRow,
@@ -36,6 +37,7 @@ import {
   PaneShown,
   usePaneShown,
   type Pane,
+  type TabShows,
   groupOf,
   type PaneId,
   type PaneGroupId,
@@ -87,14 +89,15 @@ function DialogCommands({ dismiss }: { dismiss: () => void }) {
 export function Views({ session, conversation, entries, menu, layout, edit, mobile, add, children }: Props) {
   const { t } = useMessages(messages);
   const text = useMessageText();
-  const [names, setNames] = useState(new Map<PaneId, string>());
+  const [titles, setTitles] = useState(new Map<PaneId, { title: string; shows?: TabShows }>());
   const report = useCallback(
-    (pane: PaneId, title?: string) =>
-      setNames((old) => {
-        if (old.get(pane) === title) return old;
+    (pane: PaneId, title?: string, shows?: TabShows) =>
+      setTitles((old) => {
+        const current = old.get(pane);
+        if (current?.title === title && current?.shows === shows) return old;
         const next = new Map(old);
         if (title === undefined) next.delete(pane);
-        else next.set(pane, title);
+        else next.set(pane, { title, shows });
         return next;
       }),
     [],
@@ -130,8 +133,21 @@ export function Views({ session, conversation, entries, menu, layout, edit, mobi
   // Move the live composer between desktop and phone docks, rather than
   // remounting it whenever another mobile view is selected.
   const retainable = new Set<PaneId>([chat]);
+  const host = { kind: "session", session } as const;
   const panes: Pane[] = [
-    { pane: chat, title: t("chat"), closable: false, keepMounted: true, content: children },
+    {
+      pane: chat,
+      title: t("chat"),
+      closable: false,
+      keepMounted: true,
+      shows: {
+        host,
+        kind: "workspace",
+        target: { kind: "workspace", workspace: session },
+        workspaceKind: SessionWorkspace.name,
+      },
+      content: children,
+    },
   ];
   for (const view of layout.views) {
     const { pane, part, piece, thing } = view;
@@ -141,10 +157,12 @@ export function Views({ session, conversation, entries, menu, layout, edit, mobi
     if (thing || entry?.keepMounted) retainable.add(pane);
     if (entry?.tabName || thing)
       reporters.push(<Title key={pane} session={session} view={view} entry={entry} report={report} />);
+    const reported = titles.get(pane);
     panes.push({
       pane,
+      shows: entry ? { host, kind: "part", target: undefined, part: entry.part, piece } : reported?.shows,
       title:
-        names.get(pane) ??
+        reported?.title ??
         (entry ? (entry.tabTitle(piece) ?? text(entry.title)) : thing ? t("loading") : t("unavailable")),
       icon: entry?.icon,
       closable: true,
@@ -436,9 +454,12 @@ function Title({
   view,
   entry,
   report,
-}: Item & { session: SessionId; report: (pane: PaneId, name?: string) => void }) {
-  const name = useCallback((value?: string) => report(view.pane, value), [view.pane, report]);
-  useEffect(() => () => name(undefined), [name]);
+}: Item & { session: SessionId; report: (pane: PaneId, name?: string, shows?: TabShows) => void }) {
+  const name = useCallback(
+    (value?: string, shows?: TabShows) => report(view.pane, value, shows),
+    [view.pane, report],
+  );
+  useLayoutEffect(() => () => name(undefined), [name]);
   if (view.thing) return <Thing session={session} thing={view.thing} name={name} />;
   return entry?.tabName ? <entry.tabName session={session} onName={name} piece={view.piece} /> : null;
 }
@@ -489,7 +510,7 @@ function Thing({
 }: {
   session: SessionId;
   thing: ThingId;
-  name?: (title: string) => void;
+  name?: (title: string, shows?: TabShows) => void;
   retain?: (v: boolean) => void;
   piece?: readonly string[];
   onPiece?: OnPiece;
@@ -512,7 +533,21 @@ function Thing({
   const workspace = fallback ? session : home;
   const allowed = !!workspace && live?.letIn && !live.hidden;
   const title = allowed ? live.name : t(loading && !error ? "loading" : "unavailable");
-  useEffect(() => name?.(title), [title, name]);
+  // Publish the target together with its title, and retract both before paint on loss of access.
+  const thingKind = allowed && !loading && !error ? live.kind : undefined;
+  useLayoutEffect(() => {
+    name?.(
+      title,
+      workspace && thingKind
+        ? {
+            kind: "thing",
+            host: { kind: "session", session },
+            target: { kind: "thing", workspace, thing },
+            thingKind,
+          }
+        : undefined,
+    );
+  }, [title, name, workspace, thingKind, session, thing]);
   if (name || !piece || !onPiece || !retain) return null;
   if (error) return <ErrorLine text={error} />;
   if (loading) return null;

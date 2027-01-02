@@ -4,6 +4,7 @@ import {
 	collectedByKey,
 	defineFacet,
 	lastName,
+	PluginError,
 	type SessionId,
 	type Context,
 	Translations,
@@ -26,6 +27,7 @@ import {
 	useMessages,
 	PluginTexts,
 } from "@earendil-works/pi-roam/v1/web";
+import { TabMenuActions, type TabShows } from "@earendil-works/pi-roam/v1/web/layout";
 import { FilePane } from "@earendil-works/pi-roam/v1/web/files";
 import { SessionParts, sidePart, type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useState, useMemo, useLayoutEffect, useRef, type ReactNode, type ReactElement } from "react";
@@ -52,6 +54,7 @@ import { isMedia } from "../../review-sdk/media.ts";
 import { MediaSurface } from "../../review-sdk/media-surface.tsx";
 import type { RenderMedia } from "../../review-sdk/contract.web.ts";
 
+import { viewers } from "./plugin.ts";
 import { messages, pluginTexts } from "./messages.ts";
 import { route, resolveChange } from "./route.ts";
 import styles from "./viewer.module.css";
@@ -323,7 +326,32 @@ function Snapshot(props: SnapshotProps) {
 		</div>
 	);
 }
+
+// Copy exactly the path shown in the header (repository-relative for comparisons).
+function tabPath(tab: TabShows) {
+	return tab.kind === "part" && tab.part === Viewer.part ? route.parse(tab.piece)?.value?.path : undefined;
+}
+
 export default defineFacet((host, self) => {
+	self.contribute(TabMenuActions, [
+		{
+			id: viewers.id("copy-path"),
+			title: messages.message("copyPath"),
+			order: 100,
+			appliesTo: (tab) => tabPath(tab) !== undefined,
+			async run(tab) {
+				const path = tabPath(tab);
+				if (!path) return;
+				try {
+					await navigator.clipboard.writeText(path);
+				} catch {
+					throw new PluginError(viewers.id("copy-failed"), "Clipboard write failed", {
+						message: messages.message("copyFailed"),
+					});
+				}
+			},
+		},
+	]);
 	self.contribute(Components, [componentOf(SnapshotViewer, Snapshot)]);
 	host.serve(ViewerExtensions, {
 		compose: (table, { report }) => collectedByKey<ViewerExtension>(table, (extension) => extension.id, report),

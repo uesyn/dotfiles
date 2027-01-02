@@ -7,6 +7,10 @@ No content is serialized into links. Restored comparisons re-read the list
 through `pi.vcs` before requesting the patch. Working-tree comparisons are
 live data, not snapshots.
 
+**Copy path** in the tab menu copies the path shown in that tab’s header:
+an absolute path for a file, a repository-relative path for a comparison.
+It works without switching to the tab.
+
 Review Mode embeds the snapshot renderer in its own tabs. Selecting a review
 file never calls the normal session tab launcher.
 

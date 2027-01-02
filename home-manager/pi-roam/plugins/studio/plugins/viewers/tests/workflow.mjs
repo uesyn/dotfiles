@@ -667,6 +667,15 @@ for (const mode of [
 			if (mode === "studio") {
 				await b.click('[data-explorer] button[title$="/NOTES"]');
 				await b.wait(`document.body.innerText.includes('other file')`);
+				// Right-click the inactive file. Copy the menu's path, not the active tab's.
+				await b.evaluate(`navigator.clipboard.writeText = async path => { window.copiedPath = path }`);
+				await b.evaluate(`[...document.querySelectorAll('[data-pane-title]')].find(el => el.textContent === 'example.ts')
+					.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))`);
+				const copy = '[data-tab-action="uesyn.viewers.copy-path"]';
+				await visible(copy);
+				await b.click(copy);
+				await b.wait(`window.copiedPath !== undefined`);
+				assert.equal(await b.evaluate(`window.copiedPath`), join(folder, "example.ts"));
 				await b.click(item);
 				await b.wait(`document.querySelector('[data-vcs-comment-text]')?.value === 'review this value'`);
 			}
