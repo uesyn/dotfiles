@@ -7,6 +7,7 @@ import { SessionWorkspace, type LocationChoice } from "@earendil-works/pi-roam/v
 import {
 	ErrorLine,
 	InputRow,
+	NotAvailable,
 	PickRow,
 	RefreshIcon,
 	RowList,
@@ -233,9 +234,11 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 		});
 	}
 	useCommand(startCommand, canStart ? start : undefined);
+	if (workspace.kind === "failed") return <ErrorLine text={workspace.error} />;
+	if (workspace.kind === "unavailable") return workspace.why ? <RowNote>{workspace.why}</RowNote> : <NotAvailable />;
+	if (nearest.kind === "failed") return <ErrorLine text={nearest.error} />;
 	if (workspace.kind === "loading" || nearest.kind === "loading") return <RowNote>{t("loading")}</RowNote>;
 	if (!allowed) return <RowNote>{t("chooseWritable")}</RowNote>;
-	if (nearest.kind === "failed") return <ErrorLine text={nearest.error} />;
 	return (
 		<>
 			{created ? (
@@ -366,9 +369,8 @@ function Settings({ place, name, onStarted, action }: SettingsProps) {
 			)}
 			{git && scanError && <ErrorLine text={scanError} />}
 			{machines.kind === "failed" && <ErrorLine text={machines.error} />}
-			{!ready && machines.kind !== "loading" && (
-				<RowNote>{t("chooseMachine")}</RowNote>
-			)}
+			{machines.kind === "unavailable" && (machines.why ? <RowNote>{machines.why}</RowNote> : <NotAvailable />)}
+			{!ready && machines.kind === "ready" && <RowNote>{t("chooseMachine")}</RowNote>}
 			{created && !action.pending && (
 				<Button
 					hierarchy="tertiary"
