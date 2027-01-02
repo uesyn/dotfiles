@@ -3,6 +3,7 @@ import { appendedPath } from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import {
+	ConfirmSheet,
 	createPortal,
 	SheetFrame,
 	SearchField,
@@ -38,6 +39,8 @@ import {
 	Latest,
 	type Comparison,
 	type LatestList,
+	REVIEW_BATCH_SIZE,
+	type ListedFile,
 	REVIEW_BYTES_MAX,
 	type LatestRow,
 } from "../../review-sdk/latest.ts";
@@ -426,6 +429,14 @@ function Queue(props: QueueProps) {
 			),
 		[sequence, filters, git, threaded, comments, query],
 	);
+	// Freeze both membership and versions when the sheet opens. Scans can
+	// change the filtered list while the person is deciding or during a batch.
+	const eligible = useMemo(() => rows.flatMap(({ path, generation, stamp, state }) =>
+		stamp && (state === "new" || state === "again") ? [{ path, expected: generation, stamp }] : [],
+	), [rows]);
+	const [batch, setBatch] = useState<ListedFile[]>();
+	const [processed, setProcessed] = useState<number>();
+	const [skipped, setSkipped] = useState(0);
 	const statesByPath = useMemo(() => new Map(data.rows.map((row) => [row.path, row.state])), [data.rows]);
 	const tabList = (mobile: boolean) =>
 		paths.map((path) => {
@@ -468,6 +479,33 @@ function Queue(props: QueueProps) {
 		});
 	return (
 		<>
+			{batch && (
+				<ConfirmSheet
+					data={{ "data-review-bulk-confirm": "" }}
+					title={t("bulkTitle", batch.length)}
+					text={t("bulkScope")}
+					act={t("confirm")}
+					danger={false}
+					onClose={() => setBatch(undefined)}
+					onConfirm={async (ctx) => {
+						let marked = 0;
+						setProcessed(0);
+						try {
+							for (let i = 0; i < batch.length; i += REVIEW_BATCH_SIZE) {
+								ctx.abortSignal?.throwIfAborted();
+								const rows = batch.slice(i, i + REVIEW_BATCH_SIZE);
+								marked += await api.markBatch({ at, comparison: origin.comparison, epoch: data.epoch, rows }, ctx);
+								setProcessed(i + rows.length);
+							}
+							setSkipped(batch.length - marked);
+						} finally {
+							setProcessed(undefined);
+						}
+					}}
+				>
+					{processed !== undefined && <span role="status">{t("bulkProgress", processed, batch.length)}</span>}
+				</ConfirmSheet>
+			)}
 			{gone && <small role="status">{t("gone")}</small>}
 			{failed && <small role="alert">{t("offline", checkedAt)}</small>}
 			{toggle.error && <ErrorLine text={toggle.error} />}
@@ -529,18 +567,33 @@ function Queue(props: QueueProps) {
 									</span>
 								}
 								actions={
-									<IconButton
-										aria-label={t("refresh")}
-										title={t("refreshAt", checkedAt)}
-										data-review-refresh=""
-										disabled={busy && !failed}
-										onClick={reload}
-									>
-										<RefreshIcon />
-									</IconButton>
+									<>
+										<Button
+											data-review-bulk=""
+											density="compact"
+											hierarchy="secondary"
+											disabled={busy || updating.size > 0 || !eligible.length || !!batch}
+											onClick={() => {
+												setSkipped(0);
+												setBatch(eligible);
+											}}
+										>
+											{t("bulk", eligible.length)}
+										</Button>
+										<IconButton
+											aria-label={t("refresh")}
+											title={t("refreshAt", checkedAt)}
+											data-review-refresh=""
+											disabled={busy && !failed}
+											onClick={reload}
+										>
+											<RefreshIcon />
+										</IconButton>
+									</>
 								}
 							/>
 						</div>
+						{skipped > 0 && <div role="status">{t("bulkSkipped", skipped)}</div>}
 						<progress
 							className={styles.progress}
 							aria-label={t("progress", done, data.rows.length)}

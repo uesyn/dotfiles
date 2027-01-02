@@ -187,6 +187,20 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					refresh();
 					return null;
 				},
+				markBatch: async ({ at, comparison = "latest", epoch, rows }, ctx) => {
+					const a = await access(at, ctx);
+					let marked = 0;
+					try {
+						for (const row of rows) {
+							ctx.abortSignal?.throwIfAborted();
+							if (await confirmLatest(a, { ...row, comparison, epoch }, ctx)) marked++;
+						}
+						return marked;
+					} finally {
+						// A later refusal must not hide earlier writes or stale files.
+						refresh();
+					}
+				},
 				undo: async ({ at, comparison = "latest", epoch, path, expected }, ctx) => {
 					if (path.startsWith("/")) throw stale();
 					const a = await access(at, ctx);

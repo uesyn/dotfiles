@@ -232,7 +232,32 @@ for (const mode of [
 				return;
 			}
 			if (mode === "studio-phone" || mode === "studio-desktop") {
+				const bulk = "[data-review-bulk]";
 				const check = '[data-review-check="NOTES"]';
+				await b.click(bulk);
+				await visible("[data-things-confirm-cancel]");
+				for (const scheme of ["dark", "light"]) {
+					await b.colorScheme(scheme);
+					await visible("[data-review-bulk-confirm]");
+					await capture(`bulk-${scheme}`);
+				}
+				await b.click("[data-things-confirm-cancel]");
+				await b.wait(`!document.querySelector('[data-things-confirm-go]')`);
+				assert.equal(await b.evaluate(`document.querySelector('[data-review-tree] progress').value`), 0);
+				await b.click("[data-review-refine]");
+				await b.click('[data-git-filter="untracked"]');
+				await b.wait(`document.querySelector('${bulk}').textContent.includes('(1)')`);
+				await b.click(bulk);
+				await visible("[data-review-bulk-confirm]");
+				await b.click("[data-things-confirm-go]");
+				await visible(`${notes}[data-review-state="reviewed"]`);
+				await b.wait(`!document.querySelector('[data-things-confirm-go]') && document.querySelector('${bulk}').disabled`);
+				assert.equal(await b.evaluate(`document.querySelector('[data-review-tree] progress').value`), 1);
+				await b.click('[data-git-filter="all"]');
+				await b.click("[data-review-refine]");
+				await visible(item);
+				await b.click(check);
+				await visible(`${notes}[data-review-state="new"]`);
 				await b.click(check);
 				await visible(`${notes}[data-review-state="reviewed"]`);
 				assert.equal(await b.evaluate(`!!document.querySelector('[data-resource="review"]')`), false);
@@ -362,6 +387,14 @@ for (const mode of [
 				await b.click(`[data-review-path="${nested}"]`);
 				await selected(nested);
 				await inView(nested);
+				// The previously checked file is excluded. Marking the remaining
+				// files must keep the active diff and its other tabs in place.
+				await b.wait(`document.querySelector('[data-review-bulk]').textContent.includes('(${wideTabs.length + 1})')`);
+				await b.click("[data-review-bulk]");
+				await b.click("[data-things-confirm-go]");
+				await b.wait(`document.querySelector('[data-review-tree] progress').position===1`);
+				await selected(nested);
+				await b.wait(`document.querySelector('${main} [data-review-confirm]:enabled')?.textContent.includes('Undo')`);
 				assert.equal(await b.evaluate(`document.querySelectorAll('[data-review-tab]').length`), wideTabs.length + 1);
 				assert.deepEqual(b.errors, []);
 				return;

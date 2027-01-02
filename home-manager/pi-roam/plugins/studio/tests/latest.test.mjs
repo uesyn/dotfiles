@@ -72,6 +72,15 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		await assert.rejects(api.markListed({ ...direct, stamp: changed.stamp }, c));
 		await writeFile(join(folder, direct.path), "changed again\n");
 		assert.equal((await scan()).rows[0].state, "again");
+		// A batch pins its membership and skips stale rows independently.
+		await writeFile(file, "before confirmation\n");
+		const rows = (await scan()).rows.map(({ path, generation, stamp }) => ({ path, expected: generation, stamp }));
+		const batch = { at, epoch: first.epoch, rows };
+		await writeFile(file, "after confirmation\n");
+		assert.equal(await api.markBatch(batch, c), 1);
+		assert.deepEqual((await scan()).rows.map((r) => [r.path, r.state]), [[path, "new"], [direct.path, "reviewed"]]);
+		assert.equal(await api.markBatch(batch, c), 0);
+		await writeFile(file, "A\n");
 		await unlink(join(folder, direct.path));
 		// The same path can have two different reviewed contents at once.
 		const other = "new.txt";

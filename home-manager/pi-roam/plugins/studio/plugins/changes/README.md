@@ -44,6 +44,12 @@ tabs retains the current snapshot, scroll position and editor.
 Check a row to mark the listed version reviewed without opening the diff or
 changing tabs. Select the file name to read the diff and mark that displayed
 version reviewed instead. Both actions recheck the file before saving.
+**Mark all** asks for confirmation before marking the unreviewed files that
+match the current filters, including those in collapsed folders. The count
+excludes unverified files. The selection is frozen when the prompt opens;
+new files are not added, and stale versions are skipped. Progress is saved
+per file, so an interruption does not undo earlier confirmations.
+
 Use the arrows to navigate the filtered list separately. A new
 edit makes the row Updated (also counted in Unreviewed). Reload the diff
 before confirming; an old preview cannot confirm unseen bytes. To undo a

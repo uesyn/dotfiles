@@ -60,12 +60,17 @@ const preview = obj({
 });
 const at = { at: LocationInput };
 const selection = { ...at, comparison: opt(Comparison) };
-const target = { ...selection, epoch: id, path: RepoPath, expected: int({ min: 0 }) };
+const file = { path: RepoPath, expected: int({ min: 0 }) };
+const target = { ...selection, epoch: id, ...file };
+// Bound the work per call and report progress between batches.
+export const REVIEW_BATCH_SIZE = 16;
+const listed = obj({ ...file, stamp: id });
+export type ListedFile = Static<typeof listed>;
 export type LatestList = Static<typeof listing>;
 export type LatestRow = Static<typeof row>;
 export type LatestView = Static<typeof preview>;
 export const Latest = plugin("uesyn.changes").remote("latest-review", {
-	version: 9,
+	version: 10,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -76,6 +81,10 @@ export const Latest = plugin("uesyn.changes").remote("latest-review", {
 		open: method(obj({ ...target, view: id, cursor: opt(cursor), ifNoneMatch: opt(id) }), preview),
 		confirm: method(obj({ ...target, display: id })),
 		markListed: method(obj({ ...target, stamp: id })),
+		markBatch: method(
+			obj({ ...selection, epoch: id, rows: arr(listed, { min: 1, max: REVIEW_BATCH_SIZE }) }),
+			int({ min: 0, max: REVIEW_BATCH_SIZE }),
+		),
 		undo: method(obj(target)),
 		verify: method(
 			obj({
