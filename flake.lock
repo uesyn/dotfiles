@@ -159,11 +159,11 @@
     "pi-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1798328013,
-        "narHash": "sha256-qdG6CVgAXekbjhImTXEHOWeAg4nH3PclH19WeGUErlA=",
+        "lastModified": 1798844172,
+        "narHash": "sha256-ihqu21iLk8bpZ4PNWSOxbP9nooSFkqP6INZpkxgOhJU=",
         "owner": "earendil-works",
         "repo": "pi",
-        "rev": "295ba95efc37a1096fe9aea1f6ee518447968008",
+        "rev": "fb582c9f461a7b5711aff99d59de29aff4d0be96",
         "type": "github"
       },
       "original": {

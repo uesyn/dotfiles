@@ -1,8 +1,8 @@
 # Studio Suite for Pi Roam
 
-Studio targets the Pi Roam revision pinned by this checkout (`295ba95`,
-1.12.0 with the public `WorkspaceChanges` API). The original npm 1.12.0
-release alone is insufficient. Studio requires all six
+Studio targets the Pi Roam revision pinned by `pi-src` in `flake.lock`.
+It requires the public `WorkspaceChanges` API, which the original npm 1.12.0
+release does not include. Studio requires all six
 companion plugins below. Each retains its own ID; disabling a dependency also
 affects Studio. Inside Studio, use Explorer for files and **Review** in the top bar
 for diffs. See [Studio](plugins/studio/README.md) for layout, mobile navigation
