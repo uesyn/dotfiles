@@ -1,7 +1,9 @@
 import {
 	arr,
 	bool,
+	EpochMs,
 	FolderPath,
+	nul,
 	TypedPath,
 	MessageSchema,
 	method,
@@ -13,6 +15,7 @@ import {
 	str,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { Location } from "@earendil-works/pi-roam/v1/harness";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 
 import { worktreeSessionPlugin as worktrees } from "./plugin.ts";
@@ -35,7 +38,18 @@ const Plan = obj({
 	root: TypedPath,
 });
 export type Plan = Static<typeof Plan>;
-const sessionFolder = { session: WorkspaceId, folder: TypedPath };
+const archivedSession = obj({ session: WorkspaceId, archivedAt: EpochMs });
+export const Archive = worktrees.remote("archive", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		location: method(archivedSession, nullable(Location)),
+		remove: method(archivedSession, nul()),
+	},
+});
+const sessionFolder = { session: WorkspaceId, folder: TypedPath, archivedAt: opt(EpochMs) };
 const Impact = obj({
 	target: Target,
 	main: FolderPath,
@@ -46,7 +60,7 @@ const Impact = obj({
 });
 export type Impact = Static<typeof Impact>;
 export const Worktrees = worktrees.remote("git", {
-	version: 9,
+	version: 10,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),

@@ -5,7 +5,10 @@ import {
 	type Context,
 	defineFacet,
 	deny,
+	type EpochMs,
 	type FolderPath,
+	type Host,
+	type PiRoamPrincipal,
 	invalid,
 	type MessageData,
 	pathBelow,
@@ -13,6 +16,8 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { Machines } from "@earendil-works/pi-roam/v1/environments";
+import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import {
 	callerOfPrincipal,
@@ -26,13 +31,104 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { placeAccess, PlaceFolders } from "@earendil-works/pi-roam/v1/server/files";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages, WorktreeError } from "./messages.ts";
-import { Worktrees } from "./contract.ts";
-import { liveSessions, usage } from "./usage.ts";
-import { checkIndex, create, discardSessionWorktree, inspect, mergedInto, select, type Run } from "./worktree-git.ts";
+import { Archive, Worktrees } from "./contract.ts";
+import { archivesOf, liveSessions, usage } from "./usage.ts";
+import { checkClean, checkIndex, create, discardSessionWorktree, inspect, mergedInto, select, type Run } from "./worktree-git.ts";
 import { NotRepository, runner } from "./worktree-runner.ts";
+
+async function verifyArchive(
+	host: Host<PiRoamPrincipal>,
+	principal: PiRoamPrincipal,
+	workspace: WorkspaceId,
+	session: WorkspaceId,
+	archivedAt: EpochMs,
+	ctx: Context,
+) {
+	const rows = await archivesOf(host, principal, workspace, ctx);
+	if (rows.get(session)?.archivedAt !== archivedAt)
+		throw invalid("args", "Archive changed", { message: messages.message("archiveChanged") });
+}
+
+// Both paths recheck the archive generation and delete through the person's Move,
+// never through the privileged reader. The host offers no atomic conditional delete.
+async function removeSession(
+	host: Host<PiRoamPrincipal>,
+	principal: PiRoamPrincipal,
+	workspace: WorkspaceId,
+	session: WorkspaceId,
+	archivedAt: EpochMs | undefined,
+	ctx: Context,
+) {
+	await host.root(
+		async (root) => {
+			const move = withTicks(await root.get(Workspace, { workspace }), "move");
+			if (!move)
+				throw invalid("args", "Session deletion not permitted.", { message: messages.message("notPermitted") });
+			if (archivedAt !== undefined) await verifyArchive(host, principal, workspace, session, archivedAt, ctx);
+			await move.removeWorkspace({ workspace: session }, root);
+		},
+		ctx,
+		{ principal },
+	);
+	return null;
+}
 
 export default defineFacet((host) => {
 	serveSelections(host, [liveSessions]);
+	// Archived workspaces cannot be opened. Resolve their folders from the registered
+	// session source, never from a client path or by temporarily restoring the session.
+	host.serve(
+		Archive,
+		({ workspace }, principal, _admitted, self) => {
+			const runtime = self.registry(ServerRuntime);
+			const sources = self.registry(PlaceFolders);
+			return {
+				location: async ({ session, archivedAt }, ctx) => {
+					const server = runtime.value.host;
+					const source = sources.value.get(SessionWorkspace.name)?.value.source;
+					if (!source) return null;
+					await verifyArchive(server, principal, workspace, session, archivedAt, ctx);
+					const machines = await server.root(async (root) => {
+						const parent = await root.get(Workspace, { workspace });
+						if (!withTicks(parent, "move") || parent.info.value.kind !== Project.name) return [];
+						const list = await root.get(Machines, { workspace });
+						const watch = await list.machines.watch(root);
+						try {
+							return list.machines.value.rows;
+						} finally {
+							await watch.stop();
+						}
+					}, ctx, { principal });
+					return server.root(async (root) => {
+						let chosen: Location | null = null;
+						for (const { machine, access } of machines) {
+							if (access !== "use") continue;
+							const ref = await root.get(source, { workspace: session, machine });
+							const watch = await ref.folders.watch(root);
+							try {
+								// This set includes subagents. Never guess between multiple locations.
+								for (const folder of ref.folders.value) {
+									if (chosen) return null;
+									chosen = { machine, folder };
+								}
+							} finally {
+								await watch.stop();
+							}
+						}
+						return chosen;
+					}, ctx);
+				},
+				remove: ({ session, archivedAt }, ctx) =>
+					removeSession(runtime.value.host, principal, workspace, session, archivedAt, ctx),
+			};
+		},
+		{
+			admit: (_, principal) =>
+				constant(callerOfPrincipal(principal).kind === "person"
+					? allow({})
+					: deny("Only people may manage archives", messages.message("peopleOnly"))),
+		},
+	);
 	host.serve(
 		Worktrees,
 		({ workspace, machine }, principal, _admitted, self) => {
@@ -91,7 +187,7 @@ export default defineFacet((host) => {
 			}
 			// A session's own use may be ignored only in the preview. The actual
 			// removal below always scans again, with no session excluded.
-			async function impact(session: WorkspaceId, folder: string, ctx: Context) {
+			async function impact(session: WorkspaceId, folder: string, archivedAt: EpochMs | undefined, ctx: Context) {
 				return request(folder, ctx, async (git, resolve) => {
 					const repo = await inspect(git, workspace);
 					const row = repo.rows.find((r) => r.root === repo.root);
@@ -101,25 +197,30 @@ export default defineFacet((host) => {
 						throw new WorktreeError(messages.message("notRemovable"));
 					const placed = await resolve(folder);
 					const used = await folders(ctx);
-					if (!used.some((ref) => ref.session === session && ref.folder === placed && ref.archive === undefined))
+					if (!used.some((ref) => ref.session === session && ref.folder === placed && ref.archive?.archivedAt === archivedAt))
 						throw new WorktreeError(messages.message("sessionChanged"));
 					const others = new Map(
 						used
 							.filter((ref) => ref.session !== session && pathBelow(row.root, ref.folder) !== undefined)
-							.map((ref) => [ref.session, ref.archive]),
+							.map((ref) => [ref.session, ref.archive?.name]),
 					);
 					const sessions: string[] = [],
 						archives: string[] = [];
 					// Resolve names with the person's access only; inaccessible rows still block removal.
 					await runtime.value.host.root(
 						async (root) => {
-							const own = await root.get(Workspace, { workspace: session });
-							if (
-								!own.makes ||
-								own.info.value.kind !== SessionWorkspace.name ||
-								own.info.value.parent !== workspace
-							)
-								throw new WorktreeError(messages.message("sessionUnavailable"));
+							if (archivedAt === undefined) {
+								const own = await root.get(Workspace, { workspace: session });
+								if (!own.makes || own.info.value.kind !== SessionWorkspace.name || own.info.value.parent !== workspace)
+									throw new WorktreeError(messages.message("sessionUnavailable"));
+							} else {
+								// Recheck uniqueness on the server, even if a caller supplied a
+								// valid subagent folder from a session with multiple locations.
+								const archive = await root.get(Archive, { workspace });
+								const chosen = await archive.location({ session, archivedAt }, root);
+								if (chosen?.machine !== machine || chosen.folder !== placed)
+									throw new WorktreeError(messages.message("sessionChanged"));
+							}
 							for (const [id, archive] of others) {
 								if (archive !== undefined) {
 									archives.push(archive);
@@ -138,7 +239,10 @@ export default defineFacet((host) => {
 					);
 					const target = { root: await resolve(row.root), branch: row.branch, head: row.head };
 					const blocked = others.size > 0;
-					if (!blocked) await checkIndex(git, row.root);
+					if (!blocked) {
+						await checkIndex(git, row.root);
+						if (archivedAt !== undefined) await checkClean(git, row.root);
+					}
 					return {
 						target,
 						main: await resolve(main.root),
@@ -150,9 +254,9 @@ export default defineFacet((host) => {
 				});
 			}
 			return {
-				impact: ({ session, folder }, ctx) => impact(session, folder, ctx),
-				deleteWithTree: async ({ session, folder, main, target, deleteMergedInto }, ctx) => {
-					const now = await impact(session, folder, ctx);
+				impact: ({ session, folder, archivedAt }, ctx) => impact(session, folder, archivedAt, ctx),
+				deleteWithTree: async ({ session, folder, archivedAt, main, target, deleteMergedInto }, ctx) => {
+					const now = await impact(session, folder, archivedAt, ctx);
 					if (
 						now.inUse ||
 						now.main !== main ||
@@ -162,17 +266,7 @@ export default defineFacet((host) => {
 						(deleteMergedInto !== undefined && deleteMergedInto !== now.mergedInto)
 					)
 						throw invalid("args", "Refresh and review the worktree again.", { message: messages.message("refreshReview") });
-					// Never perform the person's Delete through a privileged server context.
-					await runtime.value.host.root(
-						async (root) => {
-							const move = withTicks(await root.get(Workspace, { workspace }), "move");
-							if (!move)
-								throw invalid("args", "Session deletion not permitted.", { message: messages.message("notPermitted") });
-							await move.removeWorkspace({ workspace: session }, root);
-						},
-						ctx,
-						{ principal },
-					);
+					await removeSession(runtime.value.host, principal, workspace, session, archivedAt, ctx);
 					// The session is already gone. Return cleanup failures as data, not a failed delete.
 					return request<MessageData | null>(
 						now.main,
@@ -185,6 +279,7 @@ export default defineFacet((host) => {
 								async () =>
 									!(await folders(ctx)).some((ref) => pathBelow(now.target.root, ref.folder) !== undefined),
 								deleteMergedInto,
+								archivedAt !== undefined,
 							);
 							return null;
 						},

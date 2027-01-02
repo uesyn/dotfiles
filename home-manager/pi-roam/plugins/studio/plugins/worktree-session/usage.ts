@@ -1,5 +1,7 @@
 import {
 	ArchivedList,
+	type ArchivedRow,
+	type FolderPath,
 	type Context,
 	type Host,
 	type PiRoamPrincipal,
@@ -16,17 +18,13 @@ export const liveSessions = worktrees.selection("sessions", { kinds: [SessionWor
 
 // The archive only admits people/agents. Never ask as another person. Live
 // sessions are enumerated on the server; never expose these IDs or server-side names to the page.
-export async function usage(
+export async function archivesOf(
 	host: Host<PiRoamPrincipal>,
 	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
-	machine: MachineId,
-	source: PlaceFoldersSource | undefined,
 	context: Context,
 ) {
-	if (!source) throw new WorktreeError(messages.message("foldersUnavailable"));
-	const ids = new Set<WorkspaceId>();
-	const archives = new Map<WorkspaceId, string>();
+	const archives = new Map<WorkspaceId, ArchivedRow>();
 	const screen = crypto.randomUUID();
 	await host.root(
 		async (ctx) => {
@@ -36,10 +34,8 @@ export async function usage(
 				watch.start(async () => {});
 				while (archive.list.value.moreAfter) await archive.more(ctx);
 				for (const row of archive.list.value.rows)
-					if (row.parent === workspace && row.kind === SessionWorkspace.name) {
-						ids.add(row.workspace);
-						archives.set(row.workspace, row.name);
-					}
+					if (row.parent === workspace && row.kind === SessionWorkspace.name)
+						archives.set(row.workspace, row);
 			} finally {
 				await watch.stop();
 			}
@@ -47,6 +43,21 @@ export async function usage(
 		context,
 		{ principal },
 	);
+	return archives;
+}
+
+export async function usage(
+	host: Host<PiRoamPrincipal>,
+	principal: PiRoamPrincipal,
+	workspace: WorkspaceId,
+	machine: MachineId,
+	source: PlaceFoldersSource | undefined,
+	context: Context,
+) {
+	if (!source) throw new WorktreeError(messages.message("foldersUnavailable"));
+	const archives = await archivesOf(host, principal, workspace, context);
+	const ids = new Set(archives.keys());
+	const screen = crypto.randomUUID();
 	return host.root(async (ctx) => {
 		const live = await ctx.get(SelectionList, { workspace, screen, selection: liveSessions.name });
 		const watch = await live.list.watch(ctx);
@@ -59,7 +70,7 @@ export async function usage(
 		}
 		// Read the registered source directly. The Files aggregate deliberately
 		// treats a failed source as empty, which is unsafe for a deletion check.
-		const folders: { session: WorkspaceId; folder: string; archive?: string }[] = [];
+		const folders: { session: WorkspaceId; folder: FolderPath; archive?: ArchivedRow }[] = [];
 		for (const session of ids) {
 			const ref = await ctx.get(source, { workspace: session, machine });
 			try {

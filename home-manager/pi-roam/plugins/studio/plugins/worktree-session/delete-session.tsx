@@ -1,5 +1,5 @@
 import { Button } from "@earendil-works/elanor-react";
-import { type MessageData, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type EpochMs, type MessageData, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -15,13 +15,14 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Impact, Worktrees } from "./contract.ts";
+import { Archive, type Impact, Worktrees } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./worktrees.module.css";
 
 const info = ["info"] as const;
 const none = [] as const;
 type DeleteSessionProps = {
+	archivedAt?: EpochMs;
 	project: WorkspaceId;
 	session: WorkspaceId;
 	close: () => void;
@@ -29,6 +30,10 @@ type DeleteSessionProps = {
 };
 
 export function DeleteSession(props: DeleteSessionProps) {
+	return props.archivedAt === undefined ? <LiveSession {...props} /> : <DeleteForm {...props} />;
+}
+
+function LiveSession(props: DeleteSessionProps) {
 	const where = useConversationLocation(sessionOf(props.session), undefined);
 	return (
 		<DeleteForm {...props} chosen={where.kind === "ready" ? where.chosen : null} locating={where.kind === "loading"} />
@@ -36,6 +41,7 @@ export function DeleteSession(props: DeleteSessionProps) {
 }
 
 function DeleteForm({
+	archivedAt,
 	onRemoved,
 	project,
 	session,
@@ -52,7 +58,23 @@ function DeleteForm({
 	const move = here?.can.move;
 	// Keep the project-scoped Git hold while the session disappears during Delete.
 	const [deleting, setDeleting] = useState<Location>();
-	const location = deleting ?? chosen;
+	const [revision, refresh] = useState(0);
+	const { overlap } = useAction();
+	const archived = useHeld(Archive, archivedAt === undefined || !move ? undefined : { workspace: project }, none);
+	const archive = archived.kind === "ready" ? archived.held.plain : undefined;
+	const [saved, setSaved] = useState<Location | null>();
+	useEffect(() => {
+		if (!archive || archivedAt === undefined) return;
+		let live = true;
+		setSaved(undefined);
+		void overlap((ctx) => archive.location({ session, archivedAt }, ctx)).then((answer) => {
+			if (live) setSaved(answer.kind === "done" ? answer.value : null);
+		});
+		return () => {
+			live = false;
+		};
+	}, [archive, archivedAt, session, revision, overlap]);
+	const location = deleting ?? (archivedAt === undefined ? chosen : saved);
 	const machine = location?.machine;
 	const folder = location?.folder;
 	const git = useHeld(
@@ -61,9 +83,7 @@ function DeleteForm({
 		none,
 	);
 	const api = git.kind === "ready" ? git.held.plain : undefined;
-	const { overlap } = useAction();
 	const action = useAction();
-	const [revision, refresh] = useState(0);
 	const [review, setReview] = useState<{ key: string; impact?: Impact; error?: string }>();
 	const key = JSON.stringify([session, machine, folder, revision]);
 	const [tree, setTree] = useState(false);
@@ -84,23 +104,25 @@ function DeleteForm({
 		setBranch(false);
 		setReview(undefined);
 		if (api && folder)
-			void overlap((ctx) => api.impact({ session, folder }, ctx)).then((answer) => {
+			void overlap((ctx) => api.impact({ session, folder, archivedAt }, ctx)).then((answer) => {
 				if (live) setReview(answer.kind === "done" ? { key, impact: answer.value } : { key, error: answer.error });
 			});
 		return () => {
 			live = false;
 		};
-	}, [api, key, overlap, session, folder]);
+	}, [api, key, overlap, session, folder, archivedAt]);
 	const result = api && review?.key === key ? review : undefined;
 	const data = result?.impact;
 	const removeTree = tree && data && !data.inUse;
 	const removeBranch = removeTree && branch && data.mergedInto;
 	const label = tree ? t("remove") : t("sessionOnly");
-	const disabled = !move || action.pending || (tree && !removeTree) || (branch && !removeBranch);
+	const disabled =
+		!move || (archivedAt !== undefined && !archive) || action.pending || (tree && !removeTree) || (branch && !removeBranch);
 	async function submit() {
 		if (disabled || !move) return;
 		const answer = await action.run(async (ctx) => {
 			if (!tree) {
+				if (archivedAt !== undefined && archive) return archive.remove({ session, archivedAt }, ctx);
 				await move.removeWorkspace({ workspace: session }, ctx);
 				return null;
 			}
@@ -109,6 +131,7 @@ function DeleteForm({
 			return api.deleteWithTree(
 				{
 					session,
+					archivedAt,
 					folder: location.folder,
 					main: data.main,
 					target: data.target,
@@ -140,7 +163,10 @@ function DeleteForm({
 	if (!move)
 		return <RowNote>{parent.kind === "loading" ? t("loading") : t("permission")}</RowNote>;
 	const loading =
-		locating || (folder && here.data.info.kind === Project.name && (git.kind === "loading" || (api && !result)));
+		locating ||
+		(archivedAt !== undefined && archived.kind === "loading") ||
+		(archive && saved === undefined) ||
+		(folder && here.data.info.kind === Project.name && (git.kind === "loading" || (api && !result)));
 	return (
 		<div className={styles.panel} data-delete-session="" data-delete-target={session}>
 			<fieldset disabled={action.pending} aria-busy={action.pending}>
@@ -186,7 +212,10 @@ function DeleteForm({
 								{data.archives.length > 0 && <div>{t("archives", data.archives.join(", "))}</div>}
 							</div>
 						)}
-						{removeTree && (
+						<div aria-live="polite">
+							<RowNote>{removeBranch ? t("removeAll") : removeTree ? t("keepBranch") : t("keepGit")}</RowNote>
+						</div>
+						{removeTree && archivedAt === undefined && (
 							<div className={styles.warning} role="alert" data-discard-warning="">
 								{t("discard")}
 							</div>
@@ -197,11 +226,12 @@ function DeleteForm({
 				) : (
 					<RowNote>{result?.error ?? t("unconfirmed")} {t("onlySession")}</RowNote>
 				)}
-				{api && (
+				{(api || archive) && (
 					<Button hierarchy="tertiary" density="compact" onClick={() => refresh((n) => n + 1)}>
 						{t("recheck")}
 					</Button>
 				)}
+				{archived.kind === "failed" && <ErrorLine text={archived.error} />}
 				<ErrorLine text={action.error} />
 				<div className={styles.actions}>
 					<Button hierarchy="tertiary" data-delete-cancel="" onClick={close}>

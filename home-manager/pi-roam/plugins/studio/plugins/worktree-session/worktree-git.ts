@@ -131,6 +131,11 @@ export async function checkIndex(git: Run, root: string) {
 	if (pending || unsafe) throw new WorktreeError(messages.message("unsafeIndex"));
 }
 
+export async function checkClean(git: Run, root: string) {
+	if (await git("-C", root, "status", "--porcelain=v1", "--untracked-files=normal", "--ignored"))
+		throw new WorktreeError(messages.message("dirtyArchive"));
+}
+
 // Never run from inside the directory being removed. Only a verified session deletion may discard changes.
 export async function discardSessionWorktree(
 	git: Run,
@@ -138,6 +143,7 @@ export async function discardSessionWorktree(
 	target: Omit<Target, "root"> & { root: string },
 	unused: () => Promise<boolean>,
 	deleteMergedInto?: string,
+	requireClean = false,
 ) {
 	const repo = await inspect(git, project);
 	const row = select(repo, target);
@@ -158,7 +164,8 @@ export async function discardSessionWorktree(
 	if (!(await unused())) throw new WorktreeError(messages.message("inUse"));
 	const fresh = select(await inspect(git, project), target);
 	if (fresh.main || fresh.locked) throw new WorktreeError(messages.message("stale"));
-	await git("worktree", "remove", "--force", "--", root);
+	if (requireClean) await checkClean(git, root);
+	await git("worktree", "remove", ...(requireClean ? [] : ["--force"]), "--", root);
 	if (deleteMergedInto !== undefined) {
 		// Two separate operations. Recheck both refs and let Git veto deletion too.
 		try {

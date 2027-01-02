@@ -1,4 +1,4 @@
-import { defineFacet, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { defineFacet, Translations, type EpochMs, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -20,6 +20,7 @@ import { DeleteSession } from "./delete-session.tsx";
 import { NewSession, startCommand } from "./new-session.tsx";
 
 type DeleteProps = {
+	archivedAt?: EpochMs;
 	session: WorkspaceId;
 	project: WorkspaceId;
 	name: string;

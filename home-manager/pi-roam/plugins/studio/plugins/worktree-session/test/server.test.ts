@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx, until } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
-import { Worktrees } from "../contract.ts";
+import { Archive, Worktrees } from "../contract.ts";
 import { messages } from "../messages.ts";
 
 test("project filter and live/archived deletion guards", { timeout: 60000 }, async () => {
@@ -74,15 +74,32 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 				const clean = await preview();
 				assert.equal(clean.inUse, false);
 				assert.equal(clean.mergedInto, "main");
+				const archive = await r.get(Archive, { workspace });
+				const archived = async (id: typeof session) => {
+					await until(db.madePending, (rows) => rows.length === 0, ctx);
+					await db.setArchived({ parent: workspace, workspace: id, archived: true }, ctx);
+					const row = await db.workspace(id, ctx);
+					assert.ok(row?.archivedAt);
+					return { session: id, archivedAt: row.archivedAt };
+				};
 				const otherSession = await make();
 				assert.deepEqual((await preview()).sessions, ["Example"]);
 				const request = { session, folder: root, main: clean.main, target };
 				await assert.rejects(api.deleteWithTree(request, r));
-				await db.setArchived({ parent: workspace, workspace: otherSession, archived: true }, ctx);
+				const saved = await archived(otherSession);
+				assert.deepEqual(await archive.location(saved, r), { machine, folder: root });
+				const shared = await api.impact({ ...saved, folder: root }, r);
+				assert.equal(shared.inUse, true);
+				await assert.rejects(api.deleteWithTree({ ...request, ...saved }, r));
 				assert.deepEqual((await preview()).archives, ["Example"]);
 				await assert.rejects(api.deleteWithTree(request, r));
 				await db.setArchived({ parent: workspace, workspace: otherSession, archived: false }, ctx);
-				await db.removeWorkspace({ parent: workspace, workspace: otherSession }, ctx);
+				await assert.rejects(archive.remove(saved, r));
+				await assert.rejects(api.deleteWithTree({ ...request, ...saved }, r));
+				const again = await archived(otherSession);
+				await assert.rejects(archive.remove(saved, r));
+				await archive.remove(again, r);
+				assert.equal(await db.workspace(otherSession, ctx), undefined);
 				// A large tracked index must not hit the buffered Git output limit.
 				const blob = git("-C", root, "hash-object", "-w", "--stdin").trim();
 				const prefix = "a".repeat(200);
@@ -97,6 +114,29 @@ test("project filter and live/archived deletion guards", { timeout: 60000 }, asy
 				assert.equal(await api.deleteWithTree(request, r), null);
 				assert.equal(git("worktree", "list").trim().split("\n").length, 1);
 				assert.ok(git("branch", "--list", branch).includes(branch));
+
+				// A clean archive can be removed with the checkout without restoring it.
+				const next = await api.create(
+					{ folder, plan: { root: repo.root, base: "", commit: repo.head, branch: "archive-test" } }, r,
+				);
+				const frozenId = await db.makeWorkspace({
+					workspace, kind: SessionWorkspace.name, name: "Frozen", by,
+					input: { location: { kind: "folder", location: { machine, folder: next.folder } } },
+				}, ctx);
+				const frozen = await archived(frozenId);
+				const frozenArgs = { ...frozen, folder: next.folder };
+				await assert.rejects(api.impact({ session: frozen.session, folder: next.folder }, r));
+				const review = await api.impact(frozenArgs, r);
+				const deletion = { ...frozenArgs, main: review.main, target: review.target, deleteMergedInto: "main" };
+				const draft = join(next.folder, "draft");
+				await writeFile(draft, "untracked");
+				await assert.rejects(api.deleteWithTree(deletion, r));
+				assert.equal((await db.workspace(frozen.session, ctx))?.archivedAt, frozen.archivedAt);
+				await unlink(draft);
+				assert.equal(await api.deleteWithTree(deletion, r), null);
+				assert.equal(await db.workspace(frozen.session, ctx), undefined);
+				assert.equal(git("worktree", "list").trim().split("\n").length, 1);
+				assert.equal(git("branch", "--list", "archive-test"), "");
 
 				// Git -d can veto a branch merged into its recorded base but not HEAD.
 				// The session and folder are already gone: report partial success, never use -D.
