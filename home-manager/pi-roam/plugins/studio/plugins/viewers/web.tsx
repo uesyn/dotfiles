@@ -457,13 +457,17 @@ function Lines({
 		});
 	}, [parsed, selection, line, editing]);
 	const root = useRef<HTMLDivElement>(null);
+	const [pinned, pin] = useState<number>();
 	const anchor = useRef<{ selector: string; offset: number } | undefined>(undefined);
 	function reveal(gap: Gap, direction: Direction) {
 		if (busy) return;
 		const selector = `[data-vcs-line="new:${gap.newStart}"]`;
 		const el = root.current?.querySelector(selector);
-		if (el && (direction === "up" || gap.position === "start"))
+		if (el && (direction === "up" || gap.position === "start")) {
+			// Expanding a long gap may move the anchor into an unvisited block.
+			if (controls) pin(gap.newStart);
 			anchor.current = { selector, offset: el.getBoundingClientRect().top };
+		}
 		if (controls) controls.reveal(gap, direction);
 		else change((prev) => expand(prev ?? new Map(), gap, direction));
 	}
@@ -504,6 +508,8 @@ function Lines({
 			{placement?.kind === "unavailable" && <small>{t("expandHidden")}</small>}
 			{!parsed.rows.length && <pre>{(typeof text === "string" && text) || t("noText")}</pre>}
 			<DiffLines
+				progressive={typeof text !== "string"}
+				pinned={pinned}
 				limit={layers.writer?.tool?.lineLimit}
 				parsed={parsed}
 				layout={split ? "split" : "unified"}

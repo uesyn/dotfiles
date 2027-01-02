@@ -21,6 +21,22 @@
 	display: block;
 }
 
+.pi-review-lines-plain {
+	white-space: pre;
+	padding-inline: 10ch var(--semantic-dimension-space-padding-large);
+}
+
+.pi-review-lines-diff[data-vcs-diff="split"] .pi-review-lines-plain {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	padding: 0;
+}
+
+.pi-review-lines-diff[data-vcs-diff="split"] .pi-review-lines-plain > span {
+	overflow: hidden;
+	padding-inline: 6ch var(--semantic-dimension-space-padding-large);
+}
+
 .pi-review-lines-row,
 .pi-review-lines-half {
 	display: grid;

@@ -204,6 +204,25 @@ for (const mode of [
 					await visible("[data-review-pages]");
 					assert.ok(await b.evaluate(`Array.from(document.querySelectorAll('[data-review-pages]')).every(el=>el.scrollWidth<=el.clientWidth+1)`));
 				}
+				// Jump directly to the last block. Unvisited text is present for
+				// browser search, but intermediate line controls aren't mounted.
+				const port = `document.querySelector('[data-resource="review"] [data-vcs-diffs]')`;
+				const middle = `[data-vcs-line="new:3500"]`;
+				for (const layout of ["unified", "split"]) {
+					if (layout === "split") {
+						await b.evaluate(`Array.from(${port}.querySelectorAll('button')).find(el=>el.textContent.trim()==='Split').click()`);
+						await visible('[data-vcs-diff="split"]');
+					}
+					assert.equal(await b.evaluate(`!!${port}.querySelector('${middle}')`), false);
+					assert.ok(await b.evaluate(`${port}.textContent.includes('x'.repeat(63)+'\\n'+'x'.repeat(63))`));
+					const height = await b.evaluate(`${port}.scrollHeight`);
+					await b.evaluate(`${port}.scrollTop=${height}`);
+					await visible('[data-vcs-line="new:7692"]');
+					assert.equal(await b.evaluate(`${port}.scrollHeight`), height);
+					assert.equal(await b.evaluate(`!!${port}.querySelector('${middle}')`), false);
+					await b.evaluate(`${port}.scrollTop=0`);
+					await visible('[data-vcs-line="new:1"]');
+				}
 				await b.click("[data-review-next-page]");
 				await visible('[data-vcs-line="new:7693"]');
 				await b.click("[data-review-prev-page]");
