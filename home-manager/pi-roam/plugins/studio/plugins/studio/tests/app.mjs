@@ -141,7 +141,7 @@ for (const git of [true, false]) {
           await b.evaluate(
             `Array.from(document.querySelectorAll('[data-studio-action]'),e=>e.dataset.studioAction)`,
           ),
-          ["rename", "move", "share", "settings", "uesyn.worktree-session.delete-session"],
+          ["new", "rename", "move", "share", "settings", "uesyn.worktree-session.delete-session"],
         );
         await b.click('[data-studio-action="uesyn.worktree-session.delete-session"]');
         await wait("[data-delete-session]");

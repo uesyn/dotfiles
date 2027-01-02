@@ -5,7 +5,17 @@ select **Studio** from the app switcher, or open `/?app=uesyn.studio.app`.
 Studio itself does not change Home, Opens with or the Coding app. On a workspace or
 session URL, replace the `app` query parameter and omit Coding-specific routes.
 
-- Choose **New project…** above the session list or in the command menu to
+- **Workspace** shows each place's content above its sessions. Expand a session
+  to see its own things. The header filter switches between **Sessions only**,
+  **Content** (the default: kinds with views) and **All things** (also settings).
+  The choice is saved in this browser. Explorer still lists files only.
+- Select a Global or project thing to open a workspace tab, or use its **⋯ →
+  Open in active session** to view it alongside Chat without moving it. Session
+  things open inside their own session. On phones these panes open inline.
+- Use **⋯** on Global or a project, or **⋯ → New thing…** on a session, to
+  open the standard creation sheet. A thing's **⋯** offers Rename, Move,
+  Share and Manage according to your access.
+- Choose **New project…** above the workspace list or in the command menu to
   open the standard project form. Studio opens the new project after creation.
   Both entry points require project creation access at the list root.
 - Use **+** on Global or a project to open Worktree Session with that location
@@ -47,9 +57,9 @@ contributes a session drawer button and a session title, without replacing
 `TitleBarView`. On a host-managed phone bar the session controls move into
 Studio's own row instead.
 
-- **Sessions** opens the project and session drawer, including project settings
+- **Workspace** opens the project and session drawer, including project settings
   and Global settings.
-- **Session title** lists open sessions. Use ↑/↓ to reorder, × to close.
+- **Workspace title** lists open tabs. Use ↑/↓ to reorder, × to close.
 
 The second row belongs to the session. It uses Elanor tabs and icon
 buttons with a 48px strip and 48px touch targets at default text size.
@@ -84,21 +94,21 @@ flatten the desktop layout. Plugins control whether hidden views stay mounted.
 
 ## Desktop layout and tools
 
-- In a desktop browser the session tabs share the title row when space allows.
-  Session tabs switch workspaces; the tabs below them switch views.
-  Drag a session tab or focus it and press Alt+Shift+Left/Right to move it.
-- Click the short mark in the middle of the left divider to hide Sessions
+- In a desktop browser the workspace tabs share the title row when space allows.
+  Workspace tabs switch sessions and things; the tabs below them switch session views.
+  Drag a workspace tab or focus it and press Alt+Shift+Left/Right to move it.
+- Click the short mark in the middle of the left divider to hide Workspace
   and the Filer together. Hover or focus the mark to reveal the arrow.
   Click the mark at the edge to restore the sidebar. Drag elsewhere on the divider or focus
   the separator and use Left/Right to resize. Double-click or press Home to
   reset the width. Width, visibility and tab order survive reloads.
-- On desktop, Sessions stays above the Filer. Each section scrolls separately.
+- On desktop, Workspace stays above the Filer. Each section scrolls separately.
   Drag their divider or focus it and use Up/Down. Double-click or Home
   resets the height. Click the lower title or its shortcut to fold it.
-  The ratio is saved in this browser; folding is per session. An empty editor shows only Sessions.
+  The ratio is saved in this browser; folding is per session. An empty editor shows only Workspace.
 - Open your account in the top bar and select **Studio** under
   **Your preferences**. **Filer** offers
-  Explorer under Sessions, or **Off**. Use **Add tab** and × for Center,
+  Explorer under Workspace, or **Off**. Use **Add tab** and × for Center,
   Upper right, Lower right, Bottom and Floating. A single-tab menu view can be assigned
   once; the arrow in the picker names the previous section. Adding a Center
   default opens its tab once per session, without taking focus. A closed tab stays closed

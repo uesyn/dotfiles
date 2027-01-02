@@ -116,6 +116,7 @@
   gap: 4px;
 }
 .heading strong {
+  margin-inline-end: auto;
   font: var(--semantic-typography-ui-secondary);
   text-transform: uppercase;
   letter-spacing: 0.105em;
@@ -420,6 +421,7 @@
   font-size: var(--semantic-typography-ui-primary-font-size);
 }
 .shell[data-phone] .project .add,
+.shell[data-phone] .tree .disclosure,
 .shell[data-phone] .tree [data-studio-more] {
   width: var(--studio-touch-target);
   height: var(--studio-touch-target);
@@ -684,6 +686,8 @@
 }
 
 .sessionRow {
+  display: flex;
+  align-items: center;
   position: relative;
 }
 .tree .more {
@@ -748,4 +752,15 @@
     padding-top: env(safe-area-inset-top, 0px);
     padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   }
+}
+.tree .disclosure {
+  color: var(--muted);
+  flex: none;
+}
+.tree .disclosure + .session {
+  padding-inline-start: var(--semantic-dimension-space-padding-x-small);
+}
+.nested {
+  margin-inline-start: var(--semantic-dimension-size-medium);
+  border-inline-start: 1px solid var(--edge);
 }

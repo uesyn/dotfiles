@@ -522,6 +522,12 @@ function Thing({
     <NotAvailable />
   );
 }
+const ignoreRetention = () => {};
+export function Standalone({ target }: { target: Extract<Target, { kind: "thing" }> }) {
+  const [piece, setPiece] = useState<readonly string[]>([]);
+  return <Resolved target={target} piece={piece} onPiece={setPiece} retain={ignoreRetention} />;
+}
+
 function Resolved({
   retain,
   target,

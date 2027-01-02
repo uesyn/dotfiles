@@ -3,6 +3,9 @@ import {
   arr,
   defineFacet,
   nullable,
+  obj,
+  union,
+  ThingId,
   PI_WORKSPACE,
   sessionOf,
   Translations,
@@ -12,6 +15,10 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   AppCannotShow,
   type AppProps,
+  type Target,
+  locatedThing,
+  useKindIcon,
+  useNames,
   appView,
   thingPage,
   FolderOpenIcon,
@@ -39,6 +46,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem, TitleBarTitle, useSharedPhoneBar } from "@earendil-works/pi-roam/v1/web/chrome";
 import { Sheet } from "./mobile.tsx";
+import { Standalone } from "./views.tsx";
 import { Frame } from "./frame.tsx";
 import { FoldHandle } from "./handles.tsx";
 import { useShell, Repository } from "./workspace.tsx";
@@ -47,7 +55,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StudioMark, Contours } from "./mark.tsx";
 import { Studio } from "./plugin.ts";
 import { messages, pluginTexts } from "./messages.ts";
-import { destination, Sessions } from "./sessions.tsx";
+import { destination } from "./things.tsx";
+import { Sessions } from "./sessions.tsx";
 import styles from "./layout.module.css";
 import mobileStyles from "./mobile.module.css";
 
@@ -61,9 +70,19 @@ const last = web.pageSlot<WorkspaceId | null>("last", {
   initial: null,
   stored: { version: 1, schema: nullable(WorkspaceId) },
 });
-const tabs = web.pageSlot<WorkspaceId[]>("sessions", {
+// Keep the original session IDs readable. Thing addresses need the place too:
+// its permissions and settings are relative to that place.
+type ThingTarget = Extract<Target, { kind: "thing" }>;
+type TabRef = WorkspaceId | Pick<ThingTarget, "workspace" | "thing">;
+function keyOf(tab: TabRef) {
+  return typeof tab === "string" ? tab : `thing:${tab.workspace}:${tab.thing}`;
+}
+function targetOf(tab: TabRef): Target {
+  return typeof tab === "string" ? { kind: "workspace", workspace: tab } : { kind: "thing", ...tab };
+}
+const tabs = web.pageSlot<TabRef[]>("sessions", {
   initial: [],
-  stored: { version: 1, schema: arr(WorkspaceId) },
+  stored: { version: 1, schema: arr(union([WorkspaceId, obj({ workspace: WorkspaceId, thing: ThingId })])) },
 });
 const info = ["info"] as const;
 
@@ -93,7 +112,8 @@ export default defineFacet((_host, self) => {
 
 function StudioView({ root: appRoot, path, focus }: AppProps) {
   const home = useWorkspace(PI_WORKSPACE, info);
-  if (focus && focus.kind !== "workspace") return <AppCannotShow target={focus} app={Studio} />;
+  if (focus && focus.kind !== "workspace" && focus.kind !== "thing")
+    return <AppCannotShow target={focus} app={Studio} />;
   if (!path.length && home.kind === "failed") return <ErrorLine text={home.error} />;
   if (!path.length && home.kind === "unavailable") return <NotAvailable />;
   // A session cannot host a session list; use its containing workspace.
@@ -103,7 +123,15 @@ function StudioView({ root: appRoot, path, focus }: AppProps) {
   const pi = global?.workspace;
   const root = scoped?.workspace ?? path[0]?.workspace ?? pi;
   if (!root || home.kind === "loading") return null;
-  const shell = <Shell pi={global?.present ? pi : undefined} key={root} root={root} path={path} />;
+  const shell = (
+    <Shell
+      pi={global?.present ? pi : undefined}
+      key={root}
+      root={root}
+      path={path}
+      thing={focus?.kind === "thing" ? focus : undefined}
+    />
+  );
   return pi ? <StudioDefaults pi={pi}>{shell}</StudioDefaults> : shell;
 }
 
@@ -111,7 +139,9 @@ function Shell({
   pi,
   root,
   path,
+  thing,
 }: {
+  thing: ThingTarget | undefined;
   pi: WorkspaceId | undefined;
   root: WorkspaceId;
   path: AppProps["path"];
@@ -124,6 +154,11 @@ function Shell({
   const offer = phone && !hostBar;
   const row = path.at(-1);
   const session = row?.kind === SessionWorkspace.name ? row.workspace : undefined;
+  const standalone = !session ? thing : undefined;
+  const active = session ?? (standalone && keyOf(standalone));
+  const selected = locatedThing(useLocate(phone ? standalone : undefined));
+  const names = useNames();
+  const [side, requestSide] = useState<{ session: WorkspaceId; thing: ThingId }>();
   const base = Math.max(
     0,
     path.findIndex((step) => step.workspace === root),
@@ -156,10 +191,10 @@ function Shell({
   const { sidebar } = useDefaults();
   const folded = personal ?? sidebar?.collapsed ?? false;
   const [drawerButton, setDrawerButton] = useState<HTMLDivElement | null>(null);
-  const [drawer, setDrawer] = useState<"sessions" | "filer" | null>(session ? null : "sessions");
+  const [drawer, setDrawer] = useState<"sessions" | "filer" | null>(active ? null : "sessions");
   const showMobileList = (show: boolean) => setDrawer(show ? "sessions" : null);
   const visible = phone ? drawer !== null : !folded;
-  useEffect(() => setDrawer(session ? null : "sessions"), [session, phone]);
+  useEffect(() => setDrawer(active ? null : "sessions"), [active, phone]);
   const add = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [reveal, requestReveal] = useState(0);
@@ -177,7 +212,7 @@ function Shell({
     );
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
-  const usable = useRef(new Set<WorkspaceId>());
+  const usable = useRef(new Set<string>());
   const [opened, save] = usePageSlot(tabs, root);
   const [recent, remember] = usePageSlot(last, root);
   // Only Home resumes a session. Explicit project addresses and deep links win.
@@ -191,29 +226,32 @@ function Shell({
   }, [restore, located, links, remember, root]);
   // Record arrivals only. A close changes the slots before navigation resolves.
   useEffect(() => {
-    if (!session) return;
-    remember(session);
-    save((before) => (before.includes(session) ? before : [...before, session]));
-  }, [session, save, remember]);
-  function move(id: WorkspaceId, to: WorkspaceId) {
+    const ref = session ?? (standalone && { workspace: standalone.workspace, thing: standalone.thing });
+    if (!ref) return;
+    if (session) remember(session);
+    save((before) => (before.some((tab) => keyOf(tab) === active) ? before : [...before, ref]));
+  }, [session, standalone?.workspace, standalone?.thing, active, save, remember]);
+  function move(id: string, to: string) {
     save((before) => {
-      const from = before.indexOf(id),
-        index = before.indexOf(to);
+      const from = before.findIndex((tab) => keyOf(tab) === id);
+      const index = before.findIndex((tab) => keyOf(tab) === to);
       if (from < 0 || index < 0 || from === index) return before;
       const next = before.slice();
-      next.splice(from, 1);
-      next.splice(index, 0, id);
+      next.splice(index, 0, ...next.splice(from, 1));
       return next;
     });
   }
-  function close(id: WorkspaceId, reason: "close" | "delete") {
-    const remaining = opened.filter((tab) => tab !== id);
+  function close(id: string, reason: "close" | "delete") {
+    const remaining = opened.filter((tab) => keyOf(tab) !== id);
     save(remaining);
-    // Deleting a session leaves its parent selected, even with other tabs open.
-    const next = reason === "close" ? remaining.findLast((tab) => usable.current.has(tab)) : undefined;
-    if (recent === id) remember(next ?? null);
-    if (session !== id) return;
-    const target = { kind: "workspace", workspace: next ?? path.at(-2)?.workspace ?? root } as const;
+    const next = reason === "close" ? remaining.findLast((tab) => usable.current.has(keyOf(tab))) : undefined;
+    if (recent === id)
+      remember(
+        remaining.findLast((tab): tab is WorkspaceId => typeof tab === "string" && usable.current.has(tab)) ??
+          null,
+      );
+    if (active !== id) return;
+    const target = targetOf(next ?? standalone?.workspace ?? path.at(-2)?.workspace ?? root);
     if (reason === "delete") links.replace(target, destination);
     else links.open(target, destination);
   }
@@ -230,7 +268,7 @@ function Shell({
       {phone && t("globalSettings")}
     </SettingsButton>
   );
-  const sessionTabs = (dismiss?: () => void) => (
+  const workspaceTabs = (dismiss?: () => void) => (
     <>
       {!opened.length && (
         <div className={styles.welcome}>
@@ -238,23 +276,26 @@ function Shell({
           <span className={styles.label}>{row?.name || t("global")}</span>
         </div>
       )}
-      {opened.map((id, index) => (
-        <Tab
-          key={id}
-          id={id}
-          root={root}
-          move={move}
-          dismiss={dismiss}
-          previous={opened[index - 1]}
-          next={opened[index + 1]}
-          usable={usable.current}
-          active={session === id}
-          close={() => {
-            if (id === session) dismiss?.();
-            close(id, "close");
-          }}
-        />
-      ))}
+      {opened.map((tab, index) => {
+        const id = keyOf(tab);
+        return (
+          <Tab
+            key={id}
+            tabRef={tab}
+            root={root}
+            move={move}
+            dismiss={dismiss}
+            previous={index ? keyOf(opened[index - 1]!) : undefined}
+            next={index + 1 < opened.length ? keyOf(opened[index + 1]!) : undefined}
+            usable={usable.current}
+            active={active === id}
+            close={() => {
+              if (id === active) dismiss?.();
+              close(id, "close");
+            }}
+          />
+        );
+      })}
     </>
   );
   const toggleButton = phone ? (
@@ -291,7 +332,9 @@ function Shell({
             trigger={
               offer ? (
                 <>
-                  <span className={styles.label}>{row?.name || t("title")}</span>
+                  <span className={styles.label}>
+                    {selected ? names.thing(selected.kind, selected.name) : row?.name || t("title")}
+                  </span>
                   <ExpandMoreIcon />
                 </>
               ) : (
@@ -299,7 +342,7 @@ function Shell({
               )
             }
           >
-            {sessionTabs}
+            {workspaceTabs}
           </Sheet>
           <div className={mobileStyles.slot} ref={setDrawerButton} />
         </>
@@ -343,6 +386,13 @@ function Shell({
             root={root}
             parentPath={path.slice(0, base).map((step) => step.workspace)}
             target={{
+              selected: standalone?.thing,
+              openSide: session
+                ? (id) => {
+                    requestSide({ session, thing: id });
+                    showMobileList(false);
+                  }
+                : undefined,
               onSelect: () => showMobileList(false),
               onRemoved: (id) => {
                 if (session === id) close(id, "delete");
@@ -367,13 +417,13 @@ function Shell({
         <div className={styles.band}>
           {!phone &&
             (opened.length ? (
-              <Tabs.Root className={styles.tabRoot} value={session ?? null}>
+              <Tabs.Root className={styles.tabRoot} value={active ?? null}>
                 <Tabs.List className={styles.tabs} aria-label={t("tabs")}>
-                  {sessionTabs()}
+                  {workspaceTabs()}
                 </Tabs.List>
               </Tabs.Root>
             ) : (
-              <div className={styles.tabRoot}>{sessionTabs()}</div>
+              <div className={styles.tabRoot}>{workspaceTabs()}</div>
             ))}
           <div className={styles.terminalSlot} ref={setTerminalSlot} />
         </div>
@@ -382,6 +432,11 @@ function Shell({
             <Frame
               key={session}
               session={sessionOf(session)}
+              request={thing?.thing ?? (side?.session === session ? side.thing : undefined)}
+              onOpened={() => {
+                requestSide(undefined);
+                if (thing) links.replace({ kind: "workspace", workspace: session }, destination);
+              }}
               rail={area}
               terminalSlot={terminalSlot}
               lower={lower}
@@ -398,6 +453,10 @@ function Shell({
               revealSidebar={() => fold(false)}
             />
           </div>
+        ) : standalone ? (
+          <div className={styles.frame} data-studio-content={standalone.thing}>
+            <Standalone key={active} target={standalone} />
+          </div>
         ) : (
           <div className={styles.empty} data-studio-empty="">
             <Contours />
@@ -408,7 +467,7 @@ function Shell({
               {!visible && (
                 <Button onClick={() => (phone ? showMobileList(true) : fold(false))}>
                   <ForumIcon />
-                  {t("sessions")}
+                  {t("workspace")}
                 </Button>
               )}
             </div>
@@ -448,7 +507,7 @@ function Tab({
   move,
   previous,
   next,
-  id,
+  tabRef,
   active,
   close,
   root,
@@ -456,21 +515,35 @@ function Tab({
 }: {
   root: WorkspaceId;
   dismiss?: () => void;
-  usable: Set<WorkspaceId>;
-  move: (from: WorkspaceId, to: WorkspaceId) => void;
-  previous: WorkspaceId | undefined;
-  next: WorkspaceId | undefined;
-  id: WorkspaceId;
+  usable: Set<string>;
+  move: (from: string, to: string) => void;
+  previous: string | undefined;
+  next: string | undefined;
+  tabRef: TabRef;
   active: boolean;
   close: () => void;
 }) {
   const links = useLinks();
   const { t } = useMessages(messages);
-  const located = useLocate({ kind: "workspace", workspace: id });
+  const id = keyOf(tabRef);
+  const target = targetOf(tabRef);
+  const located = useLocate(target);
+  const item = locatedThing(located);
+  const names = useNames();
+  const icon = useKindIcon();
+  const Icon = item ? icon(item.kind) : ChatBubbleIcon;
   const row = located.kind === "ready" ? located.path.at(-1) : undefined;
   const [, save] = usePageSlot(tabs, root);
   const [, remember] = usePageSlot(last, root);
-  const valid = located.kind === "ready" && isSessionIn(located.path, root);
+  const valid =
+    located.kind === "ready" &&
+    (typeof tabRef === "string"
+      ? isSessionIn(located.path, root)
+      : !!item?.letIn &&
+        !item.hidden &&
+        row?.kind !== SessionWorkspace.name &&
+        located.path.some((step) => step.workspace === root));
+  const title = item ? names.thing(item.kind, item.name) : row?.name;
   useLayoutEffect(() => {
     if (!valid) return;
     usable.add(id);
@@ -482,7 +555,7 @@ function Tab({
   // updates because several tabs may disappear in the same commit.
   useEffect(() => {
     if (valid || (located.kind !== "unavailable" && located.kind !== "ready")) return;
-    save((before) => before.filter((tab) => tab !== id));
+    save((before) => before.filter((tab) => keyOf(tab) !== id));
     remember((before) => (before === id ? null : before));
   }, [valid, located.kind, id, save, remember]);
   const tab = useRef<HTMLSpanElement>(null);
@@ -503,16 +576,16 @@ function Tab({
   if (dismiss)
     return (
       <div className={mobileStyles.mobileRow}>
-        {row?.kind === SessionWorkspace.name ? (
+        {valid && title ? (
           <RowList>
             <ChoiceRow
-              Icon={ChatBubbleIcon}
-              name={row.name}
+              Icon={Icon}
+              name={title}
               data={{ "data-studio-tab": id }}
               current={active}
               onChoose={() => {
                 dismiss();
-                links.open({ kind: "workspace", workspace: id }, destination);
+                links.open(target, destination);
               }}
             />
           </RowList>
@@ -556,7 +629,7 @@ function Tab({
         const from = e.dataTransfer.getData("application/x-studio-tab");
         if (from) {
           e.preventDefault();
-          move(from as WorkspaceId, id);
+          move(from, id);
         }
       }}
       onKeyDown={(e) => {
@@ -573,19 +646,19 @@ function Tab({
       }}
       data-active={active || undefined}
     >
-      {row?.kind === SessionWorkspace.name ? (
+      {valid && title ? (
         <Tabs.Tab
           value={id}
           className={styles.tabTitle}
           data-studio-tab={id}
           aria-current={active || undefined}
           onClick={() => {
-            links.open({ kind: "workspace", workspace: id }, destination);
+            links.open(target, destination);
           }}
         >
-          <ChatBubbleIcon />
-          <span className={styles.label} title={row.name}>
-            {row.name}
+          <Icon />
+          <span className={styles.label} title={title}>
+            {title}
           </span>
         </Tabs.Tab>
       ) : (

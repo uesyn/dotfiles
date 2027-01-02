@@ -62,6 +62,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -71,7 +72,18 @@ import {
 } from "react";
 import { useDefaultsReady } from "./preferences.tsx";
 import { Actions, useTools, useShortcuts, type Targets } from "./tools.tsx";
-import { applyCenter, chat, layoutSlot, close, open, show, find, dismissDialog, selectMobile, route } from "./panels.ts";
+import {
+  applyCenter,
+  chat,
+  layoutSlot,
+  close,
+  open,
+  show,
+  find,
+  dismissDialog,
+  selectMobile,
+  route,
+} from "./panels.ts";
 import { LowerPane, type Side } from "./lower.tsx";
 import { zones, files, explorer, revealExplorer } from "./view-preferences.ts";
 import { usePlacement } from "./placement.ts";
@@ -85,7 +97,7 @@ const reviewMode = plugin("uesyn.changes").component<SessionPartProps & { compac
 
 // The host follows the live workspace and main agent rather than caching a
 // session object. Never write defaults before the person's slot has loaded.
-type FrameTargets = Targets & { drawer?: Drawer };
+type FrameTargets = Targets & { drawer?: Drawer; request: ThingId | undefined; onOpened: () => void };
 export function Frame({ session, ...targets }: FrameTargets & { session: SessionId }) {
   const { t } = useMessages(messages);
   const held = useWorkspace(session, []);
@@ -237,6 +249,13 @@ function Area({
     }),
     [area],
   );
+  const { request } = targets;
+  const onOpened = useEffectEvent(targets.onOpened);
+  useEffect(() => {
+    if (!request) return;
+    side.open(request);
+    onOpened();
+  }, [request, side]);
   const talk = useCallback<OpenConversation>(
     (key) => {
       if (key === conversation) edit((old) => (phone ? selectMobile(old, chat) : show(old, chat)));
@@ -254,10 +273,12 @@ function Area({
     <SessionSideProvider value={side}>
       <OpenConversationProvider value={talk}>
         <SubagentAddress value={null}>
-          {Review && reviewTarget && createPortal(
-            <Review session={session} conversation={conversation} compact={phone} />,
-            reviewTarget,
-          )}
+          {Review &&
+            reviewTarget &&
+            createPortal(
+              <Review session={session} conversation={conversation} compact={phone} />,
+              reviewTarget,
+            )}
           {drawer &&
             embedded &&
             drawer.button &&
@@ -414,7 +435,11 @@ function Access({ session }: { session: SessionId }) {
       <Menu.Root>
         <Menu.Trigger
           render={
-            <Button hierarchy="tertiary" className={styles.access} aria-label={t("elevatedCount", rows.length)} />
+            <Button
+              hierarchy="tertiary"
+              className={styles.access}
+              aria-label={t("elevatedCount", rows.length)}
+            />
           }
         >
           <BoltIcon />

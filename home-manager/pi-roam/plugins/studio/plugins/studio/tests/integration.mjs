@@ -322,6 +322,7 @@ test(
       await b.evaluate(`delete document.body.dataset.inspected`);
     };
     await check("test.actions.inspect", [
+      "new",
       "rename",
       "move",
       "share",
@@ -1068,6 +1069,73 @@ test(
     await b.wait(`!document.querySelector('[data-studio-list="views"]')`);
     await b.click('[data-studio-filer="uesyn.explorer.tree"]');
     await visible("[data-studio-drawer-view] [data-explorer]");
+    assert.deepEqual(page.server.pageErrors, []);
+  },
+);
+
+test(
+  "Workspace things open independently or inside the active session",
+  { skip: BROWSER_SKIP, timeout: 90000 },
+  async (t) => {
+    const { page, b, by, session, project, url } = await workspace(t, ["ok"]);
+    const add = async (workspace, name) =>
+      (
+        await page.server.host.root(
+          async (context) =>
+            makeThing(
+              await context.get(Things, {}),
+              DocumentKind,
+              { workspace, name, input: { markdown: name + " body" }, by },
+              context,
+            ),
+          ctx,
+        )
+      ).thing;
+    const db = await thingsStore(page.server.host, ctx);
+    const global = await add(db.pi, "Global document");
+    const plan = await add(project, "Plan");
+    const note = await add(session, "Note");
+    const row = (id) => `[data-studio-content-row="${id}"]`;
+    const visible = (selector) => b.wait(`document.querySelector('${selector}')?.checkVisibility()`);
+    const body = (text) =>
+      b.wait(
+        `Array.from(document.querySelectorAll('[data-markdown-documents-text]')).some(n => n.checkVisibility() && n.textContent.includes('${text} body'))`,
+      );
+    await page.open(url);
+    await visible(row(global));
+    await visible(row(plan));
+    await b.click("[data-studio-filter]");
+    await b.click('[data-studio-filter-mode="sessionsOnly"]');
+    await b.wait(`!document.querySelector('${row(plan)}')`);
+    await b.click("[data-studio-filter]");
+    await b.click('[data-studio-filter-mode="allThings"]');
+    await visible(row(plan));
+    await b.click(row(plan));
+    await body("Plan");
+    await visible(`[data-studio-tab="thing:${project}:${plan}"][aria-current]`);
+    await page.open(url);
+    await visible(`[data-studio-tab="thing:${project}:${plan}"]`);
+    await b.click(`[data-studio-tab="thing:${project}:${plan}"]`);
+    await body("Plan");
+    for (const viewport of [PHONE, DESKTOP]) {
+      await b.size(viewport);
+      for (const scheme of ["light", "dark"]) {
+        await b.colorScheme(scheme);
+        await body("Plan");
+        await b.wait("document.documentElement.scrollWidth <= innerWidth");
+      }
+    }
+    await b.click(`[data-studio-close="thing:${project}:${plan}"]`);
+    await visible(`[data-studio-tab="${session}"][aria-current]`);
+    await b.click(`[data-studio-expand="${session}"]`);
+    await visible(row(note));
+    await b.click(row(note));
+    await body("Note");
+    await b.click(`[data-studio-more="${plan}"]`);
+    await b.click(`[data-studio-side="${plan}"]`);
+    await body("Plan");
+    await visible(`[data-pane-tab="thing:${note}"]`);
+    await visible(`[data-pane-tab="thing:${plan}"]`);
     assert.deepEqual(page.server.pageErrors, []);
   },
 );

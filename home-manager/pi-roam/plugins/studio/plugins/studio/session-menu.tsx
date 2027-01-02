@@ -2,6 +2,8 @@ import { IconButton } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+  AddThing,
+  AddIcon,
   ChatBubbleIcon,
   DeleteIcon,
   EditIcon,
@@ -26,6 +28,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions, CodingRailRows, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { destination } from "./things.tsx";
 import { messages } from "./messages.ts";
 import styles from "./layout.module.css";
 
@@ -55,15 +58,17 @@ export function SessionDeletes({ children }: { children: ReactNode }) {
 }
 const noRead = [] as const;
 
-type Dialog = "rename" | "share" | "move";
+type Dialog = "new" | "rename" | "share" | "move";
 // An action always acts on its own row, not the active tab. Only hold
 // permissions while the menu or its dialog is open, even for a long list.
 export function SessionRow({
   row,
   parent,
   onRemoved,
+  onSelect,
   children,
 }: {
+  onSelect: () => void;
   parent: WorkspaceId;
   children: ReactNode;
   row: Extract<RailRow, { kind: "workspace" }>;
@@ -104,6 +109,7 @@ export function SessionRow({
     function add(order: number, id: string, title: string, icon: ReactNode, run: () => void) {
       items.push({ order, id, title, icon, run });
     }
+    if (can?.make) add(20, "new", t("newIn"), <AddIcon />, () => setDialog("new"));
     if (rename) add(30, "rename", t("renameSession"), <EditIcon />, () => setDialog("rename"));
     if (can?.share && move) add(40, "move", t("moveSession"), <MoveUpIcon />, () => setDialog("move"));
     if (can?.share) add(60, "share", t("shareSession"), <PersonAddIcon />, () => setDialog("share"));
@@ -144,12 +150,7 @@ export function SessionRow({
       <Menu.Root popup={popup}>
         <Menu.Trigger
           render={
-            <IconButton
-              className={styles.more}
-              aria-label={label}
-              title={label}
-              data-studio-more={id}
-            />
+            <IconButton className={styles.more} aria-label={label} title={label} data-studio-more={id} />
           }
         >
           <MoreHorizIcon />
@@ -199,6 +200,17 @@ export function SessionRow({
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
+      {dialog === "new" && can?.make && (
+        <AddThing
+          workspace={id}
+          onClose={close}
+          onAdded={(added) => {
+            close();
+            onSelect();
+            links.open(added.kind === "thing" ? { ...added, workspace: id } : added, destination);
+          }}
+        />
+      )}
       {dialog === "rename" && rename && (
         <RowSheet
           Icon={ChatBubbleIcon}

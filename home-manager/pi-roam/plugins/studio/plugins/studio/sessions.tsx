@@ -1,10 +1,5 @@
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import {
-  sessionOf,
-  mayMake,
-  type ChildRow,
-  type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import { sessionOf, mayMake, type ChildRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -34,20 +29,12 @@ import { CommandMenuButton } from "@earendil-works/pi-roam/v1/web/commands";
 import { SessionDeletes, SessionRow } from "./session-menu.tsx";
 import { BranchLabel } from "./workspace.tsx";
 import styles from "./layout.module.css";
-import { createContext, useContext, useEffect, useState, type RefObject } from "react";
-import { Studio } from "./plugin.ts";
+import { useContext, useEffect, useState } from "react";
+import { CreationTarget, destination, Things, ThingFilter, NewThing } from "./things.tsx";
 import { messages } from "./messages.ts";
 
-const CreationTarget = createContext<{
-  place: WorkspaceId;
-  button: RefObject<HTMLButtonElement | null>;
-  onSelect: () => void;
-  onRemoved: (id: WorkspaceId) => void;
-  reveal: number;
-} | null>(null);
 const children = ["children"] as const;
 const makes = ["makes"] as const;
-export const destination = { kind: "app", app: Studio } as const;
 
 // Global has no Coding rail row. Open the same sheet directly there.
 const createSheet = plugin("uesyn.worktree-session").component<{
@@ -65,7 +52,10 @@ function NewProject({ root }: { root: WorkspaceId }) {
   const [show, setShow] = useState(false);
   const allowed = access.kind === "ready" && access.held.can.make && mayMake(access.held.data.makes, Project);
   const start = () => setShow(true);
-  useCommand({ id: "pi.coding.new-project", title: messages.message("newProject") }, allowed ? start : undefined);
+  useCommand(
+    { id: "pi.coding.new-project", title: messages.message("newProject") },
+    allowed ? start : undefined,
+  );
   return (
     <>
       {allowed && (
@@ -98,9 +88,11 @@ function Create({ place, row }: { place: WorkspaceId; row?: RailRow }) {
   const Sheet = useComponent(createSheet);
   const [show, setShow] = useState(false);
   const actions = useRegistry(CodingRailActions);
-  const creation = row && actions?.find(
-    (action) => action.id === "uesyn.worktree-session.new-session" && (action.appliesTo?.(row) ?? true),
-  );
+  const creation =
+    row &&
+    actions?.find(
+      (action) => action.id === "uesyn.worktree-session.new-session" && (action.appliesTo?.(row) ?? true),
+    );
   const action = useAction();
   if (access.kind !== "ready" || !mayMake(access.held.data.makes, SessionWorkspace) || !access.held.can.make)
     return null;
@@ -178,6 +170,7 @@ function Folder({ child, path, active }: LevelProps & { child: ChildRow }) {
           {expanded ? <FolderOpenIcon /> : <FolderIcon />}
           <span>{child.name}</span>
         </Button>
+        {project && <NewThing place={child.workspace} />}
         {project && <Create place={child.workspace} row={row} />}
         {project && (
           <IconButton
@@ -223,54 +216,66 @@ function Level({
   const rows = current.held.data.children.rows;
   function renderChild(child: ChildRow) {
     const id = child.workspace;
+    const presence = child.presence;
     if (only && only !== id) return null;
     if (child.kind === SessionWorkspace.name)
-      return child.presence.kind !== "present" ? null : (
-        <SessionRow
-          key={id}
-          parent={root}
-          onRemoved={() => target?.onRemoved(id)}
-          row={{
-            kind: "workspace",
-            workspace: id,
-            workspaceKind: child.kind,
-            name: child.name,
-            path: [...path, id],
-            presence: child.presence,
-            access: child.presence.access,
-          }}
-        >
-          <Button
-            hierarchy="tertiary"
-            className={styles.session}
-            title={child.name}
-            data-studio-session={id}
-            aria-current={active.at(-1) === id || undefined}
-            onClick={() => {
-              target?.onSelect();
-              links.open({ kind: "workspace", workspace: id }, destination);
-            }}
-          >
-            <span
-              className={styles.dot}
-              data-status={child.presence.attention}
-              aria-label={
-                child.presence.attention === "none"
-                  ? undefined
-                  : t(child.presence.attention === "needs-you" ? "attention" : child.presence.attention)
-              }
-            />
-            <span className={styles.label}>
-              {child.name}
-              <BranchLabel session={sessionOf(id)} />
-            </span>
-            <TimeAgo at={child.presence.touchedAt} className={styles.time} />
-          </Button>
-        </SessionRow>
+      return presence.kind !== "present" ? null : (
+        <Things key={id} place={id}>
+          {(toggle) => (
+            <SessionRow
+              parent={root}
+              onSelect={() => target?.onSelect()}
+              onRemoved={() => target?.onRemoved(id)}
+              row={{
+                kind: "workspace",
+                workspace: id,
+                workspaceKind: child.kind,
+                name: child.name,
+                path: [...path, id],
+                presence,
+                access: presence.access,
+              }}
+            >
+              {toggle}
+              <Button
+                hierarchy="tertiary"
+                className={styles.session}
+                title={child.name}
+                data-studio-session={id}
+                aria-current={active.at(-1) === id || undefined}
+                onClick={() => {
+                  target?.onSelect();
+                  links.open({ kind: "workspace", workspace: id }, destination);
+                }}
+              >
+                <span
+                  className={styles.dot}
+                  data-status={presence.attention}
+                  aria-label={
+                    presence.attention === "none"
+                      ? undefined
+                      : t(presence.attention === "needs-you" ? "attention" : presence.attention)
+                  }
+                />
+                <span className={styles.label}>
+                  {child.name}
+                  <BranchLabel session={sessionOf(id)} />
+                </span>
+                <TimeAgo at={presence.touchedAt} className={styles.time} />
+              </Button>
+            </SessionRow>
+          )}
+        </Things>
       );
     return child.leaf ? null : <Folder key={id} child={child} path={[...path, id]} active={active} />;
   }
-  if (!global) return <ul>{rows.map(renderChild)}</ul>;
+  if (!global)
+    return (
+      <ul>
+        {!only && <Things place={root} />}
+        {rows.map(renderChild)}
+      </ul>
+    );
   return (
     <>
       <div className={styles.project}>
@@ -285,9 +290,15 @@ function Level({
           <AppsIcon />
           <span>{t("global")}</span>
         </Button>
+        <NewThing place={root} />
         <Create place={root} />
       </div>
-      {expanded && <ul>{rows.filter((child) => child.kind === SessionWorkspace.name).map(renderChild)}</ul>}
+      {expanded && (
+        <ul>
+          <Things place={root} />
+          {rows.filter((child) => child.kind === SessionWorkspace.name).map(renderChild)}
+        </ul>
+      )}
       <ul>{rows.filter((child) => child.kind !== SessionWorkspace.name).map(renderChild)}</ul>
     </>
   );
@@ -307,9 +318,10 @@ export function Sessions({
   const { t } = useMessages(messages);
   return (
     <SessionDeletes>
-      <nav className={styles.sessions} aria-label={t("sessions")}>
+      <nav className={styles.sessions} aria-label={t("workspace")}>
         <div className={styles.heading}>
-          <strong>{t("sessions")}</strong>
+          <strong>{t("workspace")}</strong>
+          <ThingFilter />
           <CommandMenuButton />
         </div>
         <NewProject root={root} />
