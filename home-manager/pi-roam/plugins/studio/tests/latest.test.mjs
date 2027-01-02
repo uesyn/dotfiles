@@ -7,7 +7,8 @@ import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing, Things, makeWorkspace } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner, person, testServer } from "@earendil-works/pi-roam/v1/testing";
-import { Latest } from "../review-sdk/latest.ts";
+import { Latest, REVIEW_PAGE_BYTES, REVIEW_PAGE_LINES } from "../review-sdk/latest.ts";
+import { pagePatch } from "../plugins/changes/lines.ts";
 import { fixtureGit, subset } from "./review.mjs";
 test("Latest RPC: session binding, displayed version, undo, moving HEAD and independent commit reviews", async (t) => {
 	const server = await testServer({ plugins: [await subset(t, ["changes", "viewers"])] }, ctx);
@@ -72,10 +73,12 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		assert.equal((await scan()).rows[0].state, "new");
 		const openLarge = (args = {}) => api.open({ ...largeTarget, view: "large", ...args }, c);
 		const preview = await openLarge();
-		assert.equal(preview.current.text, large.slice(0, 64000));
+		const pageLines = Math.floor(REVIEW_PAGE_BYTES / 65); // '+' and 64 bytes, including LF
+		assert.equal(preview.current.text, large.slice(0, pageLines * 64));
 		assert.equal(preview.total, 164001);
 		assert.equal(preview.size, large.length + 4);
-		assert.deepEqual(preview.next, { line: 1001, column: 0 });
+		assert.equal(preview.ops, "+".repeat(pageLines));
+		assert.deepEqual(preview.next, { line: pageLines + 1, column: 0 });
 		const hit = await openLarge({ ifNoneMatch: preview.etag });
 		assert.ok(hit.unchanged);
 		assert.equal(hit.current.text, "");
@@ -97,6 +100,14 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		await truncate(largeFile, 300 * 1024 * 1024 + 1);
 		assert.equal((await scan()).rows[0].overLimit, true);
 		await unlink(largeFile);
+		// Short lines reach the line budget before the byte budget.
+		await writeFile(freshFile, "\n".repeat(REVIEW_PAGE_LINES + 1));
+		const dense = await api.open({ ...added, view: "dense" }, c);
+		assert.equal(dense.ops.length, REVIEW_PAGE_LINES);
+		assert.deepEqual(dense.next, { line: REVIEW_PAGE_LINES + 1, column: 0 });
+		const tail = await api.open({ ...added, view: "dense", cursor: dense.next }, c);
+		assert.equal(tail.current.text, "\n");
+		assert.equal(tail.next, undefined);
 		await writeFile(freshFile, "new");
 		assert.equal((await scan()).rows[0].status, "untracked");
 		for (const comparison of ["tracked", "staged"]) {
@@ -192,6 +203,48 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		assert.equal((await selected()).rows[0].state, "reviewed");
 		await api.undo({ ...request, expected: 1 }, c);
 		assert.equal((await selected()).rows[0].state, "new");
+
+		// A gap larger than a page must not hide the next change. The insertion
+		// shifts the new-side coordinates but not those on the old side.
+		const lines = Array.from({ length: 40000 }, (_, i) => `line ${i + 1}\n`);
+		await writeFile(file, lines.join(""));
+		git("commit", "-qam", "context");
+		lines[39989] = "changed\n";
+		lines.splice(10, 0, "inserted\n");
+		await writeFile(file, lines.join(""));
+		const epoch = (await scan()).epoch;
+		const compact = (context, line = 1) => api.open({ ...target, epoch, view: "context", cursor: { line, column: 0, context } }, c);
+		const folded = await compact([]);
+		assert.equal(folded.next, undefined);
+		assert.equal(folded.ops, "===+======!===");
+		assert.equal(folded.current.text, lines.slice(7, 14).join("") + lines.slice(39987, 39994).join(""));
+		assert.deepEqual(folded.gaps.map(g => g.count), [7, 39973, 7]);
+		const { patch, additions, deletions } = pagePatch(folded);
+		assert.equal(additions, 2);
+		assert.equal(deletions, 1);
+		assert.equal(patch.rows.find(r => r.text === "changed").new, 39991);
+		assert.equal(patch.rows.find(r => r.text === "line 39990").old, 39990);
+		const id = folded.gaps[1].id;
+		const revealed = await compact([{ id, down: 20, up: 20 }]);
+		assert.equal(revealed.current.text, lines.slice(7, 34).join("") + lines.slice(39967, 39994).join(""));
+		assert.equal(revealed.stamp, folded.stamp);
+		assert.notEqual(revealed.etag, folded.etag);
+		const revealedRange = { from: git("rev-parse", "HEAD"), to: revealed.stamp };
+		const quote = { ...check, range: revealedRange, line: 34, quote: ["line 33"] };
+		assert.equal(await api.verify(quote, c), folder);
+		assert.equal(await api.verify({ ...quote, side: "old", line: 33 }, c), folder);
+		const merged = await compact([{ id, down: 39973, up: 0 }]);
+		assert.ok(merged.next);
+		const rest = await compact([{ id, down: 39973, up: 0 }], merged.next.line);
+		assert.equal(merged.current.text + rest.current.text, lines.slice(7, -7).join(""));
+		assert.equal(rest.next, undefined);
+		// Nearby changes share a single context block. A newly edited file cannot
+		// validate quotes or issue confirmations against the old compact page.
+		lines[14] = "nearby\n";
+		await writeFile(file, lines.join(""));
+		await assert.rejects(api.verify(quote, c));
+		await assert.rejects(api.confirm({ ...target, epoch, display: rest.display }, c));
+		assert.ok((await compact([])).ops.startsWith("===+===!==="));
 	}, ctx);
 	assert.deepEqual(server.errors, []);
 });

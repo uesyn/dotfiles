@@ -8,6 +8,8 @@ import { FilePane } from "@earendil-works/pi-roam/v1/web/files";
 import { SessionParts, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { ComponentType, ReactNode } from "react";
 import type { Binding } from "./annotations.ts";
+import type { Direction } from "./diff-context.ts";
+import type { Gap, ParsedPatch } from "./patch.ts";
 import type { Box } from "./media.ts";
 
 export type FileResource = { kind: "file"; machine: MachineId; path: string };
@@ -98,10 +100,18 @@ export const ReviewMode = plugin("uesyn.changes").component<ModeProps>("review-m
 // Review supplies a frozen, server-verified patch. The Viewer owns
 // selection, layout and editor leases just as in a regular Git preview.
 export type SnapshotProps = {
+	patch: ParsedPatch;
 	resumeKey: string;
 	session: SessionId;
 	resource: Comparison & { file: ChangedFile };
-	text: string;
+	context?: {
+		whole: boolean;
+		busy: boolean;
+		disabled: boolean;
+		expansionLimit: boolean;
+		toggle: () => void;
+		reveal: (gap: Gap, direction: Direction) => void;
+	} | undefined;
 	pin: () => () => void;
 };
 export const SnapshotViewer = viewers.component<SnapshotProps>("snapshot-viewer");

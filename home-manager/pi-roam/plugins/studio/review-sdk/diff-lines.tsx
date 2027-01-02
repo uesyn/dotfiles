@@ -1,7 +1,7 @@
 // A file's diff drawn (`DiffLines`): its rows unified (one column, old and new numbers in the gutter) or split (the old
 // side left, the new side right, removed and added lines paired), each side colored as one text with the page's Shiki
-// where it shows (`useCodeColors`, the same colors as the File pane's text) and the words a changed line changed marked
-// (`word-diff.ts`). The rows go through `CodeLines`, so only the blocks on screen take colors. A line number is a
+// where it shows (`useCodeColors`, the same colors as the File pane's text).
+// The rows go through `CodeLines`, so only the blocks on screen take colors. A line number is a
 // button: it selects that line of its side for a comment, Shift extends the selection. The review's threads and the
 // comment being written show under the row they belong to.
 
@@ -14,7 +14,6 @@ import type { Side } from "@earendil-works/pi-roam/v1/vcs";
 import type { DiffRow, Gap, ParsedPatch } from "./patch.ts";
 import { messages } from "./messages.ts";
 import "./lines.css";
-import { type Marks, wordChanges } from "./word-diff.ts";
 
 /** How a diff is laid out. */
 export type Layout = "unified" | "split";
@@ -24,6 +23,9 @@ export type Selection = { readonly side: Side; readonly from: number; readonly t
 
 /** What `DiffLines` draws (see the file's head). */
 export type DiffLinesProps = {
+	/** Only Review snapshots opt into progressive rendering, not file or VCS panes. */
+	readonly progressive?: boolean;
+	readonly pinned?: number | undefined;
 	readonly mark?: number;
 	readonly limit?: number;
 	readonly onExpand?: (gap: Gap, direction: Direction) => void;
@@ -45,6 +47,52 @@ type SplitRow =
 	| { readonly kind: "hunk"; readonly row: number }
 	| { readonly kind: "pair"; readonly left: number | undefined; readonly right: number | undefined };
 
+const EAGER_LINES = 1000;
+const BLOCK = 64;
+const PREFETCH = 2;
+
+// Group unvisited lines as selectable, searchable text. Preserve the gutters' width
+// and each line's height, including trailing blank lines. Hunk controls, annotations
+// and editors have variable heights and always keep their regular components.
+function plainRuns(rows: readonly DiffRow[], display: readonly SplitRow[] | undefined, under: ReadonlySet<number>) {
+	const count = display?.length ?? rows.length;
+	const runs = new Array<ReactNode>(count);
+	const text = (index: number | undefined) => {
+		const row = index === undefined ? undefined : rows[index];
+		return row?.kind === "line" ? row.text : "";
+	};
+	for (let at = 0; at < count;) {
+		const start = at;
+		const end = Math.min(count, start + BLOCK - (start % BLOCK));
+		const left: string[] = [], right: string[] = [];
+		for (; at < end; at++) {
+			const pair = display?.[at];
+			if (pair === undefined) {
+				if (rows[at]!.kind === "hunk" || under.has(at)) break;
+				left.push(text(at));
+			} else {
+				if (pair.kind === "hunk" || (pair.left !== undefined && under.has(pair.left)) ||
+					(pair.right !== undefined && under.has(pair.right))) break;
+				left.push(text(pair.left));
+				right.push(text(pair.right));
+			}
+		}
+		if (at === start) {
+			at++;
+			continue;
+		}
+		// Undefined means a regular row, null a continuation of the preceding run.
+		runs.fill(null, start, at);
+		runs[start] = (
+			<div className="pi-review-lines-plain" style={{ minBlockSize: `${at - start}lh` }}>
+				<span>{left.join("\n")}</span>
+				{display && <span>{right.join("\n")}</span>}
+			</div>
+		);
+	}
+	return runs;
+}
+
 /** A file's diff (see the file's head). */
 export const DiffLines = memo(function DiffLines(props: DiffLinesProps) {
 	const { parsed, language, layout } = props;
@@ -52,12 +100,36 @@ export const DiffLines = memo(function DiffLines(props: DiffLinesProps) {
 	const visible = useMemo(() => (preview ? { ...props, selection: preview } : props), [preview, props]);
 	const size = preview ? preview.to - preview.from + 1 : 0;
 	const { rows } = parsed;
-	const marks = useMemo(() => wordChanges(rows), [rows]);
 	const display = useMemo(() => (layout === "split" ? splitRows(rows) : undefined), [rows, layout]);
 	const count = display?.length ?? rows.length;
 	// `CodeLines` draws by index: one entry per row it draws (their text is ours to draw).
 	const lines = useMemo(() => new Array<string>(count).fill(""), [count]);
 	const [shown, setShown] = useState<ShownLines>();
+	const plain = useMemo(() => {
+		if (!props.progressive || rows.length <= EAGER_LINES) return;
+		if (rows.reduce((n, row) => n + Number(row.kind === "line"), 0) <= EAGER_LINES) return;
+		const keep = new Set(props.underRows);
+		if (props.pinned !== undefined) {
+			keep.add(rows.findIndex((row) => row.kind === "line" && row.new === props.pinned));
+		}
+		return plainRuns(rows, display, keep);
+	}, [props.progressive, props.pinned, props.underRows, rows, display]);
+	// Keep visited blocks for the life of the page. CodeLines reports display
+	// coordinates, not source line numbers (especially important in split mode).
+	const [visited, visit] = useState<ReadonlySet<number>>(() => new Set(Array.from({ length: PREFETCH + 1 }, (_, i) => i)));
+	function show(range: ShownLines) {
+		setShown(range);
+		if (!plain) return;
+		const first = Math.max(0, Math.floor(range.from / BLOCK) - PREFETCH);
+		const end = Math.min(Math.ceil(count / BLOCK), Math.ceil(range.to / BLOCK) + PREFETCH);
+		visit((previous) => {
+			let next: Set<number> | undefined;
+			for (let block = first; block < end; block++) {
+				if (!previous.has(block)) (next ??= new Set(previous)).add(block);
+			}
+			return next ?? previous;
+		});
+	}
 	const oldCode = useMemo(() => parsed.old.join("\n"), [parsed]);
 	const newCode = useMemo(() => parsed.new.join("\n"), [parsed]);
 	const oldColors = useCodeColors(oldCode, language, sideShown(rows, display, "oldIndex", shown));
@@ -72,13 +144,15 @@ export const DiffLines = memo(function DiffLines(props: DiffLinesProps) {
 		[oldColors, newColors],
 	);
 	const line = useCallback(
-		(index: number) =>
-			display === undefined ? (
-				<UnifiedRow index={index} marks={marks} props={visible} tokensOf={tokensOf} />
+		(index: number) => {
+			if (plain && plain[index] !== undefined && !visited.has(Math.floor(index / BLOCK))) return plain[index];
+			return display === undefined ? (
+				<UnifiedRow index={index} props={visible} tokensOf={tokensOf} />
 			) : (
-				<SplitLine marks={marks} props={visible} split={display[index]!} tokensOf={tokensOf} />
-			),
-		[display, marks, visible, tokensOf],
+				<SplitLine props={visible} split={display[index]!} tokensOf={tokensOf} />
+			);
+		},
+		[display, visible, tokensOf, plain, visited],
 	);
 	return (
 		<div
@@ -100,7 +174,7 @@ export const DiffLines = memo(function DiffLines(props: DiffLinesProps) {
 					</div>,
 					document.body,
 				)}
-			<CodeLines colors={NO_COLORS} line={line} lines={lines} onShown={setShown} />
+			<CodeLines colors={NO_COLORS} line={line} lines={lines} onShown={show} />
 		</div>
 	);
 });
@@ -115,12 +189,10 @@ type TokensOf = (row: DiffRow, side: Side) => readonly CodeToken[] | undefined;
 function UnifiedRow({
 	index,
 	props,
-	marks,
 	tokensOf,
 }: {
 	readonly index: number;
 	readonly props: DiffLinesProps;
-	readonly marks: ReadonlyMap<number, Marks>;
 	readonly tokensOf: TokensOf;
 }) {
 	const row = props.parsed.rows[index]!;
@@ -140,7 +212,7 @@ function UnifiedRow({
 				<span aria-hidden="true" className="pi-review-lines-sign">
 					{SIGNS[row.change]}
 				</span>
-				<Code marks={marks.get(index)} row={row} tokens={tokensOf(row, side)} />
+				<Code row={row} tokens={tokensOf(row, side)} />
 			</div>
 			{props.underRows.has(index) ? <div className="pi-review-lines-under">{props.under(index)}</div> : null}
 		</>
@@ -151,12 +223,10 @@ function UnifiedRow({
 function SplitLine({
 	split,
 	props,
-	marks,
 	tokensOf,
 }: {
 	readonly split: SplitRow;
 	readonly props: DiffLinesProps;
-	readonly marks: ReadonlyMap<number, Marks>;
 	readonly tokensOf: TokensOf;
 }) {
 	const { rows } = props.parsed;
@@ -178,7 +248,7 @@ function SplitLine({
 				<span aria-hidden="true" className="pi-review-lines-sign">
 					{SIGNS[row.change]}
 				</span>
-				<Code marks={index === undefined ? undefined : marks.get(index)} row={row} tokens={tokensOf(row, side)} />
+				<Code row={row} tokens={tokensOf(row, side)} />
 			</div>
 		);
 	};
@@ -275,64 +345,25 @@ function LineNumber({
 	);
 }
 
-/** A line's code: its tokens' colors once they came (plain before), the changed words marked. */
+/** Show plain text until syntax colors are ready. */
 function Code({
 	row,
 	tokens,
-	marks,
 }: {
 	readonly row: Extract<DiffRow, { kind: "line" }>;
 	readonly tokens: readonly CodeToken[] | undefined;
-	readonly marks: Marks | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const parts = useMemo(() => pieces(row.text, tokens, marks), [row.text, tokens, marks]);
 	return (
 		<span className="pi-review-lines-code">
-			{parts.map((part) => {
-				const Tag = part.marked ? "mark" : "span";
-				const style = part.color === undefined ? undefined : { color: part.color };
-				return (
-					<Tag className={part.marked ? "pi-review-lines-word" : undefined} key={part.at} style={style}>
-						{part.text}
-					</Tag>
-				);
-			})}
+			{tokens?.map((token, index) => (
+				<span key={index} style={{ color: token.color }}>
+					{token.content}
+				</span>
+			)) ?? row.text}
 			{row.noNewline ? <span className="pi-review-lines-noNewline" title={t("noNewline")} /> : null}
 		</span>
 	);
-}
-
-/** A run of a line's text in one color, marked or not, starting at character `at` of the line (its key). */
-type Piece = {
-	readonly at: number;
-	readonly text: string;
-	readonly color: string | undefined;
-	readonly marked: boolean;
-};
-
-/** `text` cut at its tokens' and its marks' bounds (one plain piece without tokens and marks). */
-function pieces(text: string, tokens: readonly CodeToken[] | undefined, marks: Marks | undefined): Piece[] {
-	const colored = tokens ?? [{ content: text }];
-	const cuts = marks ?? [];
-	const found: Piece[] = [];
-	let offset = 0;
-	let mark = 0;
-	for (const token of colored) {
-		let start = 0;
-		while (start < token.content.length) {
-			const at = offset + start;
-			while (mark < cuts.length && cuts[mark]![1] <= at) mark++;
-			const range = cuts[mark];
-			const inside = range !== undefined && range[0] <= at;
-			const until = inside ? range[1] : range === undefined ? Number.POSITIVE_INFINITY : range[0];
-			const end = Math.min(token.content.length, until - offset);
-			found.push({ at, text: token.content.slice(start, end), color: token.color, marked: inside });
-			start = end;
-		}
-		offset += token.content.length;
-	}
-	return found;
 }
 
 /** Whether `row` is among the selected lines. */
