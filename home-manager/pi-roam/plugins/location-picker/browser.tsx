@@ -23,6 +23,7 @@ import {
   HistoryIcon,
   HomeIcon,
   InputRow,
+  NotAvailable,
   PickRow,
   type PlainAccess,
   RowList,
@@ -70,6 +71,8 @@ export function Browser({
     machines.kind === "ready" ? machines.rows.filter((m) => m.access === "use" && m.status === "ready") : [];
   const device = devices.kind === "ready" ? devices.rows[0]?.thing : undefined;
   const machine = rows.find((m) => m.machine === (selected ?? device))?.machine;
+  // Once a machine is selected, the default device no longer controls this browser.
+  const source = machines.kind !== "ready" ? machines : selected === undefined ? devices : machines;
   return (
     <SheetFrame title={t("select")} onClose={close}>
       <div className={styles.stack} data-location-browser="">
@@ -77,7 +80,7 @@ export function Browser({
         <RowList>
           <PickRow
             label={t("machine")}
-            placeholder={t("offline")}
+            placeholder={source.kind === "loading" ? t("loading") : t("offline")}
             value={machine ?? ""}
             options={rows.map((m) => ({ value: m.machine, label: m.name }))}
             onPick={(id) => select(rows.find((m) => m.machine === id)?.machine)}
@@ -92,8 +95,14 @@ export function Browser({
             pick={pick}
             close={close}
           />
-        ) : machines.kind === "loading" ? (
+        ) : source.kind === "failed" ? (
+          <ErrorLine text={source.error} />
+        ) : source.kind === "unavailable" ? (
+          source.why ? <RowNote>{source.why}</RowNote> : <NotAvailable />
+        ) : source.kind === "loading" ? (
           <RowNote>{t("loading")}</RowNote>
+        ) : !rows.length ? (
+          <RowNote>{t("noMachines")}</RowNote>
         ) : (
           <RowNote>{t("offline")}</RowNote>
         )}
