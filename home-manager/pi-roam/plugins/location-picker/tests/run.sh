@@ -9,5 +9,6 @@ sh tests/with-roam.sh sh -ec '
   cp -R "$source_dir"/*.ts "$source_dir"/*.tsx "$source_dir"/*.css "$source_dir"/plugin.json \
     "$source_dir"/tests plugins/location-picker/
   tsc --noEmit
+  if [ "${1:-}" = --typecheck ]; then exit 0; fi
   node --import @earendil-works/pi-roam/v1/testing/register --test plugins/location-picker/tests/browser.mjs
-'
+' sh "$@"

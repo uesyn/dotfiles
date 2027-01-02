@@ -119,7 +119,7 @@ function revealCurrentFolder(el: HTMLDivElement | null) {
 function Folders({ workspace, machine, location, pick, close }: Props & { machine: MachineId }) {
   const { t } = useMessages(messages);
   const text = useMessageText();
-  const files = useHeld(Files, { workspace, machine }, homeRead);
+  const files = useHeld(Files, { workspace, machine }, homeRead, { required: true });
   const held = files.kind === "ready" ? files.held : undefined;
   const action = useAction(held);
   const read = held?.data.home;
@@ -223,7 +223,12 @@ function Listing({ api, workspace, machine, path, hidden, showHidden, go, pick, 
   const { t } = useMessages(messages);
   const text = useMessageText();
   const screen = useScreenId();
-  const list = useHeld(FolderListing, { workspace, machine, path, folders: true, hidden, screen }, listingRead);
+  const list = useHeld(
+    FolderListing,
+    { workspace, machine, path, folders: true, hidden, screen },
+    listingRead,
+    { required: true },
+  );
   const held = list.kind === "ready" ? list.held : undefined;
   // A late folder() or makeFolder() from a previous machine/path must not change the draft.
   const current = useRef(false);

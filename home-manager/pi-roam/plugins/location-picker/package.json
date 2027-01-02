@@ -7,7 +7,7 @@
   "type": "module",
   "files": ["plugin.json", "*.ts", "*.tsx", "*.module.css", "tsconfig.json"],
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "sh tests/run.sh --typecheck",
     "check": "npm run typecheck && pi-roam plugin check .",
     "test:page": "PI_ROAM_BROWSER_TESTS=1 sh tests/run.sh"
   },

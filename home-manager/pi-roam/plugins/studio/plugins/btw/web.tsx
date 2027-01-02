@@ -109,7 +109,7 @@ function Button(place: Place) {
 function View({ session, conversation }: Place) {
 	const { t } = useMessages(messages);
 	const main = useMainConversation(session);
-	const feed = useHeld(AgentConversation, { session, conversation }, []);
+	const feed = useHeld(AgentConversation, { session, conversation }, [], { required: true });
 	if (main.kind === "failed") return <ErrorLine text={main.error} />;
 	if (feed.kind === "failed") return <ErrorLine text={feed.error} />;
 	if (main.kind === "loading" || feed.kind === "loading") return <p>{t("connecting")}</p>;

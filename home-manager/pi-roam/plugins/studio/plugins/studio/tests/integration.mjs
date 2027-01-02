@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -24,7 +24,8 @@ import {
 import { chooseLayout, closeLayout, openLayout } from "./fixtures/settings.mjs";
 
 import { dragDivider } from "./fixtures/divider.mjs";
-import { studioRoot } from "./fixtures/studio.mjs";
+import { subset } from "../../../tests/review.mjs";
+import { companions, studioRoot } from "./fixtures/studio.mjs";
 
 async function workspace(t, script, ownServer, plugins = [], viewport = DESKTOP, studio = studioRoot) {
   const page = await openPage(
@@ -57,6 +58,28 @@ async function workspace(t, script, ownServer, plugins = [], viewport = DESKTOP,
   );
   return { page, b, by, session, project, url: `/w/${db.pi}/${project}/${session}?app=uesyn.studio.app` };
 }
+test("Studio explains an incompatible Transcript instead of loading forever", { skip: BROWSER_SKIP, timeout: 120000 }, async (t) => {
+  // Only the staged Studio expects a newer registry. Leave the real Transcript and its consumers intact.
+  const studio = await subset(t, ["studio", ...companions]);
+  const dir = resolve(studio, "plugins/studio");
+  const sdk = "@earendil-works/pi-roam/v1/web/transcript";
+  writeFileSync(resolve(dir, "future.ts"), `
+    export * from "${sdk}";
+    import { plugin } from "@earendil-works/pi-roam/v1";
+    export const SessionParts = plugin("pi.transcript").registry("session-parts", { version: 999 });
+  `);
+  for (const file of ["frame.tsx", "settings.tsx"]) {
+    const path = resolve(dir, file);
+    writeFileSync(path, readFileSync(path, "utf8").replace(sdk, "./future.ts"));
+  }
+  const { page, b, url } = await workspace(t, ["ok"], undefined, [], DESKTOP, studio);
+  await page.open(url);
+  await b.wait(`document.body.innerText.includes('another version of Transcript')`);
+  await b.click("[data-account]");
+  await b.click('[data-me-section="studio"]');
+  await b.wait(`document.querySelector('[role="dialog"]')?.innerText.includes('another version of Transcript')`);
+});
+
 test("Global sessions precede projects and fold independently", { skip: BROWSER_SKIP }, async (t) => {
   const { page, b, by, session, url } = await workspace(t, ["ok"]);
   const db = await thingsStore(page.server.host, ctx);

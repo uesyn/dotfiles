@@ -4,7 +4,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { SessionParts, type SessionPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
   useWorkspace,
-  useRegistry,
+  useRegistryHold,
   useAction,
   ErrorLine,
   NotAvailable,
@@ -45,10 +45,11 @@ export function StudioPreferences() {
   );
 }
 function Editor() {
-  const parts = useRegistry(SessionParts);
+  const parts = useRegistryHold(SessionParts);
   const ready = useDefaultsReady();
   if (!ready) return <NotAvailable />;
-  return parts && <Rows parts={parts} />;
+  if (parts.kind === "failed") return <ErrorLine text={parts.error} />;
+  return parts.kind === "ready" ? <Rows parts={parts.value} /> : null;
 }
 function Rows({ parts }: { parts: readonly SessionPart[] }) {
   const { menu, singles } = useTools(parts);

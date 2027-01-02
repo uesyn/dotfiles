@@ -20,7 +20,7 @@ import {
   useHeld,
   useMessages,
   usePageSlot,
-  useRegistry,
+  useRegistryHold,
   useWorkspace,
   type SidePartToken,
 } from "@earendil-works/pi-roam/v1/web";
@@ -98,7 +98,7 @@ type FrameTargets = Targets & { drawer?: Drawer; request: ThingId | undefined; o
 export function Frame({ session, ...targets }: FrameTargets & { session: SessionId }) {
   const { t } = useMessages(messages);
   const held = useWorkspace(session, []);
-  const parts = useRegistry(SessionParts);
+  const parts = useRegistryHold(SessionParts);
   const [{ main, agent }, tell] = useState<MainConversationTold>(NOT_TOLD);
   const slot = slotOf(useHost(), layoutSlot, session);
   const ready = useSyncExternalStore(slot.subscribe, slot.ready);
@@ -115,10 +115,12 @@ export function Frame({ session, ...targets }: FrameTargets & { session: Session
         <ErrorLine text={held.error} />
       ) : agent?.kind === "failed" ? (
         <ErrorLine text={agent.error} />
-      ) : !main || !parts || !ready || held.kind !== "ready" ? (
+      ) : parts.kind === "failed" ? (
+        <ErrorLine text={parts.error} />
+      ) : !main || parts.kind === "loading" || !ready || held.kind !== "ready" ? (
         <span role="status">{t("loading")}</span>
       ) : (
-        <Area key={main} {...targets} session={session} conversation={main} parts={parts} />
+        <Area key={main} {...targets} session={session} conversation={main} parts={parts.value} />
       )}
     </>
   );
@@ -372,7 +374,7 @@ const Talk = memo(function Talk({
 }: SessionPartProps & { parts: readonly SessionPart[] }) {
   const { onShown, error } = useMarkRead(session);
   const composer = useRef<SessionComposerHandle>(null);
-  const feed = useHeld(AgentConversation, { session, conversation }, []);
+  const feed = useHeld(AgentConversation, { session, conversation }, [], { required: true });
   const writes = feed.kind === "ready" && !!feed.held.can.send;
   const quote = useCallback((value: Quote) => composer.current?.quote(value), []);
   const model = useCallback(() => composer.current?.pickModel(), []);
