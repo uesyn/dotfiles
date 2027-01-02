@@ -70,6 +70,9 @@
   inline-size: var(--semantic-dimension-size-icon);
   block-size: var(--semantic-dimension-size-icon);
 }
+.terminalSlot [data-studio-terminal][aria-pressed="false"] {
+  color: var(--semantic-color-text-primary);
+}
 .rail [data-focused],
 .terminalSlot [aria-pressed="true"] {
   color: var(--accent);
