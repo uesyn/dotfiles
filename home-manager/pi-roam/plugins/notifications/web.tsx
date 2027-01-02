@@ -284,8 +284,9 @@ function ContactForm({ close }: { close: () => void }) {
 	const [draft, edit] = useState(""),
 		[error, say] = useState<Notice>(),
 		[busy, pending] = useState(false);
-	useEffect(() => {
+	function loadContact() {
 		const signal = lifetime.current!;
+		say(undefined);
 		void settings
 			.read(signal, (s) => call(s, "contact"))
 			.then((data) => {
@@ -297,7 +298,8 @@ function ContactForm({ close }: { close: () => void }) {
 			.catch(() => {
 				if (!signal.aborted) say(messages.message("readFailed"));
 			});
-	}, []);
+	}
+	useEffect(loadContact, []);
 	const subject = draft.trim();
 	const valid = validSubject(subject);
 	const fixed = current?.locked || !current?.open;
@@ -347,6 +349,7 @@ function ContactForm({ close }: { close: () => void }) {
 				</>
 			)}
 			{error && <ErrorLine text={t.render(error)} />}
+			{!current && error && <Button onClick={loadContact}>{t("retry")}</Button>}
 		</Stack>
 	);
 }
