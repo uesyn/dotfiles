@@ -123,21 +123,6 @@ button.pi-review-lines-number:hover {
 	text-overflow: ellipsis;
 }
 
-.pi-review-lines-word {
-	border-radius: 2px;
-	color: inherit;
-}
-
-.pi-review-lines-row[data-change="add"] .pi-review-lines-word,
-.pi-review-lines-half[data-change="add"] .pi-review-lines-word {
-	background: var(--semantic-color-background-fill-secondary-positive-active);
-}
-
-.pi-review-lines-row[data-change="remove"] .pi-review-lines-word,
-.pi-review-lines-half[data-change="remove"] .pi-review-lines-word {
-	background: var(--semantic-color-background-fill-secondary-negative-active);
-}
-
 .pi-review-lines-noNewline::after {
 	content: "⏎̸";
 	margin-inline-start: 0.5ch;
