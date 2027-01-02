@@ -1,3 +1,4 @@
+import { ReviewMode } from "../../review-sdk/contract.web.ts";
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { SessionElevations, NO_TIME, type SessionId, type ThingId } from "@earendil-works/pi-roam/v1";
 import { messages as codingMessages } from "@earendil-works/pi-roam/v1/coding";
@@ -6,7 +7,6 @@ import { AgentConversation, SessionPresence } from "@earendil-works/pi-roam/v1/s
 import {
   createPortal,
   useComponent,
-  plugin,
   CommandScope,
   useAction,
   Menu,
@@ -92,9 +92,6 @@ import { Views } from "./views.tsx";
 import { messages } from "./messages.ts";
 import styles from "./layout.module.css";
 
-// Optional by name: Studio is also distributed without the review suite.
-const reviewMode = plugin("uesyn.changes").component<SessionPartProps & { compact: boolean }>("review-mode");
-
 // The host follows the live workspace and main agent rather than caching a
 // session object. Never write defaults before the person's slot has loaded.
 type FrameTargets = Targets & { drawer?: Drawer; request: ThingId | undefined; onOpened: () => void };
@@ -137,7 +134,7 @@ function Area({
   const [layout, edit] = usePageSlot(layoutSlot, session);
   const { drawer } = targets;
   const phone = !!drawer;
-  const Review = useComponent(reviewMode);
+  const Review = useComponent(ReviewMode);
   const reviewTarget = drawer ? drawer.button : targets.terminalSlot;
   const text = useMessageText();
   const { entries, menu, singles } = useTools(parts);

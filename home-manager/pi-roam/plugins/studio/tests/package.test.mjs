@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
+import ts from "typescript";
 import { test } from "node:test";
 
 const root = join(import.meta.dirname, "..");
@@ -22,6 +23,17 @@ test("the archive includes each plugin, SDK entry point and local PDF decoder", 
     );
   }
   const pkg = json("package.json");
+  // pi:plugins: share source at the repository root, never import a sibling plugin's files.
+  const owner = (path) => pkg.chord.plugins.find((dir) => path.startsWith(`${dir}/`));
+  for (const path of paths) {
+    if (!/\.tsx?$/.test(path)) continue;
+    const source = readFileSync(join(root, path), "utf8");
+    for (const { fileName } of ts.preProcessFile(source).importedFiles) {
+      if (!fileName.startsWith(".")) continue;
+      const target = owner(posix.join(posix.dirname(path), fileName));
+      if (target) assert.equal(owner(path), target, `${path} imports ${fileName}`);
+    }
+  }
   const names = new Set();
   for (const dir of pkg.chord.plugins) {
     const file = `${dir}/plugin.json`;
@@ -31,12 +43,19 @@ test("the archive includes each plugin, SDK entry point and local PDF decoder", 
     names.add(name);
   }
   assert.equal(names.size, 7);
-  const { requires } = json("plugins/studio/plugin.json");
-  names.delete("uesyn.studio");
-  assert.deepEqual(new Set(requires.filter((id) => id.startsWith("uesyn."))), names);
   for (const path of Object.values(pkg.exports)) assert.ok(paths.has(path.slice(2)), path);
   for (const file of ["pdf.mjs", "pdf.worker.mjs", "jbig2.mjs", "openjpeg.mjs", "LICENSE"]) {
     assert.ok(paths.has(`review-sdk/generated/${file}`), file);
   }
   for (const path of paths) assert.doesNotMatch(path, /(^|\/)(tests?|node_modules)\//);
+});
+
+test("only Studio and Review require other suite plugins", () => {
+  const manifests = json("package.json").chord.plugins.map((dir) => json(`${dir}/plugin.json`));
+  const companions = manifests.map(({ name }) => name).filter((name) => name !== "uesyn.studio");
+  for (const { name, requires } of manifests) {
+    // Optional contributions (e.g. Threads annotations) must not force their host on.
+    const expected = name === "uesyn.studio" ? companions : name === "uesyn.changes" ? ["uesyn.viewers"] : [];
+    assert.deepEqual(new Set(requires.filter((id) => id.startsWith("uesyn."))), new Set(expected), name);
+  }
 });

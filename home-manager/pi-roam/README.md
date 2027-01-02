@@ -3,6 +3,8 @@
 The `uesyn.` plugins use fresh storage. Back up before replacing old versions.
 See the [Studio Suite upgrade notes](plugins/studio/README.md#installation).
 Register any existing machines again; old environment IDs are not reused.
+See [Plugin responsibilities and dependencies](plugins/README.md) for required
+plugins, optional integrations and ownership of shared features.
 
 `pi-src` tracks `earendil-works/pi`'s `main` branch at the commit in
 `flake.lock`. `unwrapped.nix` runs the upstream local release build for Roam

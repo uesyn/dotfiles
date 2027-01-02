@@ -47,11 +47,13 @@ for (const mode of [
 		if (mode === "studio-tabs") {
 			// In the isolated copy only, let the test delay and refuse one Undo.
 			// All other calls, including the subsequent retry, use the real service.
-			const file = join(root, "plugins/changes/surface.tsx");
-			const source = await readFile(file, "utf8");
-			const staged = source.replaceAll("api.undo(", "(window.testUndo ?? api.undo)(");
-			assert.notEqual(staged, source);
-			await writeFile(file, staged);
+			for (const name of ["surface.tsx", "document.tsx"]) {
+				const file = join(root, "plugins/changes", name);
+				const source = await readFile(file, "utf8");
+				const staged = source.replaceAll("api.undo(", "(window.testUndo ?? api.undo)(");
+				assert.notEqual(staged, source);
+				await writeFile(file, staged);
+			}
 		}
 		if (mode === "providers" || mode === "media-providers") {
 			const dir = await mkdtemp(join(tmpdir(), "viewer-probe-"));
