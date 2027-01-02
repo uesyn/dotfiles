@@ -65,7 +65,7 @@ export type LatestList = Static<typeof listing>;
 export type LatestRow = Static<typeof row>;
 export type LatestView = Static<typeof preview>;
 export const Latest = plugin("uesyn.changes").remote("latest-review", {
-	version: 8,
+	version: 9,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -75,6 +75,7 @@ export const Latest = plugin("uesyn.changes").remote("latest-review", {
 		history: method(obj(at), arr(obj({ id, title: str() }))),
 		open: method(obj({ ...target, view: id, cursor: opt(cursor), ifNoneMatch: opt(id) }), preview),
 		confirm: method(obj({ ...target, display: id })),
+		markListed: method(obj({ ...target, stamp: id })),
 		undo: method(obj(target)),
 		verify: method(
 			obj({

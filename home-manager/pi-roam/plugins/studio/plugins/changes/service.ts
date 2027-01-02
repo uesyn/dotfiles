@@ -14,23 +14,19 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { PlaceFolders, placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { VcsBackends } from "@earendil-works/pi-roam/v1/server/vcs";
-import { isCommit, Latest, type LatestRow, type ReviewCursor, type Comparison } from "../../review-sdk/latest.ts";
-import { storageId, type Version } from "./version.ts";
+import { Latest, type LatestRow, type ReviewCursor, type Comparison } from "../../review-sdk/latest.ts";
 import { Personal } from "./personal.ts";
-import { confirmLatest, latestRange, markKey, targetOwner } from "./latest.ts";
+import { confirmLatest, latestRange, markKey, stamp, targetOwner } from "./latest.ts";
 import { reviewCall, unavailable } from "./machine.ts";
 import { drainRemoved } from "./session-gc.ts";
 import { messages } from "./messages.ts";
 const stale = () => invalid("args", "Review expired", { message: messages.message("expired") });
-const stamp = (v: Version, comparison: Comparison) =>
-	(isCommit(comparison) ? "review:commit:" : comparison === "staged" ? "review:index:" : "review:") +
-	storageId(JSON.stringify(v.kind === "deleted" ? null : [v.digest, v.executable]));
 type Ticket = {
 	comparison: Comparison;
 	epoch: string;
 	path: string;
 	expected: number;
-	version: Version;
+	stamp: string;
 	view: string;
 	env: WeakRef<object>;
 };
@@ -160,8 +156,9 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					const display = randomUUID();
 					for (const [id, t] of tickets) if (t.view === view) tickets.delete(id);
 					if (tickets.size >= 128) tickets.delete(tickets.keys().next().value!);
-					tickets.set(display, { comparison, epoch, path, expected, view, version, env: new WeakRef(a.on.env) });
-					return { ...preview, stamp: stamp(version, comparison), display };
+					const id = stamp(version, comparison);
+					tickets.set(display, { comparison, epoch, path, expected, view, stamp: id, env: new WeakRef(a.on.env) });
+					return { ...preview, stamp: id, display };
 				},
 				confirm: async ({ at, comparison = "latest", epoch, path, expected, display }, ctx) => {
 					const a = await access(at, ctx);
@@ -181,6 +178,12 @@ export function serveReview(host: FacetHost<PiRoamPrincipal>) {
 					};
 					if (!(await confirmLatest({ ...a, check }, t, ctx))) throw stale();
 					tickets.delete(display);
+					refresh();
+					return null;
+				},
+				markListed: async ({ at, comparison = "latest", ...row }, ctx) => {
+					const a = await access(at, ctx);
+					if (!(await confirmLatest(a, { ...row, comparison }, ctx))) throw stale();
 					refresh();
 					return null;
 				},

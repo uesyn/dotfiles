@@ -59,6 +59,20 @@ test("Latest RPC: session binding, displayed version, undo, moving HEAD and inde
 		const first = await scan();
 		assert.equal(first.base, base);
 		assert.deepEqual(first.rows, []);
+		// A list click confirms only the scanned version, without opening a diff.
+		const direct = { at, path: "check.txt", epoch: first.epoch, expected: 0 };
+		await writeFile(join(folder, direct.path), "checkbox\n");
+		const listed = (await scan()).rows[0];
+		await writeFile(join(folder, direct.path), "changed\n");
+		await assert.rejects(api.markListed({ ...direct, stamp: listed.stamp }, c));
+		const changed = (await scan()).rows[0];
+		assert.equal(changed.state, "new");
+		await api.markListed({ ...direct, stamp: changed.stamp }, c);
+		assert.equal((await scan()).rows[0].state, "reviewed");
+		await assert.rejects(api.markListed({ ...direct, stamp: changed.stamp }, c));
+		await writeFile(join(folder, direct.path), "changed again\n");
+		assert.equal((await scan()).rows[0].state, "again");
+		await unlink(join(folder, direct.path));
 		// The same path can have two different reviewed contents at once.
 		const other = "new.txt";
 		const freshFile = join(folder, other);

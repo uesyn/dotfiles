@@ -41,8 +41,9 @@ tab loads and verifies a new snapshot. Resume review restores the split or unifi
 layout and vertical scroll position. A changed file opens at the top with a notice.
 Within an open workspace, switching
 tabs retains the current snapshot, scroll position and editor.
-The checkbox on an unreviewed row opens the diff first. After
-reading, mark the displayed version reviewed without leaving the file.
+Check a row to mark the listed version reviewed without opening the diff or
+changing tabs. Select the file name to read the diff and mark that displayed
+version reviewed instead. Both actions recheck the file before saving.
 Use the arrows to navigate the filtered list separately. A new
 edit makes the row Updated (also counted in Unreviewed). Reload the diff
 before confirming; an old preview cannot confirm unseen bytes. To undo a

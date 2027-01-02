@@ -43,7 +43,7 @@ export type ReviewContext = {
 };
 
 export function ReviewDocument({
-	undoing,
+	updating,
 	resumeKey,
 	shown,
 	origin,
@@ -61,7 +61,7 @@ export function ReviewDocument({
 	back,
 }: ReviewContext & {
 	origin: { comparison: Comparison; pin: () => () => void };
-	undoing: ReadonlySet<string>;
+	updating: ReadonlySet<string>;
 	resumeKey: string;
 	shown: boolean;
 	path: string;
@@ -128,13 +128,13 @@ export function ReviewDocument({
 		return { row, preview, cursor };
 	});
 	const opened = snapshot.kind === "ready" ? snapshot.value : undefined;
-	const [confirmed, accept] = useState<string>();
+	// Undo needs only the current row. Confirmation needs a live display ticket.
 	const stale =
 		!!opened &&
 		(!current ||
 			current.stamp !== opened.preview.stamp ||
-			current.generation !== opened.row.generation + Number(confirmed === opened.preview.display));
-	const locked = blocked || undoing.has(path) || snapshot.kind !== "ready" || snapshot.stale;
+			(current.state !== "reviewed" && current.generation !== opened.row.generation));
+	const locked = blocked || updating.has(path) || snapshot.kind !== "ready" || snapshot.stale;
 	async function mark(row: LatestRow) {
 		if (blocked) return;
 		if (!opened || locked || stale) return;
@@ -146,11 +146,7 @@ export function ReviewDocument({
 			reload();
 			return;
 		}
-		if (undo) {
-			reopen({ view, expected: row.generation + 1 });
-			return;
-		}
-		accept(opened!.preview.display);
+		if (undo) reopen({ view, expected: row.generation + 1 });
 	}
 	const warn = opened && opened.preview.size > REVIEW_WARNING_BYTES && approved !== opened.preview.stamp;
 	const paged = opened && (opened.preview.next || opened.cursor.line > 1 || opened.cursor.column > 0);
@@ -220,7 +216,7 @@ export function ReviewDocument({
 						<Button density="compact" onClick={back}>
 							{t("back")}
 						</Button>
-						<Button density="compact" disabled={undoing.has(path)} onClick={() => reopen({ view })}>
+						<Button density="compact" disabled={updating.has(path)} onClick={() => reopen({ view })}>
 							{t("reopen")}
 						</Button>
 					</>
@@ -257,7 +253,7 @@ export function ReviewDocument({
 							<div role="alert" data-review-stale="">
 								{t("staleView")}{" "}
 								{current?.stamp && (
-									<Button density="compact" disabled={blocked || undoing.has(path)} onClick={() => reopen({ view })}>
+									<Button density="compact" disabled={blocked || updating.has(path)} onClick={() => reopen({ view })}>
 										{t("reopen")}
 									</Button>
 								)}
@@ -312,7 +308,7 @@ export function ReviewDocument({
 								</div>
 								<IconButton
 									aria-label={t("prevFile")}
-									disabled={blocked || !previous?.stamp || undoing.has(previous.path)}
+									disabled={blocked || !previous?.stamp || updating.has(previous.path)}
 									onClick={() => previous && open(previous)}
 								>
 									<ChevronLeftIcon />
@@ -324,7 +320,7 @@ export function ReviewDocument({
 								)}
 								<IconButton
 									aria-label={t("nextFile")}
-									disabled={blocked || !next?.stamp || undoing.has(next.path)}
+									disabled={blocked || !next?.stamp || updating.has(next.path)}
 									onClick={() => next && open(next)}
 								>
 									<ChevronRightIcon />

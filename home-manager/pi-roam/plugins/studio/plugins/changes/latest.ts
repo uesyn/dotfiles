@@ -1,8 +1,7 @@
 import { pathBelow, type Context, type Reference } from "@earendil-works/pi-roam/v1";
 import { placedFolder } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import { isDeepStrictEqual } from "node:util";
-import type { Version } from "./version.ts";
+import { storageId, type Version } from "./version.ts";
 import { isCommit, type Comparison } from "../../review-sdk/latest.ts";
 import { reviewCall } from "./machine.ts";
 import type { Personal, ReviewOwner } from "./personal.ts";
@@ -63,25 +62,29 @@ export async function latestRange(access: Access, ctx: Context, comparison: Comp
 	};
 }
 
-// The display ticket, including the digest, is supplied by the server, not
-// by a client resending text. A vanished diff is not a confirmable deletion.
+export const stamp = (v: Version, comparison: Comparison) =>
+	(isCommit(comparison) ? "review:commit:" : comparison === "staged" ? "review:index:" : "review:") +
+	storageId(JSON.stringify(v.kind === "deleted" ? null : [v.digest, v.executable]));
+
+// A list row or a display ticket pins the expected stamp. Persist only the
+// version freshly read from the machine, never client-supplied content.
 export async function confirmLatest(
 	access: Access,
-	ticket: {
+	target: {
 		epoch: string;
 		path: string;
 		expected: number;
-		version: Version;
-		comparison?: Comparison;
+		stamp: string;
+		comparison: Comparison;
 	},
 	ctx: Context,
 ) {
 	const { store, on, root, check } = access;
 	const placed = await placedOwner(access, ctx);
 	if (!placed) return false;
-	const owner = targetOwner(placed, ticket.comparison ?? "latest");
+	const owner = targetOwner(placed, target.comparison);
 	const current = await store.lookup({ owner }, ctx);
-	if (current?.range.epoch !== ticket.epoch) return false;
+	if (current?.range.epoch !== target.epoch) return false;
 	const { version } = await reviewCall(
 		on,
 		root,
@@ -89,21 +92,21 @@ export async function confirmLatest(
 			kind: "latest",
 			folder: owner.folder,
 			base: current.range.base,
-			comparison: ticket.comparison ?? "latest",
-			path: ticket.path,
+			comparison: target.comparison,
+			path: target.path,
 			digestOnly: true,
 		},
 		ctx,
 	);
-	if (!version || !isDeepStrictEqual(version, ticket.version)) return false;
+	if (!version || stamp(version, target.comparison) !== target.stamp) return false;
 	await check();
 	return store.mark(
 		{
 			owner,
-			epoch: ticket.epoch,
-			expected: ticket.expected,
-			path: markKey(ticket.path, ticket.comparison ?? "latest"),
-			version: ticket.version,
+			epoch: target.epoch,
+			expected: target.expected,
+			path: markKey(target.path, target.comparison),
+			version,
 		},
 		ctx,
 	);

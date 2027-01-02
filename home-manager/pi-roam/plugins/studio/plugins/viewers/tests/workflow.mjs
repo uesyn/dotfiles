@@ -196,7 +196,7 @@ for (const mode of [
 				await visible(`[data-review-target="${choice}"]`);
 			};
 			if (mode.startsWith("studio-large-")) {
-				await b.click(notes);
+				await b.click(`${notes} [data-review-name]`);
 				await visible("[data-review-show-page]");
 				assert.equal(await b.evaluate(`!!document.querySelector('[data-review-confirm]')`), false);
 				await b.click("[data-review-show-page]");
@@ -231,11 +231,19 @@ for (const mode of [
 				await visible('[data-vcs-line="new:1"]');
 				return;
 			}
+			if (mode === "studio-phone" || mode === "studio-desktop") {
+				const check = '[data-review-check="NOTES"]';
+				await b.click(check);
+				await visible(`${notes}[data-review-state="reviewed"]`);
+				assert.equal(await b.evaluate(`!!document.querySelector('[data-resource="review"]')`), false);
+				await b.click(check);
+				await visible(`${notes}[data-review-state="new"]`);
+			}
 			if (mode === "studio-desktop") {
 				await b.click("[data-review-refine]");
 				await b.click('[data-git-filter="untracked"]');
 				await b.wait(`!document.querySelector('${item}')`);
-				await b.click(notes);
+				await b.click(`${notes} [data-review-name]`);
 				const preview = '[data-resource="review"]';
 				await b.click(`${preview} [data-vcs-line="new:1"]`);
 				await b.type(`${preview} [data-vcs-comment-text]`, "review new file");
@@ -271,9 +279,9 @@ for (const mode of [
 				await b.wait(`!document.querySelector('[data-review-path="${nested}"]')`);
 				await b.click(folderRow);
 				await visible(`[data-review-path="${nested}"]`);
-				await b.click(item);
+				await b.click(`${item} [data-review-name]`);
 				await selected("example.ts");
-				await b.click(`${main} [data-review-confirm]`);
+				await b.click('[data-review-check="example.ts"]');
 				await b.wait(`document.querySelector('${main} [data-review-confirm]')?.textContent.includes('Undo')`);
 				// The undo reply may arrive before the refreshed list. The footer must
 				// reopen the correct generation and allow confirming the same diff again.
@@ -321,8 +329,8 @@ for (const mode of [
 				await b.wait(`document.querySelector('[data-review-tree] progress').value===0`);
 				assert.equal(await b.evaluate(`document.querySelector('${main} strong').textContent`), nested);
 				await b.click(checkbox);
-				await selected("example.ts");
-				assert.equal(await b.evaluate(`document.querySelector('[data-review-tree] progress').value`), 0);
+				await b.wait(`document.querySelector('[data-review-tree] progress').value===1`);
+				await selected(nested);
 				await b.click('[data-review-dismiss="example.ts"]');
 				await selected(nested);
 				for (const path of wideTabs) {
@@ -400,7 +408,7 @@ for (const mode of [
 			await b.click(refine);
 			await capture("list");
 			await b.click('[data-review-filter="new"]');
-			await b.click(item);
+			await b.click(`${item} [data-review-name]`);
 			const main = '[data-resource="review"]';
 			await visible(`${main} [data-vcs-diff]`);
 			assert.equal(

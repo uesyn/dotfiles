@@ -378,26 +378,27 @@ function Queue(props: QueueProps) {
 	function back() {
 		setTabs((old) => ({ ...old, reading: false }));
 	}
-	// Filtering can unmount a row mid-undo. Keep its lock and any refusal in
+	// Filtering can unmount a row mid-update. Keep its lock and any refusal in
 	// the queue, but allow unrelated paths to proceed independently.
-	const undo = useAction(api);
+	const toggle = useAction(api);
 	const inFlight = useRef(new Set<string>());
-	const [undoing, setUndoing] = useState(() => new Set<string>());
+	const [updating, setUpdating] = useState(() => new Set<string>());
 	function open(row: LatestRow) {
 		if (!inFlight.current.has(row.path)) activate(row.path);
 	}
 	async function mark(row: LatestRow) {
-		if (row.state !== "reviewed") return open(row);
-		const { path, generation: expected } = row;
+		const { path, generation: expected, stamp } = row;
+		if (!stamp) return;
+		const target = { at, comparison: origin.comparison, epoch: data.epoch, path, expected };
 		const pending = inFlight.current;
 		if (pending.has(path)) return;
 		pending.add(path);
-		setUndoing(new Set(pending));
-		const result = await undo.overlap((ctx) =>
-			api.undo({ at, comparison: origin.comparison, epoch: data.epoch, path, expected }, ctx),
+		setUpdating(new Set(pending));
+		const result = await toggle.overlap((ctx) =>
+			row.state === "reviewed" ? api.undo(target, ctx) : api.markListed({ ...target, stamp }, ctx),
 		);
 		pending.delete(path);
-		setUndoing(new Set(pending));
+		setUpdating(new Set(pending));
 		if (result.kind === "failed") reload();
 	}
 	const [refine, setRefine] = useState(false);
@@ -469,7 +470,7 @@ function Queue(props: QueueProps) {
 		<>
 			{gone && <small role="status">{t("gone")}</small>}
 			{failed && <small role="alert">{t("offline", checkedAt)}</small>}
-			{undo.error && <ErrorLine text={undo.error} />}
+			{toggle.error && <ErrorLine text={toggle.error} />}
 			{data.partial && <small role="alert">{t("more")}</small>}
 			{origin.bar &&
 				createPortal(
@@ -626,7 +627,7 @@ function Queue(props: QueueProps) {
 									{(row, name) => (
 										<ReviewItem
 											key={row.path}
-											disabled={busy || !row.stamp || undoing.has(row.path)}
+											disabled={busy || !row.stamp || updating.has(row.path)}
 											mark={mark}
 											row={row}
 											name={name}
@@ -666,7 +667,7 @@ function Queue(props: QueueProps) {
 						>
 							<ReviewDocument
 								{...props}
-								undoing={undoing}
+								updating={updating}
 								resumeKey={JSON.stringify([scope, path])}
 								shown={path === selected}
 								path={path}
@@ -721,7 +722,7 @@ function ReviewItem({
 			}}
 		>
 			<FileTree.ItemIcon />
-			<FileTree.ItemLabel>{name}</FileTree.ItemLabel>
+			<FileTree.ItemLabel data-review-name="">{name}</FileTree.ItemLabel>
 			<small title={t(row.status)} data-git-status={row.status}>
 				{row.status[0].toUpperCase()}
 			</small>
@@ -733,7 +734,7 @@ function ReviewItem({
 				data-review-check={row.path}
 				checked={reviewed}
 				disabled={disabled}
-				aria-label={t(reviewed ? "undoFile" : "openFile", row.path)}
+				aria-label={t(reviewed ? "undoFile" : "markFile", row.path)}
 				onClick={(ev) => ev.stopPropagation()}
 				onKeyDown={(ev) => ev.stopPropagation()}
 				onCheckedChange={() => mark(row)}
