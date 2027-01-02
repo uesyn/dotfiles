@@ -60,7 +60,12 @@ test("catalog parameter types match the English declarations", () => {
 test("UI labels and readable JSX text come from catalogs", () => {
   const literals = [];
   const fixed = new Set(["Docker", "Podman", "Apple container", "QEMU", "krun", "Firecracker", "HTTP", "HTTPS", "L"]);
-  for (const path of globSync(folders.map((folder) => `${folder}/*.tsx`), { cwd: root })) {
+  const views = globSync(folders.map((folder) => `${folder}/**/*.tsx`), {
+    cwd: root,
+    exclude: ["**/node_modules/**", "**/test/**", "**/tests/**", "**/generated/**"],
+  });
+  assert.ok(views.length, "no plugin views found");
+  for (const path of views) {
     const source = ts.createSourceFile(path, readFileSync(join(root, path), "utf8"), ts.ScriptTarget.Latest);
     function visit(node) {
       let text = ts.isJsxText(node) ? node.text.trim() : "";
