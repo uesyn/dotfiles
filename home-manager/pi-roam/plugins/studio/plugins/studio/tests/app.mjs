@@ -290,6 +290,7 @@ for (const git of [true, false]) {
       const bottomPanel = '[data-studio-edge="bottom"]';
       await b.wait(`!document.querySelector('${bottomPanel}')`);
       await b.wait(`!document.querySelector('${rightPanel}')`);
+      assert.equal(await b.evaluate(`document.querySelector("[data-studio-terminal]").textContent.trim()`), "Terminal");
       await b.click('[data-studio-terminal]');
       await wait(bottomPanel + '[aria-expanded="true"]');
       await b.click(bottomPanel);

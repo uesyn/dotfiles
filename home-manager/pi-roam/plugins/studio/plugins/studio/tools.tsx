@@ -1,5 +1,5 @@
 import type { SessionPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { usePersonal, useDefaults, useIcons } from "./preferences.tsx";
 import {
   createPortal,
@@ -88,11 +88,11 @@ export function Actions({
   const { visible, terminalTool } = shortcuts;
   const { closed, setClosed } = placement;
   function tool(p: (typeof visible)[number]) {
-    const name = text(p.title);
+    const dedicated = p === terminalTool;
+    const name = dedicated ? t("terminal") : text(p.title);
     const current = p.tabs === "one" ? find(layout, p) : undefined;
     const group = current && groupOf(layout.tree, current.pane);
     const zoom = zoomedGroup(layout.tree);
-    const dedicated = p === terminalTool;
     const selected = !!current && group?.active === current.pane && !folded(layout, current.pane);
     const active = embedded === p
       ? sidebarVisible && !closed
@@ -102,25 +102,26 @@ export function Actions({
       : dedicated ? active : !!current || (embedded === p && active);
     const title = dedicated && pressed ? t("hideNamed", name) : current && active ? t("closeNamed", name) : name;
     const Icon = p.icon;
-    return (
-      <IconButton
-        key={p.part}
-        data-studio-tool={dedicated ? undefined : p.part}
-        data-studio-terminal={dedicated ? "" : undefined}
-        aria-label={name}
-        aria-pressed={p.tabs === "one" ? pressed : undefined}
-        data-focused={active || undefined}
-        title={title}
-        onClick={(event) => {
-          if (embedded === p && active) setClosed(true);
-          else if (dedicated && pressed && current) edit((l) => hideTerminal(l, current.pane));
-          else if (current && active) edit((l) => close(l, [current.pane]));
-          else {
-            if (embedded !== p) event.currentTarget.blur();
-            openTool(p);
-          }
-        }}
-      >
+    const props = {
+      "aria-pressed": p.tabs === "one" ? pressed : undefined,
+      "data-focused": active || undefined,
+      title,
+      onClick(event: React.MouseEvent<HTMLButtonElement>) {
+        if (embedded === p && active) setClosed(true);
+        else if (dedicated && pressed && current) edit((l) => hideTerminal(l, current.pane));
+        else if (current && active) edit((l) => close(l, [current.pane]));
+        else {
+          if (embedded !== p) event.currentTarget.blur();
+          openTool(p);
+        }
+      },
+    };
+    return dedicated ? (
+      <Button {...props} data-studio-terminal="" hierarchy="tertiary" density="compact" iconStart={<Icon />}>
+        {name}
+      </Button>
+    ) : (
+      <IconButton {...props} key={p.part} data-studio-tool={p.part} aria-label={name}>
         <Icon />
       </IconButton>
     );

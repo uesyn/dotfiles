@@ -539,10 +539,6 @@
 .grip {
   --app-region: no-drag;
 }
-.terminalSlot [data-icon-button] {
-  inline-size: var(--semantic-dimension-size-medium);
-  block-size: var(--semantic-dimension-size-medium);
-}
 .terminalSlot svg {
   inline-size: var(--semantic-dimension-size-icon);
   block-size: var(--semantic-dimension-size-icon);
