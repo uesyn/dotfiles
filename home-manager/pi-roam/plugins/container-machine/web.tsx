@@ -6,6 +6,7 @@ import {
 	ErrorLine,
 	InputRow,
 	type MakeProps,
+	NotAvailable,
 	PickRow,
 	PluginTexts,
 	RowList,
@@ -111,6 +112,9 @@ function Form({
 		};
 	}, [api, runtime, revision, overlap, tested]);
 	if (!owner) return <RowNote>{t("ownerOnly")}</RowNote>;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind === "unavailable") return hold.why ? <RowNote>{hold.why}</RowNote> : <NotAvailable />;
+	if (hold.kind === "loading") return <RowNote>{t("loading")}</RowNote>;
 	const selected = items?.find((item) => item.id === id && item.created === created);
 	const change = (next: LocalConfig) => {
 		setConfig(next);
@@ -181,6 +185,7 @@ function Form({
 					)}
 				</RowSheet>
 			)}
+			{!items && pending && <RowNote>{t("loading")}</RowNote>}
 			<ErrorLine text={error} />
 			{selected && api && (
 				<RowList>
