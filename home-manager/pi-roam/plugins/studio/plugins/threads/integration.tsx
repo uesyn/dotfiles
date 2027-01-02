@@ -1,5 +1,5 @@
 import { Button } from "@earendil-works/elanor-react";
-import { type SessionId, appendedPath, lastName, parentPath } from "@earendil-works/pi-roam/v1";
+import { type SessionId, appendedPath, lastName, parentPath, pathBelow } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	NotAvailable,
@@ -70,12 +70,14 @@ export function Inbox({ session }: { session: SessionId }) {
 }
 
 // Only this controller reads Threads data. The host owns all three renderers.
-export function ThreadAnnotations({ session, resource, kind, publish, blocked, pin }: Binding) {
+export function ThreadAnnotations({ session, resource, kind, publish, blocked, pin, browser }: Binding) {
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	const can = useReviewAccess(session);
 	const { machine, path } = resource;
-	const [id, target] = usePageSlot(jump, JSON.stringify([side?.area, session]));
+	const [id, target] = usePageSlot(jump, JSON.stringify(browser
+		? [side?.area, session, machine, browser.folder]
+		: [side?.area, session]));
 	const hold = useHeld(Vcs, { session }, fields);
 	const comments = hold.kind === "ready" ? hold.held.data.comments.rows : undefined;
 	const review = hold.kind === "ready" ? hold.held.plain : undefined;
@@ -110,7 +112,7 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 		if (
 			resource.kind === "diff"
 				? a.range.from !== resource.range.from || a.range.to !== resource.range.to
-				: a.range.from !== "source"
+				: !browser && a.range.from !== "source"
 		)
 			return;
 		if (a.region) {
@@ -120,7 +122,7 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 			cards.current.get(id)?.scrollIntoView({ block: "center" });
 			target("");
 		}
-	}, [threads, id, shown, blocked, resource, target]);
+	}, [threads, id, shown, blocked, resource, target, browser]);
 	useLayoutEffect(() => {
 		if (!review || !comments) {
 			publish(undefined);
@@ -190,7 +192,7 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 							}
 						}}
 					>
-						{old && !a.range.to.startsWith("review:") && (
+						{!browser && old && !a.range.to.startsWith("review:") && (
 							<Button
 								density="compact"
 								data-threads-open-changes=""
@@ -226,7 +228,21 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 			focus: destination,
 			toolbar:
 				resource.kind === "diff" && resource.reviewFolder ? null : (
-					<ThreadList can={can} separateInbox comments={comments} review={review} />
+					<ThreadList
+						can={can}
+						separateInbox={!browser}
+						comments={comments}
+						review={review}
+						pin={pin}
+						choose={browser && (({ anchor, comment }) => {
+							const full = appendedPath(anchor.root, anchor.path);
+							if (anchor.machine !== machine || !full || !pathBelow(browser.folder, full)?.length) return;
+							return () => {
+								target(comment);
+								browser.onOpen(full);
+							};
+						})}
+					/>
 				),
 			tool: !can.send
 				? undefined
@@ -243,6 +259,7 @@ export function ThreadAnnotations({ session, resource, kind, publish, blocked, p
 		comments,
 		review,
 		threads,
+		browser,
 		resource,
 		kind,
 		machine,

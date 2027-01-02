@@ -35,6 +35,8 @@ import {
 	type Comparison,
 	SnapshotViewer,
 	type SnapshotProps,
+	FileViewer,
+	type FileViewerProps,
 	type FileResource,
 	type RenderProps,
 	type Resource,
@@ -51,6 +53,7 @@ import { useLoad } from "../../review-sdk/load.ts";
 import { DiffLines, Slot, type Selection } from "../../review-sdk/diff-lines.tsx";
 import { sourceLines, parsePatch } from "../../review-sdk/patch.ts";
 import { isMedia } from "../../review-sdk/media.ts";
+import { FileReading, type ReadingPosition } from "../../review-sdk/file-reading.ts";
 import { MediaSurface } from "../../review-sdk/media-surface.tsx";
 import type { RenderMedia } from "../../review-sdk/contract.web.ts";
 
@@ -129,6 +132,58 @@ function ComparisonView({
 	if (result.kind !== "ready" || result.stale) return <>{t("loading")}</>;
 	if (!result.value) return <>{t("missing")}</>;
 	return <Content session={session} resource={{ ...resource, file: result.value }} pin={pin} />;
+}
+
+const fileReading = plugin("uesyn.viewers").pageSlot<ReadingPosition>("file-reading", {
+	initial: { top: 0, left: 0, page: 1, zoom: 100 },
+});
+
+function EmbeddedFile({ session, machine, path, resumeKey, pin, folder, onOpen }: FileViewerProps) {
+	const reading = slotOf(useHost(), fileReading, resumeKey);
+	const position = useMemo(() => {
+		const initial = reading.read();
+		const current = { ...initial };
+		return { initial, current, remember: (change: Partial<ReadingPosition>) => Object.assign(current, change) };
+	}, [reading]);
+	const port = useRef<HTMLDivElement>(null);
+	const content = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const node = port.current!;
+		// The viewport can appear before Files.read resolves or while the mobile tree hides it.
+		const observer = new ResizeObserver(() => {
+			if (!node.clientHeight || node.scrollHeight < node.clientHeight + position.initial.top) return;
+			node.scrollTop = position.initial.top;
+			observer.disconnect();
+		});
+		observer.observe(content.current!);
+		observer.observe(node);
+		function track() {
+			if (!node.clientHeight) return;
+			observer.disconnect();
+			position.remember({ top: node.scrollTop });
+		}
+		node.addEventListener("scroll", track);
+		return () => {
+			observer.disconnect();
+			node.removeEventListener("scroll", track);
+			reading.set({ ...position.current });
+		};
+	}, [reading, position]);
+	return (
+		<div className={styles.body} data-resource="file" ref={port}>
+			<div ref={content}>
+				<FileReading.Provider value={position}>
+					<Content
+						key={resumeKey}
+						session={session}
+						resource={{ kind: "file", machine, path }}
+						pin={pin}
+						browser={{ folder, onOpen }}
+					/>
+				</FileReading.Provider>
+			</div>
+		</div>
+	);
 }
 
 function Content(props: RenderProps) {
@@ -353,7 +408,7 @@ export default defineFacet((host, self) => {
 			},
 		},
 	]);
-	self.contribute(Components, [componentOf(SnapshotViewer, Snapshot)]);
+	self.contribute(Components, [componentOf(SnapshotViewer, Snapshot), componentOf(FileViewer, EmbeddedFile)]);
 	host.serve(ViewerExtensions, {
 		compose: (table, { report }) => collectedByKey<ViewerExtension>(table, (extension) => extension.id, report),
 	});

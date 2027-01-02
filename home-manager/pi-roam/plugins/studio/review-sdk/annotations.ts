@@ -1,5 +1,5 @@
 import type { Context, SessionId } from "@earendil-works/pi-roam/v1";
-import type { Comparison, FileResource, MediaSelection } from "./contract.web.ts";
+import type { Comparison, FileResource, MediaSelection, RenderProps } from "./contract.web.ts";
 import { REGION_SCALE, type Box } from "./media.ts";
 import type { Side } from "@earendil-works/pi-roam/v1/vcs";
 import type { ReactNode } from "react";
@@ -189,6 +189,7 @@ export type Layer = {
 	tool?: { label: string; lineLimit?: number; extend?: boolean; render: (edit: Edit) => ReactNode };
 };
 export type Binding = {
+	browser?: RenderProps["browser"];
 	session: SessionId;
 	resource: Comparison | FileResource;
 	kind: Surface["kind"];

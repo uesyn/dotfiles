@@ -102,6 +102,7 @@ const Mount = memo(function Mount({
 		const signal = controller.signal;
 		set({
 			signal,
+			browser: doc.browser,
 			session,
 			resource,
 			pin,

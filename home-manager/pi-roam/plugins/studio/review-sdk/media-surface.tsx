@@ -3,9 +3,10 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { Files } from "@earendil-works/pi-roam/v1/files";
 import { ErrorLine, NotAvailable, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { Button, Text } from "@earendil-works/elanor-react";
-import { useState, useLayoutEffect, useEffect, useRef, useMemo, type PointerEvent } from "react";
+import { useContext, useState, useLayoutEffect, useEffect, useRef, useMemo, type PointerEvent } from "react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { MediaOptions } from "./contract.web.ts";
+import { FileReading } from "./file-reading.ts";
 import { useLoad } from "./load.ts";
 import { REGION_SCALE, rectangle, bounds, type Box } from "./media.ts";
 import { download, drawImage, openPdf, drawPdf, snapshot, textIn } from "./region.ts";
@@ -33,7 +34,10 @@ function Document({ blob, ...view }: MediaOptions & { blob: Blob; hash: string; 
 	const { blocked, focus, toolbar, annotate, selectable } = view;
 
 	const isPdf = /\.pdf$/i.test(view.path);
-	const [page, go] = useState(1);
+	const reading = useContext(FileReading);
+	const [requestedPage, go] = useState(reading?.initial.page ?? 1);
+	// A newer PDF at the same path may have fewer pages.
+	const page = pdf ? Math.min(requestedPage, pdf.numPages) : requestedPage;
 	const [box, select] = useState<Box>();
 	const applied = useRef<typeof focus>(undefined);
 	useEffect(() => {
@@ -48,7 +52,10 @@ function Document({ blob, ...view }: MediaOptions & { blob: Blob; hash: string; 
 			go(focus.page);
 		else if (focus?.hash === view.hash && isPdf && !pdf) applied.current = undefined;
 	}, [focus, blocked, box, pdf, view.hash]);
-	const [zoom, setZoom] = useState(100);
+	const [zoom, setZoom] = useState(reading?.initial.zoom ?? 100);
+	useLayoutEffect(() => {
+		reading?.remember({ page, zoom });
+	}, [reading, page, zoom]);
 	const [error, fail] = useState<{ detail: string; render?: boolean }>();
 	const [drawing, setDrawing] = useState<{ canvas: HTMLCanvasElement; source?: PDFPageProxy; page: number }>();
 	useEffect(() => {

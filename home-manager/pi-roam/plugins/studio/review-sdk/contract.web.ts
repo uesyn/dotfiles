@@ -35,6 +35,7 @@ export type RenderProps = {
 	resource: FileResource | (Comparison & { file: ChangedFile });
 	pin: () => () => void;
 	media?: RenderMedia;
+	browser?: Pick<FileViewerProps, "folder" | "onOpen">;
 };
 // Media extensions get normalized coordinates and bounded, on-demand extraction,
 // never a live canvas, PDF.js handle or access to the underlying file service.
@@ -73,7 +74,7 @@ export const ViewerExtensions = names("uesyn.viewers").registry<
 	ReadonlyMap<string, TableItem<ViewerExtension>>
 >("extensions", { version: 1 });
 
-// The host decides grouping and placement. Explorer and the inbox also work without Viewers.
+// The host decides grouping and placement. The inbox also works without Viewers.
 export function useOpenFile() {
 	const side = useSessionSide();
 	const available = useRegistry(SessionParts)?.some((p) => p.slot === "side" && p.part === Viewer.part);
@@ -98,6 +99,15 @@ export type ModeProps = {
 	renderLauncher?: (button: ReactNode) => ReactNode;
 };
 export const ReviewMode = plugin("uesyn.changes").component<ModeProps>("review-mode");
+export const ExplorerMode = plugin("uesyn.explorer").component<ModeProps>("explorer-mode");
+export type FileViewerProps = Scope & {
+	folder: string;
+	path: string;
+	resumeKey: string;
+	pin: () => () => void;
+	onOpen: (path: string) => void;
+};
+export const FileViewer = viewers.component<FileViewerProps>("file-viewer");
 
 // Review supplies a frozen, server-verified patch. The Viewer owns
 // selection, layout and editor leases just as in a regular Git preview.

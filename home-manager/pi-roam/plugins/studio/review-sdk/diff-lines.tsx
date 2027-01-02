@@ -7,8 +7,9 @@
 
 import type { CodeToken } from "@earendil-works/elanor-react";
 import { createPortal, CodeLines, type ShownLines, useCodeColors, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
+import { memo, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { STEP, type Direction } from "./diff-context.ts";
+import { FileReading } from "./file-reading.ts";
 import { useLineDrag } from "./drag.ts";
 import type { Side } from "@earendil-works/pi-roam/v1/vcs";
 import type { DiffRow, Gap, ParsedPatch } from "./patch.ts";
@@ -96,6 +97,19 @@ function plainRuns(rows: readonly DiffRow[], display: readonly SplitRow[] | unde
 /** A file's diff (see the file's head). */
 export const DiffLines = memo(function DiffLines(props: DiffLinesProps) {
 	const { parsed, language, layout } = props;
+	const reading = useContext(FileReading);
+	const port = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		if (!reading || !reading.initial.left) return;
+		const node = port.current!;
+		const observer = new ResizeObserver(() => {
+			if (!node.clientWidth) return;
+			node.scrollLeft = reading.initial.left;
+			observer.disconnect();
+		});
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, [reading]);
 	const { preview, begin, badge } = useLineDrag(props);
 	const visible = useMemo(() => (preview ? { ...props, selection: preview } : props), [preview, props]);
 	const size = preview ? preview.to - preview.from + 1 : 0;
@@ -156,6 +170,10 @@ export const DiffLines = memo(function DiffLines(props: DiffLinesProps) {
 	);
 	return (
 		<div
+			ref={port}
+			onScroll={reading && ((event) => {
+				if (event.currentTarget.clientWidth) reading.remember({ left: event.currentTarget.scrollLeft });
+			})}
 			className="pi-review-lines-diff"
 			data-vcs-diff={layout}
 			data-selectable=""

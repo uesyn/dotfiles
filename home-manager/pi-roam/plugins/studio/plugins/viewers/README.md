@@ -1,6 +1,6 @@
 # Viewers
 
-Explorer and Threads open resources through `SessionParts`.
+Threads and direct links open resources through `SessionParts`.
 The app chooses placement. A machine and absolute path identify a file. A
 comparison also identifies the repository, revision range and relative path.
 No content is serialized into links. Restored comparisons re-read the list
@@ -11,8 +11,10 @@ live data, not snapshots.
 an absolute path for a file, a repository-relative path for a comparison.
 It works without switching to the tab.
 
-Review Mode embeds the snapshot renderer in its own tabs. Selecting a review
-file never calls the normal session tab launcher.
+Explorer embeds `FileViewer` in its own tabs, with the same source, annotation
+and media renderers as a session tab. Reopening reads the current file and
+restores its scroll position. Review Mode embeds `SnapshotViewer` instead;
+neither file tree launches ordinary session tabs.
 
 Click a line number or drag to select lines. Shift extends a selection.
 Use Split/Unified to change diff layout. Open in Files delegates to the host's
